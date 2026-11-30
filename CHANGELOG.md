@@ -5,6 +5,24 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.5.1 - 2026-11-30
+
+- `grill` explains before it asks. It takes one topic at a time: first an explanation in text - how the thing works
+  now, what goes wrong on a real case from the task (for something new, what the user cannot do now), why, what the
+  decision is about, what each choice would change, and which one it recommends and why - in plain words, with one
+  word for one thing, about fifteen lines; right under it the question dialog with the questions of that topic only,
+  one sentence each. Before, up to four questions on different topics came in one dialog, each carrying one fact,
+  and the user had to choose between things nobody had explained.
+- When the user answers with a question or says they do not follow, `grill` explains again in other words and asks
+  the same question again.
+- The way out of the interview is the word "enough", not one more question in every dialog: after each answer the
+  next explanation starts with what the answer settled and roughly how many decisions are left. The answers already
+  given stand.
+- The confirmation at the end shows the decisions in text above one short question, not inside the question.
+- Without a dialog that waits (a headless run, Codex outside Plan mode) the topics that do not hang on the user's
+  answers come in one message, however many: each question under its explanation, numbered and worded so that "yes"
+  accepts the recommendation.
+
 ## 0.5.0 - 2026-11-26
 
 - `review` counts no asset as code: images (SVG too), fonts, media, archives and PDF no longer raise the tier, even

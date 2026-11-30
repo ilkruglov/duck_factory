@@ -10,7 +10,7 @@ the result once with a depth that fits the change, and hand the work over to a f
 
 | Skill | When it runs | What it does |
 |---|---|---|
-| `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you in short rounds through the question dialog, recommended option first, and writes to `.tmp/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
+| `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `.tmp/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
 | `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, and reports. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. It only finds; fixes come after you agree. |
 | `handoff` | only on `/duck-factory:handoff` | Writes `.tmp/handoff/<slug>.md` so a fresh session can continue: goal, constraints, decisions, what is done and how it was checked, what is in flight, the next step, rollback. The file starts by telling the next session to check it against reality. |
 
@@ -92,10 +92,17 @@ How a session goes:
 2. **Facts first.** Anything that can be looked up in the code, configs or logs is looked up, not asked. A
    decision already made - in the decisions of an earlier accepted plan, or in the project's rules - is taken from
    there, with its source, not asked again; when two plans disagree, you are asked.
-3. **Questions in rounds**, through the question dialog: at most four per round, the most consequential first,
-   two to four options each, the recommended one first. Every question carries the fact it hinges on. From the
-   second round on, the last question lets you stop: "enough, take your recommendations for the rest".
-4. **Confirmation** with the decisions and the defaults taken without asking; for work without code it shows the
+3. **One topic at a time**, the most consequential first. First an explanation in text: how the thing works now,
+   what goes wrong on a real case from your task (for something new, what you cannot do now), why, what the decision
+   is about, what each choice would change, and which one the agent recommends and why - in plain words, about
+   fifteen lines, a number or a fact that is not obvious with its source. Right under it the question dialog with
+   the questions of that topic only: one sentence each, two to four options, the recommended one first. If you
+   answer with a question, it explains again in other words and asks again. After your answer the next explanation
+   starts with what the answer settled and roughly how many decisions are left; the word "enough" settles the rest
+   by the agent's recommendations, and the answers you gave stand. Without a dialog that waits, the topics that do
+   not hang on your answers come in one message, each question under its explanation, numbered and worded so that
+   "yes" accepts the recommendation.
+4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work without code it shows the
    short record itself, and your yes starts the work.
 5. **The plan** in `.tmp/plans/<slug>.md`. When the work changes program code - a hook, a service, a script in the repository,
    CI, a config, prompt or data file the code reads - a full plan of one page:
@@ -485,7 +492,7 @@ What differs from the Claude Code version:
 | Large change | `high` + Codex with the brief + adversarial Codex, each on the whole change | one sub-agent per group of files |
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
 | Simplification at the end | Codex lists, the agent filters the list and adds its own | a fresh sub-agent lists, the agent filters the list and adds its own |
-| Questions in `grill` | the question dialog, up to 4 per round | by mode: in Plan mode `request_user_input` (up to 3 questions, 2-3 options); outside it, where Codex 0.172 has no dialog that waits, `request_user_input_async` or `send_message_to_user_async` and always written out in the final message (up to 4), else text; `grill` says once that Shift+Tab switches to Plan mode |
+| Questions in `grill` | the question dialog, one topic per call under its explanation | by mode: in Plan mode `request_user_input` (up to 3 questions, 2-3 options); outside it, where Codex 0.172 has no dialog that waits, `request_user_input_async` or `send_message_to_user_async` and always written out in the final message, else text; `grill` says once that Shift+Tab switches to Plan mode |
 | The boundary of the work in the plan | a `Not touching` section | a `Scope` section: what the work covers (the Codex model does not write what stays unchanged) |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
 | Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |

@@ -1,6 +1,6 @@
 [project]
 name = "duck-factory"
-version = "0.5.0"
+version = "0.5.1"
 description = "Tests and benches of the duck-factory plugins for Claude Code and Codex"
 requires-python = ">=3.12"
 dependencies = []

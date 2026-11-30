@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user in short rounds, recommended option first, until every decision is settled, then writes the plan to .tmp/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
+description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan to .tmp/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
 # Grill
@@ -55,9 +55,9 @@ skill only because its name looks close.
 Map the task as a **design tree**: every decision branches into the decisions that hang off it. Ask only about
 decisions that change the plan. A decision with an obvious answer (the code, an earlier decision or the user's rules
 settle it) is not a question: take it as a default. Defaults are not hidden, even when only one question is asked:
-put them into the text of the next question you ask (in Plan mode, where a question is one sentence, into the final
-message) or, when no question is left, into the confirmation; and list them in the plan, where the user can change
-them.
+put them into the explanation before the next question you ask (in Plan mode, also in the final message: the dialog
+there may cover the text before it) or, when no question is left, into the confirmation; and list them in the plan,
+where the user can change them.
 
 **Facts are your job, decisions are the user's.** Never ask what you can look up: code, configs, logs, versions,
 how a tool behaves. Look it up or measure it first.
@@ -77,7 +77,29 @@ user which one holds, quoting both. If nothing the decision rested on has change
 shown with the plan or file it came from.
 
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
-you haven't heard yet waits for a later round. Ask the frontier in rounds, the most consequential first.
+you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.
+
+**One topic at a time: explain it, then ask.** The user has not read the code or your analysis, and cannot choose
+between things they do not understand. A topic is one thing to explain, with the decision that hangs on it - or the
+two, when both follow from the same explanation. Write the explanation of one topic in text and ask right after it,
+in the same turn, the questions of that topic only: the explanation then stands on the screen directly above the
+question it belongs to. Where the answers come only in the user's next message, the topics of the frontier go one
+after another in one message, each with its questions right under its explanation. Explain in this order: how the
+thing works now, in plain words and as the user would see it; what goes wrong, on a real case from this task; why it
+goes wrong; what the decision is about; and what each choice would change in practice. For something new, where
+nothing goes wrong yet, say in place of the failure what the user cannot do now. End the explanation with one line:
+which choice you recommend and why. Say every technical term in plain words the first time, or leave it out, and
+keep the same word for the same thing from then on; keep file paths and internal names out unless the user works
+with them. A number or a fact that is not obvious comes with its source in brackets, in plain words: a measurement
+you made, the log of a day. Explain, do not summarise: a list of findings or of decisions tells the user what you
+know, not what they need to understand to choose. Keep to what this choice needs, about fifteen lines; a longer
+explanation is two topics. The question is short - it names its topic and asks the choice in one sentence - and the
+consequence of each choice goes into its option. After an answer, start the next explanation with one line: what
+that answer settled, roughly how many decisions are left, and that the word "enough" settles the rest by your
+recommendations. Questions the user can answer without an explanation - which of their tasks to do, in the scope
+round - need none and go together in one call. When the user answers with a question or says they do not follow,
+explain again in other words and with another example, then ask the same question again; such an answer is never a
+choice.
 
 **How to ask.** These questions are required, never optional: the interview exists because the decisions are the
 user's. Elapsed time is not an answer, no default is taken because nobody replied, and no work that depends on an
@@ -87,32 +109,33 @@ dialog that does not wait. Codex gives different question tools in different mod
 
 | Tool | When | Per call, and how the answers arrive |
 |---|---|---|
-| `request_user_input` | in Plan mode, the only mode that has it: Codex itself asks for it there | at most 3 questions, 2-3 options each; each question one sentence with a header of up to 12 characters, the fact it hinges on in the option descriptions; the call waits for the answers |
+| `request_user_input` | in Plan mode, the only mode that has it: Codex itself asks for it there | at most 3 questions, 2-3 options each; each question one sentence with a header of up to 12 characters, the consequence of each choice in the option descriptions; the call waits for the answers |
 | `request_user_input_async` | outside Plan mode, if the session has it | up to 4 questions, 2-4 options each; the call returns at once and the answers come in the user's next message |
-| `send_message_to_user_async` | outside Plan mode, when there is no `request_user_input_async` | up to 4 numbered questions in text; the answers come in the user's next message |
-| none, or the tool fails | | up to 4 numbered questions in the final message; say plainly that these are questions waiting for the user's answers, not decisions you made |
+| `send_message_to_user_async` | outside Plan mode, when there is no `request_user_input_async` | numbered questions in text; the answers come in the user's next message |
+| none, or the tool fails | | numbered questions in the final message; say plainly that these are questions waiting for the user's answers, not decisions you made |
 
 Outside Plan mode, whatever tool you use, end the turn with the open questions written out in your final message:
-that message is what the user always sees. A question tool not in this table follows its own description of how
-the answers arrive; the questions stay required.
+that message is what the user always sees. The answers come in the user's next message there, so one message
+carries the whole frontier: each topic's questions right after its explanation, numbered and worded so that "yes"
+accepts your recommendation; a tool call repeats as many of them as its limit allows. A question tool not in this
+table follows its own description of how the answers arrive; the questions stay required.
 
 For every question: put your recommendation first and end its label with "(Recommended)"; the user can always add
-their own answer; put the one fact the choice hinges on into the question itself, in a sentence, with its source if
-it is not obvious (`file:line`, a measurement).
+their own answer.
 
-**From the second round on**, the last question of the round is the way out: "keep asking" or "enough - take your
-recommendations for the rest", with roughly how many decisions are left. If the user picks "enough", settle the
-remaining decisions by your recommendations, as defaults, and go to the confirmation. There is no other limit on
-rounds: never stop asking on your own while real decisions remain.
+**The way out.** The user can stop the interview at any point with the word "enough", typed as their own answer or
+as a message. Then settle every decision not answered by your recommendations, as defaults, and go to the
+confirmation; the answers already given stand. There is no other limit: never stop asking on your own while real
+decisions remain.
 
-Each round reshapes the tree: settled decisions push the frontier outward; recompute it and ask the next round.
+Each answer reshapes the tree: settled decisions push the frontier outward; recompute it and take the next topic.
 
-The interview is done when the frontier is empty or the user chose "enough". Confirm with one more question that
-itself holds the summary. For work that changes program code ("The plan") the summary is the decisions made and the
-defaults taken, a line each, and the options are: write the plan, or change something. For work without code the
-summary is the short record itself, and the options are: start, or change something; in Plan mode, where a
-question is one sentence, the record goes into the final message and the question asks about it. Until the user
-confirms, change nothing.
+The interview is done when the frontier is empty or the user said "enough". Confirm like a topic: write the summary
+in text and ask one short question right under it. For work that changes program code ("The plan") the summary is
+the decisions made and the defaults taken, a line each, and the options are: write the plan, or change something.
+For work without code the summary is the short record itself, and the options are: start, or change something. In
+Plan mode the summary or the record also goes into the final message: the dialog there may cover the text before it.
+Until the user confirms, change nothing.
 
 ## The plan
 

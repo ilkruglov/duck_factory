@@ -646,9 +646,8 @@ def test_grill_writes_a_short_record_for_work_without_code() -> None:
         assert "a config, prompt or data file the code reads" in text, skills  # the review counts those as code
         assert "approved with the confirmation" not in text and text.count("go-ahead") <= 2, skills  # said once
     assert "In a plan mode that forbids writing files" in words(CLAUDE / "grill" / "SKILL.md")
-    assert "the record goes into the final message" in words(
-        CODEX / "grill" / "SKILL.md"
-    )  # a Plan-mode question is one sentence
+    # nobody has checked that the text before a Plan-mode dialog stays on the screen
+    assert "the summary or the record also goes into the final message" in words(CODEX / "grill" / "SKILL.md")
     for name in ("README.md", "README.ru.md", "CHANGELOG.md", "CHANGELOG.ru.md"):
         text = words(ROOT / name)
         assert (
@@ -880,6 +879,9 @@ MIRRORED = (
     ("grill", "**Finished work first.**", "commit after leaving it."),
     ("grill", "**Decided before.**", "came from."),
     ("grill", "Defaults are not hidden", "**"),
+    ("grill", "The **frontier** is every decision", "the most consequential first."),
+    ("grill", "**One topic at a time: explain it, then ask.**", "never a choice."),
+    ("grill", "**The way out.**", "take the next topic."),
     ("grill", "When the user changes a decision during the work", "- A defect"),
 )
 TO_CODEX = (
@@ -887,7 +889,10 @@ TO_CODEX = (
     ("(`CLAUDE.md`, `AGENTS.md`, `.claude/rules/` and the like)", "(`AGENTS.md`, `AGENTS.override.md` and the like)"),
     (
         "the next question you ask or",
-        "the next question you ask (in Plan mode, where a question is one sentence, into the final message) or",
+        (
+            "the next question you ask (in Plan mode, also in the final message: the dialog there may cover the text"
+            " before it) or"
+        ),
     ),
     ("`Not touching:` section", "`Scope:` section"),
 )
@@ -936,7 +941,7 @@ def test_grill_takes_only_the_users_decisions_from_accepted_plans() -> None:
     ):
         assert phrase in rule, phrase
     defaults = between(text, "Defaults are not hidden", "**")
-    assert "even when only one question is asked" in defaults and "into the text of the next question" in defaults
+    assert "even when only one question is asked" in defaults and "into the explanation before the next" in defaults
     change = between(text, "When the user changes a decision during the work", "- A defect")
     assert "`Decisions:`" in change and "acceptance criteria" in change and "Taken by default" in change
     assert "`gtimeout` on macOS" in between(text, "timeout 900 node", "Show the path")
@@ -1122,6 +1127,74 @@ def test_review_counts_no_asset_as_code() -> None:
         assert "`git diff --no-index --numstat /dev/null <file>`" in lines, skills  # a new file is not in `git diff`
         # A binary code file alone has no lines, and must not stop the review at "none".
         assert "| none | no code file changed |" in text, skills
+
+
+def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
+    # 30.11 in osinara the questions came with no explanation: "how would I understand, if I do not understand what
+    # it is about! I do not need a summary, I need an explanation". Text rounds were "not convenient", an explanation
+    # inside the question a wall of text, and the explanations of a whole round scroll away from their questions.
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "grill" / "SKILL.md")
+        rule = between(text, "**One topic at a time: explain it, then ask.**", "**")
+        order = (
+            "how the thing works now",
+            "what goes wrong, on a real case from this task",
+            "why it goes wrong",
+            "what the decision is about",
+            "what each choice would change",
+            "For something new, where nothing goes wrong yet",  # a new feature has no failure to show
+            "End the explanation with one line: which choice you recommend and why",  # Pocock's recommended answer
+        )
+        assert all(step in rule for step in order), skills
+        assert [rule.index(step) for step in order] == sorted(rule.index(step) for step in order), skills
+        assert "Explain, do not summarise" in rule and "plain words" in rule, skills
+        assert "the same word for the same thing" in rule, skills  # from Pocock's wait-what: one glossary
+        assert "comes with its source in brackets" in rule, skills  # a measurement must not read like a guess
+        assert "in the same turn, the questions of that topic only" in rule, skills  # the dialog stays
+        assert "directly above the question it belongs to" in rule, skills
+        assert "about fifteen lines; a longer explanation is two topics" in rule, skills  # no wall of text either
+        assert "The question is short - it names its topic and asks the choice in one sentence" in rule, skills
+        # one message may carry several topics: only an answer that has arrived can be retold
+        assert "After an answer, start the next explanation with one line: what that answer settled" in rule, skills
+        assert "say in place of the failure what the user cannot do now" in rule, skills
+        # without a dialog that waits the topics come together, each still under its explanation
+        assert "Where the answers come only in the user's next message" in rule, skills
+        assert text.index("The **frontier** is") < text.index("**One topic at a time"), skills  # defined before use
+        assert "says they do not follow, explain again in other words and with another example" in rule, skills
+        assert "then ask the same question again; such an answer is never a choice" in rule, skills
+        for old in ("stands alone", "hinges on", "At most 4 questions per call", "up to 4 numbered"):
+            assert old not in text, (skills, old)
+        # the way out is a word, named in a line of the explanation: as an option or a question of the dialog it
+        # hit the tool's limits and could undo an answer picked in the same call
+        assert "roughly how many decisions are left" in rule and 'the word "enough"' in rule, skills
+        way_out = between(text, "**The way out.**", "Each answer reshapes")
+        assert "settle every decision not answered by your recommendations" in way_out, skills
+        assert "the answers already given stand" in way_out, skills
+        assert 'the user said "enough"' in text, skills  # a word they type, not an option they choose
+        for old in ("From the second topic on", "last option of the question", "keep asking", 'chose "enough"'):
+            assert old not in text, (skills, old)
+        # the summary is explained above the dialog like a topic, not packed into the question
+        assert "holds the summary" not in text and "Confirm like a topic" in text, skills
+        # where the answers come in the next message, one message carries the topics, numbered: "1 yes, 2 yes"
+        assert 'numbered and worded so that "yes" accepts your recommendation' in text, skills
+    assert "the whole frontier in one message" in words(CLAUDE / "grill" / "SKILL.md")
+    codex = words(CODEX / "grill" / "SKILL.md")
+    assert "one message carries the whole frontier" in codex
+    assert "a tool call repeats as many of them as its limit allows" in codex  # the message, not the call, is the round
+    # in Plan mode nobody has checked that the text before the dialog stays on the screen
+    assert "in Plan mode, also in the final message" in between(codex, "Defaults are not hidden", "**")
+    for readme in ("README.md", "README.ru.md"):
+        rows = (ROOT / readme).read_text(encoding="utf-8").splitlines()
+        row = next(line for line in rows if "request_user_input_async" in line and line.startswith("|"))
+        assert "4" not in row.split("|")[3], readme  # the Codex column: the text path has no limit of four
+    readme = words(ROOT / "README.md")
+    step = between(readme, "3. **One topic at a time**", "4. **Confirmation**")
+    for phrase in ("Right under it the question dialog with the questions of that topic only", 'the word "enough"'):
+        assert phrase in step, phrase
+    assert "in text above one short question" in between(readme, "4. **Confirmation**", "5. **The plan**")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.1", "## 0.5.0")
+    for phrase in ("explains before it asks", 'the word "enough"', "in text above one short question"):
+        assert phrase in notes, phrase
 
 
 def test_handoff_asks_about_a_named_file_that_is_missing_and_keeps_its_lists_short() -> None:
