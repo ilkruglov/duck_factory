@@ -1,7 +1,9 @@
 ---
 name: review
-description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies each finding, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes): then just review.
+description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies each finding, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
+
+Read this whole file before you act - about 6000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 

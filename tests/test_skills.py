@@ -27,7 +27,42 @@ def body(path: Path) -> str:
 
 def test_handoff_is_the_same_skill_in_both_harnesses() -> None:
     claude = body(CLAUDE / "handoff" / "SKILL.md").replace("CLAUDE.md", "AGENTS.md")
-    assert body(CODEX / "handoff" / "SKILL.md") == claude
+    codex = body(CODEX / "handoff" / "SKILL.md")
+    first = codex.lstrip("\n").split("\n", 1)[0]
+    assert first.startswith("Read this whole file before you act")  # the Codex copy only: see the test below
+    assert codex.replace(first + "\n\n", "", 1) == claude
+
+
+def test_codex_skills_say_on_their_first_line_to_be_read_whole() -> None:
+    # 01.12: Codex read grill with `head -44`, `head -110` or `rg`, never reached where the plan goes and wrote seven
+    # plans as .txt of its own form; review it read in pieces with `sed -n`. Only a skill the user picks is inserted
+    # whole, so the skill says it on the line a read of the file's start still shows (a read with `rg` may not).
+    for skill in ("grill", "review", "handoff"):
+        path = CODEX / skill / "SKILL.md"
+        first = body(path).lstrip("\n").split("\n", 1)[0]
+        found = re.match(r"Read this whole file before you act - about (\d+) tokens\. ", first)
+        assert found, (skill, first)
+        size = len(path.read_bytes()) // 4
+        assert size <= int(found.group(1)) <= size + 1000, (skill, found.group(1), size)  # kept in step with the file
+        assert "if the output is cut, read the rest in parts" in first, skill
+        assert "never stop at `head`, `rg` or a few lines" in first, skill
+        assert first.startswith(found.group(0) + "Unless the whole file is already in your context, use `cat`"), (
+            skill
+        )  # a skill the user picked is inserted whole: no second read
+        assert "Read this whole file" not in (CLAUDE / skill / "SKILL.md").read_text(encoding="utf-8"), skill
+    for skills in (CLAUDE, CODEX):  # what the skill leaves behind is named where Codex always sees it
+        for skill, folder in (("grill", "a .md file in docs/plans/"), ("handoff", "a .md file in .tmp/handoff/")):
+            description = (skills / skill / "SKILL.md").read_text(encoding="utf-8").split("---")[1]
+            assert folder in description, (skills, skill)
+            assert "<" not in description and ">" not in description, (skills, skill)  # the validators refuse them
+    for path in [*CLAUDE.glob("*/SKILL.md"), *CODEX.glob("*/SKILL.md")]:
+        description = next(
+            line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("description:")
+        )
+        assert ": " not in description.removeprefix("description: "), path  # strict YAML reads it as a new key
+    for readme in ("README.md", "README.ru.md"):
+        row = next(line for line in (ROOT / readme).read_text(encoding="utf-8").splitlines() if "| `SKILL.md`" in line)
+        assert "`$duck-factory:grill`" in row and "Skill" in row, readme
 
 
 def test_codex_skills_do_not_call_claude() -> None:
@@ -150,7 +185,7 @@ def run_hook(cwd: Path, raw: str | None = None, **fields: object) -> subprocess.
 
 
 def plan(
-    root: Path, name: str, status: str | None, tail: str = "", text: str | None = None, where: str = ".tmp"
+    root: Path, name: str, status: str | None, tail: str = "", text: str | None = None, where: str = "docs"
 ) -> Path:
     path = root / where / "plans" / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,22 +234,25 @@ def test_hook_finds_the_root_plan_past_a_nearer_folder_without_active_plans(tmp_
     assert str(active) in run_hook(tmp_path / "src").stdout
 
 
-def test_hook_finds_plans_in_docs_and_the_plans_earlier_versions_wrote(tmp_path: Path) -> None:
-    # 01.12: plans went to a folder git ignores, so the other participants of a private repository never saw them
+def test_hook_finds_plans_in_docs_plans_only(tmp_path: Path) -> None:
+    # 01.12: plans went to a folder git ignores, so the other participants of a private repository never saw them;
+    # the plans written there before were moved to docs/plans/ the same day, and the old folder is not read any more
     git_init(tmp_path)
-    shared = plan(tmp_path, "shared.md", "active", where="docs")
-    local = plan(tmp_path, "local.md", "active")
-    plan(tmp_path, "closed.md", "done", where="docs")
+    shared = plan(tmp_path, "shared.md", "active")
+    old = plan(tmp_path, "old.md", "active", where=".tmp")
+    plan(tmp_path, "closed.md", "done")
     (tmp_path / "docs" / "plans" / "notes.md").write_text(
         "# Notes\n\nNot a plan of the grill skill.\n", encoding="utf-8"
     )
     (tmp_path / "src").mkdir()
-    for out in (run_hook(tmp_path / "src").stdout, before_compaction(tmp_path / "src")):
-        assert str(shared) in out and str(local) in out
-        assert "closed.md" not in out and "notes.md" not in out
-    assert run_hook(tmp_path / "src").stdout.count("Goal: something") == 2  # both plans themselves, not their paths
-    started = run_hook(tmp_path / "src", source="startup").stdout
-    assert str(shared) in started and str(local) in started
+    for out in (
+        run_hook(tmp_path / "src").stdout,
+        before_compaction(tmp_path / "src"),
+        run_hook(tmp_path / "src", source="startup").stdout,
+    ):
+        assert str(shared) in out, out
+        assert str(old) not in out and "closed.md" not in out and "notes.md" not in out
+    assert run_hook(tmp_path / "src").stdout.count("Goal: something") == 1  # the plan itself, not its path
 
 
 def test_hook_reads_the_status_from_the_first_status_line_however_it_is_dressed(tmp_path: Path) -> None:
@@ -306,7 +344,7 @@ def test_before_a_compaction_the_hook_works_without_plans_and_yields_to_the_user
     tmp_path: Path,
 ) -> None:
     assert "Exact commands" in before_compaction(tmp_path)
-    assert ".tmp/plans" not in before_compaction(tmp_path)
+    assert "docs/plans" not in before_compaction(tmp_path)
     assert before_compaction(tmp_path, "keep only the test results") == ""
 
 
@@ -316,6 +354,14 @@ def handoff(root: Path, name: str, status: str | None) -> Path:
     head = f"# {name} - handoff\n\n" + (f"Status: {status}\n\n" if status else "")
     path.write_text(head + "Traps: the render farm drops jobs over 20 minutes\n", encoding="utf-8")
     return path
+
+
+def test_the_hook_finds_a_handoff_from_a_subfolder_of_the_repository(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    active = handoff(tmp_path, "ep20.md", "active")
+    (tmp_path / "src").mkdir()
+    assert str(active) in run_hook(tmp_path / "src", source="startup").stdout
+    assert str(active) in run_hook(tmp_path / "src").stdout
 
 
 def test_at_the_start_of_a_session_the_hook_names_an_active_handoff_with_its_date(tmp_path: Path) -> None:
@@ -1227,17 +1273,16 @@ def test_grill_writes_plans_to_one_folder_and_leaves_git_to_the_project() -> Non
         where = between(text, "Both go to", "**With code**")
         assert "`docs/plans/<short-slug>.md` in the project" in where, skills
         assert "Whether git tracks that folder is the project's choice" in where and "not yours to change" in where
-        assert ".tmp/plans" not in where and "out of git" not in text, skills  # one folder, no second place to write
-        # plans written before stay where they are, and both folders are read
-        assert "in every `docs/plans/` and `.tmp/plans/` (where earlier versions wrote them)" in text, skills
-        assert "the plan to docs/plans/" in text.split("---")[1], skills  # the description
-        assert ".tmp/plans/<slug>.md" not in text, skills  # the Codex check takes the path of the plan
+        assert "out of git" not in text, skills  # one folder, no second place to write
+        # only docs/plans/ is searched: the plans written to .tmp/plans/ before were moved there on 01.12
+        assert "in the earlier plans in every `docs/plans/` from the current folder" in text, skills
+        for path in skills.rglob("*.md"):
+            assert ".tmp/plans" not in path.read_text(encoding="utf-8"), path
+        assert "a .md file in docs/plans/" in text.split("---")[1], skills  # the description
         handoff = words(skills / "handoff" / "SKILL.md")
         assert "(`docs/plans/...`, `file:line`, a commit hash)" in handoff, skills
         assert "Read first: <the plan, by its path" in handoff and ".tmp/plans" not in handoff, skills
-    assert "`docs/plans/` (or `.tmp/plans/`, from an earlier version) with `Status: active`" in words(
-        CODEX / "grill" / "SKILL.md"
-    )
+    assert "is the one in `docs/plans/` with `Status: active`" in words(CODEX / "grill" / "SKILL.md")
     for readme in ("README.md", "README.ru.md"):
         text = (ROOT / readme).read_text(encoding="utf-8")
         step = next(line for line in text.splitlines() if line.startswith("5. **") and "`docs/plans/<" in line)
@@ -1245,13 +1290,21 @@ def test_grill_writes_plans_to_one_folder_and_leaves_git_to_the_project() -> Non
         assert "add `docs/plans/` to `.gitignore`" in text or "`docs/plans/` \u0432 `.gitignore`" in text, readme
         kept = next(line for line in text.splitlines() if line.startswith("- ") and "`.tmp/` " in line)
         assert "plans" not in kept and "\u043f\u043b\u0430\u043d" not in kept, readme  # not where plans go any more
-        searched = [line for line in text.splitlines() if line.startswith("- ") and "`docs/plans/` " in line]
-        assert any("`.tmp/plans/`" in line for line in searched), readme  # the hook reads both folders
+        assert ".tmp/plans" not in text, readme  # one folder for plans
+        assert "- The plans are looked for in every `docs/plans/` from" in text or (
+            "- \u041f\u043b\u0430\u043d\u044b \u0438\u0449\u0443\u0442\u0441\u044f \u0432 \u043a\u0430\u0436\u0434\u043e\u0439 `docs/plans/` \u043e\u0442"
+            in text
+        ), readme  # where the hook looks
     for script in (HOOK, ROOT / "plugins" / "duck-factory-codex" / "scripts" / "context_hooks.py"):
         assert "`docs/plans/`" in script.read_text(encoding="utf-8"), script  # its own description
     assert "docs/plans/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()  # this repository is public
     notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.2", "## 0.5.1")
     assert "writes the plan to `docs/plans/`" in notes and "a sample of each option" in notes
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.3", "## 0.5.2")
+    assert "move them to `docs/plans/`" in notes and "were moved" not in notes  # true on one machine only
+    assert "Read this whole file" in notes and "`$duck-factory:grill`" in notes
+    assert "Only `$" not in notes  # the /skills list inserts a skill whole too
+    assert "Read this whole file" in between(words(ROOT / "CHANGELOG.ru.md"), "## 0.5.3", "## 0.5.2")
 
 
 def test_handoff_asks_about_a_named_file_that_is_missing_and_keeps_its_lists_short() -> None:

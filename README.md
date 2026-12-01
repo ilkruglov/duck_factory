@@ -442,7 +442,7 @@ and writes none). The Claude Code plugin runs it on two events:
 | Event | What the script prints | Where it goes |
 |---|---|---|
 | `PreCompact` | a request to keep five things under their own headings (below), and the paths of the active plans and handoff files; a plan not changed for more than three days is named apart, without the promise that it comes back in full | into the instructions for the compaction summary |
-| `SessionStart` after a compaction | the newest three plans in `docs/plans/` (and in `.tmp/plans/`, where versions before 0.5.2 wrote them) with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it | into the context of the session |
+| `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it | into the context of the session |
 | `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work | into the context of the session |
 
 The Codex plugin runs it on `SessionStart` only, with the same output: Codex ignores what a `PreCompact` hook prints
@@ -462,8 +462,7 @@ Not asked for, on purpose: the state of the disk (git can be asked again, and no
 since the summary), the text of the plan (it comes back in full, an older one by its path), project rules (reloaded
 by Claude Code).
 
-- The plans are looked for in every `docs/plans/` and `.tmp/plans/` from the session directory up to the
-  repository root.
+- The plans are looked for in every `docs/plans/` from the session directory up to the repository root.
 - Only the first line of text under the title counts as the `Status:` line, written plainly or in bold; a quote,
   a heading, a list item or a line further down is not the file's own status.
 - With your own instructions in `/compact <instructions>` the `PreCompact` hook prints nothing.
@@ -497,6 +496,7 @@ What differs from the Claude Code version:
 | Large change | `high` + Codex with the brief + adversarial Codex, each on the whole change | one sub-agent per group of files |
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
 | Simplification at the end | Codex lists, the agent filters the list and adds its own | a fresh sub-agent lists, the agent filters the list and adds its own |
+| `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |
 | Questions in `grill` | the question dialog, one topic per call under its explanation | by mode: in Plan mode `request_user_input` (up to 3 questions, 2-3 options); outside it, where Codex 0.172 has no dialog that waits, `request_user_input_async` or `send_message_to_user_async` and always written out in the final message, else text; `grill` says once that Shift+Tab switches to Plan mode |
 | The boundary of the work in the plan | a `Not touching` section | a `Scope` section: what the work covers (the Codex model does not write what stays unchanged) |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |

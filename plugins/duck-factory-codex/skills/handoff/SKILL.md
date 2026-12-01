@@ -1,7 +1,9 @@
 ---
 name: handoff
-description: Write a handoff file so a fresh session can continue this work - goal, decisions, what is done and how it was checked, what is left, the next step. Run only when the user asks for it by name.
+description: Write a handoff file - a .md file in .tmp/handoff/ - so a fresh session can continue this work - goal, decisions, what is done and how it was checked, what is left, the next step. Run only when the user asks for it by name.
 ---
+
+Read this whole file before you act - about 1000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the template of the file is at its end.
 
 # Handoff
 

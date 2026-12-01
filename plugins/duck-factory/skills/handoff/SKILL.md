@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Write a handoff file so a fresh session can continue this work - goal, decisions, what is done and how it was checked, what is left, the next step.
+description: Write a handoff file - a .md file in .tmp/handoff/ - so a fresh session can continue this work - goal, decisions, what is done and how it was checked, what is left, the next step.
 argument-hint: "What will the next session do?"
 disable-model-invocation: true
 ---

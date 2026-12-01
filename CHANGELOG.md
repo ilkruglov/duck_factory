@@ -5,6 +5,20 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.5.3 - 2026-12-01
+
+- Plans live in `docs/plans/` only. The hook, the search of `grill` for earlier decisions and the bench no longer read
+  `.tmp/plans/`. Plans that 0.5.1 and earlier wrote to `.tmp/plans/` are not found any more: move them to
+  `docs/plans/` of their project, and fix the paths to them in handoff files and notes.
+- In Codex the model reads a skill's `SKILL.md` itself, and it often read only the start - `head -44`, `rg` for a few
+  words - so `grill` wrote plans as `.txt` of its own form and `review` skipped steps. The first line of each Codex
+  skill now reads "Read this whole file before you act - about N tokens", with how to finish a cut output and not to
+  read again a file already in the context, and the descriptions of `grill` and `handoff` name the folder and the kind
+  of file they leave. A skill picked in the request - `$duck-factory:grill` - is inserted whole by Codex itself; a `$`
+  in `AGENTS.md` is not.
+- The descriptions of `grill` and of the Codex `review` no longer hold a colon followed by a space: a strict YAML parser
+  read it as a new key, and the skill validator of Codex refused both skills.
+
 ## 0.5.2 - 2026-12-01
 
 - `grill` writes the plan to `docs/plans/`. Whether that folder is in git is the project's choice: tracked, the

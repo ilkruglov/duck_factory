@@ -342,6 +342,12 @@ def file_hash(path: Path, size: int) -> bytes:
     return digest.hexdigest().encode()
 
 
+def written_plan(root: Path) -> Path | None:
+    """The plan a grill run wrote: the first file in `docs/plans/`, where grill writes it."""
+    written = sorted(path for path in (root / "docs" / "plans").glob("*.md") if path.is_file())
+    return written[0] if written else None
+
+
 def snapshot(root: Path, plans: bool = False) -> str:
     """A hash of the project as the skill left it: the commit, the index with its flags, and every file outside `.git`
     and `.tmp/` (where a skill may write) with its type, mode and content, ignored files included. With `plans`, also
@@ -504,8 +510,7 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
             )
             print(f"  grill skill called: {'yes' if grill else 'no'}")
             print(f"  another model called: {'yes' if other else 'no'}")
-        written = sorted(path for where in ("docs", ".tmp") for path in (root / where / "plans").glob("*.md"))
-        print(f"  plan written: {written[0] if written else 'no'}")
+        print(f"  plan written: {written_plan(root) or 'no'}")
         print("  the reply ends with:\n    " + "\n    ".join(text.strip().splitlines()[-12:]))
     return True
 

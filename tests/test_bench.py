@@ -179,6 +179,13 @@ def test_a_plan_written_by_grill_does_not_count_as_a_touched_tree(tmp_path: Path
         assert bench.snapshot(root) != strict, with_docs  # a review must write nothing there
         (root / "docs" / "other.md").write_text("not a plan\n", encoding="utf-8")
         assert bench.snapshot(root, plans=True) != before, with_docs  # anything else in docs/ still counts
+    old = tmp_path / "old"
+    (old / ".tmp" / "plans").mkdir(parents=True)
+    (old / ".tmp" / "plans" / "task.md").write_text("# Task\n\nStatus: active\n", encoding="utf-8")
+    assert bench.written_plan(old) is None  # where versions before 0.5.2 wrote it: not a plan of this one
+    (old / "docs" / "plans" / "task.md").mkdir(parents=True)
+    assert bench.written_plan(old) is None  # a folder is not a plan
+    assert bench.written_plan(tmp_path / "pTrue") == tmp_path / "pTrue" / "docs" / "plans" / "task.md"
 
 
 def test_a_commit_made_by_the_agent_changes_the_snapshot(tmp_path: Path) -> None:

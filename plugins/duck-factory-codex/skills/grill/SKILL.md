@@ -1,7 +1,9 @@
 ---
 name: grill
-description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan to docs/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
+description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
+
+Read this whole file before you act - about 4500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -64,7 +66,7 @@ how a tool behaves. Look it up or measure it first.
 
 **Decided before.** A decision the user already made is not asked again. Before the first round, search once, by key
 words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
-and `.tmp/plans/` (where earlier versions wrote them) from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
+from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
 project's rules: the instruction files Codex would load for the files this task touches (`AGENTS.md`,
 `AGENTS.override.md` and the like) not already in your context, and the files they point to that cover those files.
 From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
@@ -226,7 +228,7 @@ describes.
 
 - Before starting the work, and again after the context was compacted or in a new session, read the plan file:
   it, not your memory of the interview, is the source of truth. If you do not remember which plan is current, it
-  is the one in `docs/plans/` (or `.tmp/plans/`, from an earlier version) with `Status: active`.
+  is the one in `docs/plans/` with `Status: active`.
 - A decision that turns out wrong during the work is not yours to change silently: stop, say what you found, ask.
   When the user changes a decision during the work, update the plan so that it keeps saying what was decided: the
   decision under `Decisions:` (a default from `Taken by default` that the user changed moves there; in a short

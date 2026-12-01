@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the AskUserQuestion dialog, recommended option first - until every decision is settled, then writes the plan to docs/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
+description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the AskUserQuestion dialog, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 argument-hint: "What are we planning?"
 ---
 
@@ -64,7 +64,7 @@ questions that do not depend on it meanwhile.
 
 **Decided before.** A decision the user already made is not asked again. Before the first round, search once, by key
 words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
-and `.tmp/plans/` (where earlier versions wrote them) from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
+from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
 project's rules: the instruction files Claude Code would load for the files this task touches (`CLAUDE.md`,
 `AGENTS.md`, `.claude/rules/` and the like) not already in your context, and the files they point to that cover those
 files. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
