@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan to .tmp/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
+description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan to docs/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
 # Grill
@@ -63,8 +63,8 @@ where the user can change them.
 how a tool behaves. Look it up or measure it first.
 
 **Decided before.** A decision the user already made is not asked again. Before the first round, search once, by key
-words and without reading every file, for the decisions this task needs: in the earlier plans in every `.tmp/plans/`
-from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
+words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
+and `.tmp/plans/` (where earlier versions wrote them) from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
 project's rules: the instruction files Codex would load for the files this task touches (`AGENTS.md`,
 `AGENTS.override.md` and the like) not already in your context, and the files they point to that cover those files.
 From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
@@ -94,8 +94,10 @@ with them. A number or a fact that is not obvious comes with its source in brack
 you made, the log of a day. Explain, do not summarise: a list of findings or of decisions tells the user what you
 know, not what they need to understand to choose. Keep to what this choice needs, about fifteen lines; a longer
 explanation is two topics. The question is short - it names its topic and asks the choice in one sentence - and the
-consequence of each choice goes into its option. After an answer, start the next explanation with one line: what
-that answer settled, roughly how many decisions are left, and that the word "enough" settles the rest by your
+consequence of each choice goes into its option. When the choice is about how something looks or reads - a layout, a
+wording, a format - show a sample of each option, in the explanation or in the option's preview where the tool has
+one: such a choice cannot be made from a description. After an answer, start the next explanation with one line:
+what that answer settled, roughly how many decisions are left, and that the word "enough" settles the rest by your
 recommendations. Questions the user can answer without an explanation - which of their tasks to do, in the scope
 round - need none and go together in one call. When the user answers with a question or says they do not follow,
 explain again in other words and with another example, then ask the same question again; such an answer is never a
@@ -143,9 +145,10 @@ Which form depends on whether the work changes program code: code that runs, suc
 in the repository or a CI workflow, and a config, prompt or data file the code reads. A skill, a prompt the project's
 code does not read, a document, slides, research or a setup take the short record, also with tests or checks next to them and
 with scripts in `.tmp/`. Both go to
-`.tmp/plans/<short-slug>.md` in the project (create the directory if needed; `.tmp/` must be in `.gitignore` - if it
-is not, say so instead of editing `.gitignore`). Plan mode allows no edits: in Plan mode, give the plan or the record
-in your final answer and write the file once the user has left Plan mode.
+`docs/plans/<short-slug>.md` in the project (create the directory if needed). Whether git tracks that folder is the
+project's choice, made in its `.gitignore` - some projects share their plans through git, some keep them local - and
+not yours to change. Plan mode allows no edits: in Plan mode, give the plan or the record in your final answer
+and write the file once the user has left Plan mode.
 
 **With code**, after the confirmation write the full plan, one page at most:
 
@@ -223,7 +226,7 @@ describes.
 
 - Before starting the work, and again after the context was compacted or in a new session, read the plan file:
   it, not your memory of the interview, is the source of truth. If you do not remember which plan is current, it
-  is the one in `.tmp/plans/` with `Status: active`.
+  is the one in `docs/plans/` (or `.tmp/plans/`, from an earlier version) with `Status: active`.
 - A decision that turns out wrong during the work is not yours to change silently: stop, say what you found, ask.
   When the user changes a decision during the work, update the plan so that it keeps saying what was decided: the
   decision under `Decisions:` (a default from `Taken by default` that the user changed moves there; in a short

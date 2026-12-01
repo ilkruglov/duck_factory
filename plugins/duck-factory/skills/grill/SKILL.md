@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the AskUserQuestion dialog, recommended option first - until every decision is settled, then writes the plan to .tmp/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
+description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the AskUserQuestion dialog, recommended option first - until every decision is settled, then writes the plan to docs/plans/: a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 argument-hint: "What are we planning?"
 ---
 
@@ -63,8 +63,8 @@ how a tool behaves. Look it up or measure it first. When a lookup is long, start
 questions that do not depend on it meanwhile.
 
 **Decided before.** A decision the user already made is not asked again. Before the first round, search once, by key
-words and without reading every file, for the decisions this task needs: in the earlier plans in every `.tmp/plans/`
-from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
+words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
+and `.tmp/plans/` (where earlier versions wrote them) from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
 project's rules: the instruction files Claude Code would load for the files this task touches (`CLAUDE.md`,
 `AGENTS.md`, `.claude/rules/` and the like) not already in your context, and the files they point to that cover those
 files. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
@@ -94,8 +94,10 @@ with them. A number or a fact that is not obvious comes with its source in brack
 you made, the log of a day. Explain, do not summarise: a list of findings or of decisions tells the user what you
 know, not what they need to understand to choose. Keep to what this choice needs, about fifteen lines; a longer
 explanation is two topics. The question is short - it names its topic and asks the choice in one sentence - and the
-consequence of each choice goes into its option. After an answer, start the next explanation with one line: what
-that answer settled, roughly how many decisions are left, and that the word "enough" settles the rest by your
+consequence of each choice goes into its option. When the choice is about how something looks or reads - a layout, a
+wording, a format - show a sample of each option, in the explanation or in the option's preview where the tool has
+one: such a choice cannot be made from a description. After an answer, start the next explanation with one line:
+what that answer settled, roughly how many decisions are left, and that the word "enough" settles the rest by your
 recommendations. Questions the user can answer without an explanation - which of their tasks to do, in the scope
 round - need none and go together in one call. When the user answers with a question or says they do not follow,
 explain again in other words and with another example, then ask the same question again; such an answer is never a
@@ -129,9 +131,10 @@ Which form depends on whether the work changes program code: code that runs, suc
 in the repository or a CI workflow, and a config, prompt or data file the code reads. A skill, a prompt the project's
 code does not read, a document, slides, research or a setup take the short record, also with tests or checks next to them and
 with scripts in `.tmp/`. Both go to
-`.tmp/plans/<short-slug>.md` in the project (create the directory if needed; `.tmp/` must be in `.gitignore` - if it
-is not, say so instead of editing `.gitignore`). In a plan mode that forbids writing files, put the plan or the record
-into the plan you present and write the file once the mode is left.
+`docs/plans/<short-slug>.md` in the project (create the directory if needed). Whether git tracks that folder is the
+project's choice, made in its `.gitignore` - some projects share their plans through git, some keep them local - and
+not yours to change. In a plan mode that forbids writing files, put the plan or the record into the plan you
+present and write the file once the mode is left.
 
 **With code**, after the confirmation write the full plan, one page at most:
 
@@ -194,7 +197,7 @@ Find the plugin path as the `review` skill does (step 2 there) and put it in pla
 the project root:
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh "Review the plan in .tmp/plans/<slug>.md against this repository. Do not change any files. Report only: decisions that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the user's language>."
+timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh "Review the plan in <the path of the plan> against this repository. Do not change any files. Report only: decisions that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the user's language>."
 ```
 
 Use `gtimeout` on macOS (from coreutils) in place of `timeout`. It takes a few minutes: run it in the background

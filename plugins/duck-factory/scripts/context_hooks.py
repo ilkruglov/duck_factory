@@ -1,7 +1,8 @@
 """Hooks around a compaction: keep the project's active plan and the state of the work from being lost.
 
-A plan written by the grill skill lives in `.tmp/plans/` and carries a `Status: active` line until the user has
-accepted the result or the work is dropped.
+A plan written by the grill skill lives in `docs/plans/`; whether git tracks that folder is the project's choice.
+Earlier versions wrote plans to `.tmp/plans/`, and those are still read. A plan carries a `Status: active` line until
+the user has accepted the result or the work is dropped.
 
 - PreCompact: what the script prints becomes instructions for the summary. It asks to keep what real sessions
   went back to the transcript for after a compaction, and names the active plans.
@@ -73,11 +74,11 @@ def is_repository(folder: Path) -> bool:
     return marker.is_file() or (marker / "HEAD").is_file()
 
 
-def tmp_dirs(cwd: Path, name: str) -> list[Path]:
-    """Every `.tmp/<name>` from cwd up to the repository root; outside a repository, the one in cwd."""
+def dirs(cwd: Path, name: str, *parents: str) -> list[Path]:
+    """Every `<parent>/<name>` from cwd up to the repository root; outside a repository, those in cwd."""
     chain = [cwd, *cwd.parents]
     root = next((i for i, folder in enumerate(chain) if is_repository(folder)), 0)
-    return [folder / ".tmp" / name for folder in chain[: root + 1]]
+    return [folder / parent / name for folder in chain[: root + 1] for parent in parents]
 
 
 def status(lines: list[str]) -> str | None:
@@ -231,7 +232,7 @@ def main() -> None:
         if kind not in ("PreCompact", "SessionStart") or (kind == "PreCompact" and event.get("custom_instructions")):
             return
         cwd = Path(event["cwd"])
-        plans, handoffs = active_files(tmp_dirs(cwd, "plans")), active_files(tmp_dirs(cwd, "handoff"))
+        plans, handoffs = active_files(dirs(cwd, "plans", "docs", ".tmp")), active_files(dirs(cwd, "handoff", ".tmp"))
         if kind == "PreCompact":
             emit(for_summary(plans, handoffs))
             return

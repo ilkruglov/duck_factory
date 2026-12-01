@@ -1,3 +1,4 @@
 .tmp/
+docs/plans/
 __pycache__/
 .pytest_cache/

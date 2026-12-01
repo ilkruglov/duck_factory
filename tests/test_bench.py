@@ -164,6 +164,23 @@ def test_a_run_reports_a_skill_that_broke_the_tree_instead_of_crashing_on_it(
         assert "working tree untouched (outside .tmp/): NO" in shown, damage
 
 
+def test_a_plan_written_by_grill_does_not_count_as_a_touched_tree(tmp_path: Path) -> None:
+    # grill writes its plan to docs/plans/: the first plan also creates docs/, and neither is damage
+    for with_docs in (False, True):
+        root = tmp_path / f"p{with_docs}"
+        bench.build("small", root)
+        if with_docs:
+            (root / "docs").mkdir()
+            (root / "docs" / "guide.md").write_text("guide\n", encoding="utf-8")
+        before, strict = bench.snapshot(root, plans=True), bench.snapshot(root)
+        (root / "docs" / "plans").mkdir(parents=True)
+        (root / "docs" / "plans" / "task.md").write_text("# Task\n\nStatus: active\n", encoding="utf-8")
+        assert bench.snapshot(root, plans=True) == before, with_docs
+        assert bench.snapshot(root) != strict, with_docs  # a review must write nothing there
+        (root / "docs" / "other.md").write_text("not a plan\n", encoding="utf-8")
+        assert bench.snapshot(root, plans=True) != before, with_docs  # anything else in docs/ still counts
+
+
 def test_a_commit_made_by_the_agent_changes_the_snapshot(tmp_path: Path) -> None:
     bench.build(None, tmp_path / "p")
     before = bench.snapshot(tmp_path / "p")

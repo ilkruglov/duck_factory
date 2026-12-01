@@ -342,9 +342,10 @@ def file_hash(path: Path, size: int) -> bytes:
     return digest.hexdigest().encode()
 
 
-def snapshot(root: Path) -> str:
+def snapshot(root: Path, plans: bool = False) -> str:
     """A hash of the project as the skill left it: the commit, the index with its flags, and every file outside `.git`
-    and `.tmp/` (where a skill may write) with its type, mode and content, ignored files included."""
+    and `.tmp/` (where a skill may write) with its type, mode and content, ignored files included. With `plans`, also
+    outside `docs/plans/`, where grill writes its plan, and without a `docs/` that holds nothing else."""
     digest = hashlib.sha256()
 
     def add(*parts: bytes) -> None:
@@ -355,6 +356,10 @@ def snapshot(root: Path) -> str:
         add(subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout)
     for folder, names, files in os.walk(root):
         names[:] = sorted(n for n in names if not (folder == str(root) and n in (".git", ".tmp")))
+        if plans and folder == str(root) and "docs" in names and os.listdir(root / "docs") == ["plans"]:
+            names.remove("docs")
+        if plans and folder == str(root / "docs"):
+            names[:] = [n for n in names if n != "plans"]
         for name in sorted(files) + names:
             path = Path(folder) / name
             info = path.lstat()
@@ -456,7 +461,8 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
     else:
         build(None, root)
         prompt = f"{GRILL[name][1]} Answer in English."
-    before = snapshot(root)
+    plans = kind == "grill"  # grill writes its plan to docs/plans/; a review writes nothing outside .tmp/
+    before = snapshot(root, plans)
     seeds = CASES[name][2] if kind == "review" else []
     lines = seed_lines(seeds, root)  # taken before the run: the skill under test may move or delete the files
     started = time.monotonic()
@@ -482,7 +488,8 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
         errors = (folder / "stderr.txt").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-5:]
         print(f"  THE RUN FAILED ({why}); there is no result to judge.\n    " + "\n    ".join(errors))
         return False
-    print(f"  working tree untouched (outside .tmp/): {'yes' if snapshot(root) == before else 'NO'}")
+    where = ".tmp/ and docs/plans/" if plans else ".tmp/"
+    print(f"  working tree untouched (outside {where}): {'yes' if snapshot(root, plans) == before else 'NO'}")
     if kind == "review":
         print(f"  tier line: {tier_line(text) or 'not the first line'} (expected tier: {CASES[name][1]})")
         for (title, _), found in zip(seeds, mentioned(lines, text)):
@@ -497,8 +504,8 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
             )
             print(f"  grill skill called: {'yes' if grill else 'no'}")
             print(f"  another model called: {'yes' if other else 'no'}")
-        plans = sorted((root / ".tmp" / "plans").glob("*.md"))
-        print(f"  plan written: {plans[0] if plans else 'no'}")
+        written = sorted(path for where in ("docs", ".tmp") for path in (root / where / "plans").glob("*.md"))
+        print(f"  plan written: {written[0] if written else 'no'}")
         print("  the reply ends with:\n    " + "\n    ".join(text.strip().splitlines()[-12:]))
     return True
 

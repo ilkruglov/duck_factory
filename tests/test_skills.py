@@ -149,8 +149,10 @@ def run_hook(cwd: Path, raw: str | None = None, **fields: object) -> subprocess.
     )
 
 
-def plan(root: Path, name: str, status: str | None, tail: str = "", text: str | None = None) -> Path:
-    path = root / ".tmp" / "plans" / name
+def plan(
+    root: Path, name: str, status: str | None, tail: str = "", text: str | None = None, where: str = ".tmp"
+) -> Path:
+    path = root / where / "plans" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     head = f"# {name}\n\n" + (f"Status: {status}\n\n" if status else "") + "Goal: something\n"
     path.write_text(head + tail if text is None else text, encoding="utf-8")
@@ -195,6 +197,24 @@ def test_hook_finds_the_root_plan_past_a_nearer_folder_without_active_plans(tmp_
     active = plan(tmp_path, "export.md", "active")
     plan(tmp_path / "src", "old.md", "done")
     assert str(active) in run_hook(tmp_path / "src").stdout
+
+
+def test_hook_finds_plans_in_docs_and_the_plans_earlier_versions_wrote(tmp_path: Path) -> None:
+    # 01.12: plans went to a folder git ignores, so the other participants of a private repository never saw them
+    git_init(tmp_path)
+    shared = plan(tmp_path, "shared.md", "active", where="docs")
+    local = plan(tmp_path, "local.md", "active")
+    plan(tmp_path, "closed.md", "done", where="docs")
+    (tmp_path / "docs" / "plans" / "notes.md").write_text(
+        "# Notes\n\nNot a plan of the grill skill.\n", encoding="utf-8"
+    )
+    (tmp_path / "src").mkdir()
+    for out in (run_hook(tmp_path / "src").stdout, before_compaction(tmp_path / "src")):
+        assert str(shared) in out and str(local) in out
+        assert "closed.md" not in out and "notes.md" not in out
+    assert run_hook(tmp_path / "src").stdout.count("Goal: something") == 2  # both plans themselves, not their paths
+    started = run_hook(tmp_path / "src", source="startup").stdout
+    assert str(shared) in started and str(local) in started
 
 
 def test_hook_reads_the_status_from_the_first_status_line_however_it_is_dressed(tmp_path: Path) -> None:
@@ -1154,6 +1174,8 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
         assert "directly above the question it belongs to" in rule, skills
         assert "about fifteen lines; a longer explanation is two topics" in rule, skills  # no wall of text either
         assert "The question is short - it names its topic and asks the choice in one sentence" in rule, skills
+        # 30.11 the format of this very rule was not settled in three descriptions and was in one live sample
+        assert "show a sample of each option" in rule and "cannot be made from a description" in rule, skills
         # one message may carry several topics: only an answer that has arrived can be retold
         assert "After an answer, start the next explanation with one line: what that answer settled" in rule, skills
         assert "say in place of the failure what the user cannot do now" in rule, skills
@@ -1195,6 +1217,41 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
     notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.1", "## 0.5.0")
     for phrase in ("explains before it asks", 'the word "enough"', "in text above one short question"):
         assert phrase in notes, phrase
+
+
+def test_grill_writes_plans_to_one_folder_and_leaves_git_to_the_project() -> None:
+    # 01.12: "the plans are in a folder. In some projects that folder is synced, in others it is not! Why complicate
+    # it at the level of the skill" - and in private repositories the participants exchange plans through git.
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "grill" / "SKILL.md")
+        where = between(text, "Both go to", "**With code**")
+        assert "`docs/plans/<short-slug>.md` in the project" in where, skills
+        assert "Whether git tracks that folder is the project's choice" in where and "not yours to change" in where
+        assert ".tmp/plans" not in where and "out of git" not in text, skills  # one folder, no second place to write
+        # plans written before stay where they are, and both folders are read
+        assert "in every `docs/plans/` and `.tmp/plans/` (where earlier versions wrote them)" in text, skills
+        assert "the plan to docs/plans/" in text.split("---")[1], skills  # the description
+        assert ".tmp/plans/<slug>.md" not in text, skills  # the Codex check takes the path of the plan
+        handoff = words(skills / "handoff" / "SKILL.md")
+        assert "(`docs/plans/...`, `file:line`, a commit hash)" in handoff, skills
+        assert "Read first: <the plan, by its path" in handoff and ".tmp/plans" not in handoff, skills
+    assert "`docs/plans/` (or `.tmp/plans/`, from an earlier version) with `Status: active`" in words(
+        CODEX / "grill" / "SKILL.md"
+    )
+    for readme in ("README.md", "README.ru.md"):
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        step = next(line for line in text.splitlines() if line.startswith("5. **") and "`docs/plans/<" in line)
+        assert ".tmp" not in step, readme
+        assert "add `docs/plans/` to `.gitignore`" in text or "`docs/plans/` \u0432 `.gitignore`" in text, readme
+        kept = next(line for line in text.splitlines() if line.startswith("- ") and "`.tmp/` " in line)
+        assert "plans" not in kept and "\u043f\u043b\u0430\u043d" not in kept, readme  # not where plans go any more
+        searched = [line for line in text.splitlines() if line.startswith("- ") and "`docs/plans/` " in line]
+        assert any("`.tmp/plans/`" in line for line in searched), readme  # the hook reads both folders
+    for script in (HOOK, ROOT / "plugins" / "duck-factory-codex" / "scripts" / "context_hooks.py"):
+        assert "`docs/plans/`" in script.read_text(encoding="utf-8"), script  # its own description
+    assert "docs/plans/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()  # this repository is public
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.2", "## 0.5.1")
+    assert "writes the plan to `docs/plans/`" in notes and "a sample of each option" in notes
 
 
 def test_handoff_asks_about_a_named_file_that_is_missing_and_keeps_its_lists_short() -> None:

@@ -22,7 +22,7 @@ exist, stop and ask whether the path is right, naming the active files in `.tmp/
 ## What goes in
 
 Only what the next session cannot get faster from the repository. Point to plans, specs, commits and files by path
-(`.tmp/plans/...`, `file:line`, a commit hash) instead of copying them. Keep it to a page or two.
+(`docs/plans/...`, `file:line`, a commit hash) instead of copying them. Keep it to a page or two.
 
 ```markdown
 # <work> - handoff, <date>
@@ -39,7 +39,7 @@ Goal: <what we are doing and why, one or two sentences>
 
 Constraints: <what must not be touched; rules that apply to this work beyond CLAUDE.md>
 
-Read first: <the plan in .tmp/plans/, key files with file:line>
+Read first: <the plan, by its path; key files with file:line>
 
 Decisions and why: <the ones not written in the plan; what was tried and dropped, with the reason>
 

@@ -10,7 +10,7 @@ the result once with a depth that fits the change, and hand the work over to a f
 
 | Skill | When it runs | What it does |
 |---|---|---|
-| `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `.tmp/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
+| `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `docs/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
 | `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, and reports. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. It only finds; fixes come after you agree. |
 | `handoff` | only on `/duck-factory:handoff` | Writes `.tmp/handoff/<slug>.md` so a fresh session can continue: goal, constraints, decisions, what is done and how it was checked, what is in flight, the next step, rollback. The file starts by telling the next session to check it against reality. |
 
@@ -96,16 +96,20 @@ How a session goes:
    what goes wrong on a real case from your task (for something new, what you cannot do now), why, what the decision
    is about, what each choice would change, and which one the agent recommends and why - in plain words, about
    fifteen lines, a number or a fact that is not obvious with its source. Right under it the question dialog with
-   the questions of that topic only: one sentence each, two to four options, the recommended one first. If you
+   the questions of that topic only: one sentence each, two to four options, the recommended one first. A choice
+   about how something looks or reads comes with a sample of each option, not a description. If you
    answer with a question, it explains again in other words and asks again. After your answer the next explanation
    starts with what the answer settled and roughly how many decisions are left; the word "enough" settles the rest
    by the agent's recommendations, and the answers you gave stand. Without a dialog that waits, the topics that do
    not hang on your answers come in one message, each question under its explanation, numbered and worded so that
    "yes" accepts the recommendation.
-4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work without code it shows the
-   short record itself, and your yes starts the work.
-5. **The plan** in `.tmp/plans/<slug>.md`. When the work changes program code - a hook, a service, a script in the repository,
-   CI, a config, prompt or data file the code reads - a full plan of one page:
+4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work
+   without code it shows the short record itself, and your yes starts the work.
+5. **The plan** in `docs/plans/<slug>.md`. Whether that folder is in git is your project's choice: leave it tracked
+   and the other participants get the plans with the work, or add `docs/plans/` to `.gitignore` before the first
+   plan is committed and they stay local (in a public repository, say). When the work changes program code - a hook,
+   a service, a script in the repository, CI, a config, prompt or data file the code reads - a full plan of one
+   page:
 
 ```markdown
 # Export notes
@@ -438,7 +442,7 @@ and writes none). The Claude Code plugin runs it on two events:
 | Event | What the script prints | Where it goes |
 |---|---|---|
 | `PreCompact` | a request to keep five things under their own headings (below), and the paths of the active plans and handoff files; a plan not changed for more than three days is named apart, without the promise that it comes back in full | into the instructions for the compaction summary |
-| `SessionStart` after a compaction | the newest three plans in `.tmp/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it | into the context of the session |
+| `SessionStart` after a compaction | the newest three plans in `docs/plans/` (and in `.tmp/plans/`, where versions before 0.5.2 wrote them) with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it | into the context of the session |
 | `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work | into the context of the session |
 
 The Codex plugin runs it on `SessionStart` only, with the same output: Codex ignores what a `PreCompact` hook prints
@@ -458,7 +462,8 @@ Not asked for, on purpose: the state of the disk (git can be asked again, and no
 since the summary), the text of the plan (it comes back in full, an older one by its path), project rules (reloaded
 by Claude Code).
 
-- The plans are looked for in every `.tmp/plans/` from the session directory up to the repository root.
+- The plans are looked for in every `docs/plans/` and `.tmp/plans/` from the session directory up to the
+  repository root.
 - Only the first line of text under the title counts as the `Status:` line, written plainly or in bold; a quote,
   a heading, a list item or a line further down is not the file's own status.
 - With your own instructions in `/compact <instructions>` the `PreCompact` hook prints nothing.
@@ -527,7 +532,7 @@ duck-factory@duck-factory`.
   without it Claude Code uses PowerShell, where the Codex commands of `review` do not run
   ([setup](https://code.claude.com/docs/en/setup)). The hooks need `python3` on PATH there too. In WSL everything
   works as on Linux. Not checked on Windows.
-- Projects keep `.tmp/` in `.gitignore`: plans, handoff files and reproduction scripts go there.
+- Projects keep `.tmp/` in `.gitignore`: handoff files and reproduction scripts go there.
 
 ## Adjusting
 
@@ -535,7 +540,7 @@ The skills are plain Markdown; after an edit bump the version and reinstall, or 
 
 - **Tier thresholds**: the table in `skills/review/SKILL.md`, step 1.
 - **Codex model**: `model` and `model_reasoning_effort` in `~/.codex/config.toml`; the skills pass none.
-- **Where plans and handoff files go**: `.tmp/plans/` and `.tmp/handoff/` in the same two skills, in
+- **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.
 - **Critical paths** of a project: a `Critical paths` heading in its `CLAUDE.md` (`AGENTS.md` for Codex).
 - **Security paths** of a project: a `Security paths` heading in the same file; what counts as a security

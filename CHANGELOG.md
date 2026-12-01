@@ -5,6 +5,15 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.5.2 - 2026-12-01
+
+- `grill` writes the plan to `docs/plans/`. Whether that folder is in git is the project's choice: tracked, the
+  other participants get the plans with the work; added to `.gitignore` before the first plan is committed, they stay local - in a public repository,
+  say. Before, every plan went to `.tmp/plans/`, which git ignores, so nobody else saw it. The hook and the search
+  for earlier decisions still read `.tmp/plans/`, so the plans written so far stay where they are.
+- In `grill`, a choice about how something looks or reads - a layout, a wording, a format - comes with a sample of
+  each option, not a description of it.
+
 ## 0.5.1 - 2026-11-30
 
 - `grill` explains before it asks. It takes one topic at a time: first an explanation in text - how the thing works
