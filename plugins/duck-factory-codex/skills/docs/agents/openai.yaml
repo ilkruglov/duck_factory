@@ -1,0 +1,4 @@
+interface:
+  display_name: "Docs"
+  short_description: "Where each project document lives and when to update it"
+  default_prompt: "Use $docs to audit this project's documentation."

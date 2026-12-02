@@ -5,6 +5,24 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.0 - 2026-12-02
+
+- New skill `docs` in both plugins. It says which document holds which kind of fact about a project - twelve kinds,
+  each with its path, from `README.md` to `docs/decisions.md` - and what to update when something changes, in the
+  same change as the code. A value the code or a config holds is not copied into a document. When a plan is closed,
+  the agent records its important decisions - hard to reverse, surprising without context, the result of a real
+  trade-off - in `docs/decisions.md` and names them in its report; a replaced one moves to
+  `docs/decisions-archive.md`. A fact about the project goes to its documents, not to memory.
+- `/duck-factory:docs audit` runs the new `scripts/docs_check.py` and reads the documents for what a script cannot
+  see, then proposes fixes file by file; after your yes it can put the script into the project's pre-commit.
+  `/duck-factory:docs setup` asks which agents work on the project and creates its layers of documentation from the
+  code, the list of files first.
+- New hook in both plugins, `scripts/docs_hooks.py`: when the agent ends its turn after editing code covered by the
+  `paths:` of a rule in `.claude/rules/` and left the rule untouched, the turn continues once to check the rule; when
+  a plan turns `Status: done`, the agent is told to record its decisions. In Codex it runs once approved in `/hooks`.
+- `grill` looks for earlier decisions in `docs/decisions.md` first: the log outranks the plans, the archive is not a
+  source.
+
 ## 0.5.4 - 2026-12-02
 
 - New hook in both plugins, `scripts/instructions_sync.py`: after an edit of `CLAUDE.md` or `AGENTS.md` it reminds the

@@ -68,15 +68,17 @@ how a tool behaves. Look it up or measure it first.
 words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
 from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
 project's rules: the instruction files Codex would load for the files this task touches (`AGENTS.md`,
-`AGENTS.override.md` and the like) not already in your context, and the files they point to that cover those files.
-From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
-`Taken by default, not asked` section, never from a line marked (by default) - both were your own picks - and never
-from a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders count too: take decisions from
-the `Decisions and why` section of one with `Status: done`, not the options it lists as tried and dropped. Plans and
-handoff files are written in the user's language, so look for these headings and the (by default) mark in
-translation too; only the `Status:` line is always in English. When two plans or handoff files disagree, ask the
-user which one holds, quoting both. If nothing the decision rested on has changed, it is a default like any other,
-shown with the plan or file it came from.
+`AGENTS.override.md` and the like) not already in your context, and the files they point to that cover those files. The
+decision log `docs/decisions.md` at the root of the repository, if there is one, comes first and outranks the plans: a
+decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced decisions and is not a
+source. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
+`Taken by default, not asked` section, never from a line marked (by default) - both were your own picks - and never from
+a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders count too: take decisions from the
+`Decisions and why` section of one with `Status: done`, not the options it lists as tried and dropped. Plans and handoff
+files are written in the user's language, so look for these headings and the (by default) mark in translation too; only
+the `Status:` line is always in English. When two plans or handoff files disagree, ask the user which one holds, quoting
+both. If nothing the decision rested on has changed, it is a default like any other, shown with the plan or file it came
+from.
 
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
 you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.

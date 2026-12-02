@@ -342,7 +342,7 @@ def test_both_plugins_carry_the_same_script_on_post_tool_use() -> None:
         (codex, "PLUGIN_ROOT", {"apply_patch", "Edit", "Write"}),
     ):
         hooks = json.loads((plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
-        (group,) = hooks["PostToolUse"]
+        (group,) = [g for g in hooks["PostToolUse"] if "instructions_sync" in json.dumps(g)]
         assert set(group["matcher"].split("|")) == tools, plugin
         (hook,) = group["hooks"]
         assert hook["type"] == "command" and hook["timeout"] == 10, plugin

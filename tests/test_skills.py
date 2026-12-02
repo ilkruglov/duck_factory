@@ -33,11 +33,95 @@ def test_handoff_is_the_same_skill_in_both_harnesses() -> None:
     assert codex.replace(first + "\n\n", "", 1) == claude
 
 
+def test_docs_is_the_same_skill_in_both_harnesses() -> None:
+    claude, codex = body(CLAUDE / "docs" / "SKILL.md"), body(CODEX / "docs" / "SKILL.md")
+    first = codex.lstrip("\n").split("\n", 1)[0]
+    assert codex.replace(first + "\n\n", "", 1) == claude
+    for mode in ("audit.md", "setup.md"):
+        assert (CODEX / "docs" / mode).read_bytes() == (CLAUDE / "docs" / mode).read_bytes(), mode
+    assert "argument-hint" not in (CODEX / "docs" / "SKILL.md").read_text(encoding="utf-8")  # a Claude Code key
+    assert description(CODEX / "docs" / "SKILL.md") == description(CLAUDE / "docs" / "SKILL.md")  # how it is picked
+
+
+def test_docs_says_where_each_kind_lives_and_when_to_update_it() -> None:
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "docs" / "SKILL.md")
+        kinds = between(text, "## Where each kind of fact lives", "## What each agent reads")
+        for where in (
+            "`README.md`",
+            "`docs/architecture.md`",
+            "`docs/behavior/<topic>.md`",
+            "`docs/contracts.md`",
+            "`docs/glossary.md`",
+            "`.claude/rules/<area>.md` with `paths:`",
+            "`CLAUDE.md`, `AGENTS.md`",
+            "`docs/runbooks/<task>.md`",
+            "`docs/decisions.md`; replaced ones in `docs/decisions-archive.md`",
+            "issue tracker",
+            "`docs/plans/`",
+            "the agent's memory",
+        ):
+            assert where in kinds, (skills, where)
+        raw = between((skills / "docs" / "SKILL.md").read_text(encoding="utf-8"), "## Where", "## What")
+        assert len([line for line in raw.splitlines() if line.startswith("| ")]) == 1 + 12, skills  # twelve kinds
+        reads = between(text, "## What each agent reads", "## When to update")
+        assert "a rule from `.claude/rules/` when it touches a file its `paths:` cover" in reads, skills
+        assert "`AGENTS.override.md` in place of it" in reads and "32 KiB" in reads, skills
+        assert "without it Codex never sees the rules" in reads, skills
+        assert "carry a change into the other in its own style, do not copy" in reads, skills
+        update = between(text, "## When to update", "## Rules for every document")
+        for event in ("a plan closed", "a deploy, a version, hardware, a config value", "code removed or moved"):
+            assert event in update, (skills, event)
+        assert "name the file and the key where it lives" in text, skills  # one fact, one home
+        decisions = between(text, "## Decisions", "## Memory")
+        assert "hard to reverse, surprising without context, the result of a real trade-off" in decisions, skills
+        assert "the user does not decide each one" in decisions, skills
+        assert "nothing is deleted" in decisions, skills
+        memory = text[text.index("## Memory") :]
+        assert "after the user's yes" in memory and "never touch the memory of another agent" in memory, skills
+        assert "Open work goes to the project's tasks, not to memory" in memory, skills
+        assert "never edit `.gitignore`" in text, skills  # what git tracks is the project's choice
+        assert "read `audit.md` next to this file" in text and "for **setup** read `setup.md`" in text, skills
+
+
+def test_docs_audit_runs_the_script_of_its_plugin_and_setup_asks_about_the_agents_first() -> None:
+    for skills in (CLAUDE, CODEX):
+        audit = words(skills / "docs" / "audit.md")
+        assert '"<plugin root>/scripts/docs_check.py"' in audit, skills
+        assert "two folders above this file" in audit, skills
+        assert (skills / "docs").parent.parent.joinpath("scripts", "docs_check.py").is_file(), skills
+        assert "python3 -I tools/docs_check.py --root . --strict --staged" in audit, skills
+        assert 'python3 -I "<plugin root>/scripts/docs_check.py"' in audit, skills
+        assert "(`AGENTS.override.md` when there is one)" in audit, skills
+        # 02.12: every rule of how to edit a hook broke on another hook manager (husky, the pre-commit framework, a
+        # hook in Python); the project knows how it runs its hooks, the skill says only what must hold.
+        assert "the way the project already runs its hooks" in audit, skills
+        assert "a non-zero exit must stop the commit" in audit and "Show the change before writing it" in audit, skills
+        # The check after: a link the script reads, a stop for that reason, a clean commit passing, no test left.
+        assert "stage a link to a missing file in `CLAUDE.md`, such as `[test](missing.md)`" in audit, skills
+        assert "it must stop with `refers to missing.md`" in audit and "without it a commit must pass" in audit, skills
+        assert "Remove the test link" in audit and ".git/hooks" not in audit, skills
+        assert "it reads the files on disk, not what is staged" in audit, skills  # limits the user accepted 02.12
+        assert "a commit that only deletes a file can pass" in audit, skills
+        assert "Change nothing yet" in audit, skills
+        setup = words(skills / "docs" / "setup.md")
+        assert setup.index("which agents work on it") < setup.index("## A project with code already"), skills
+        assert "write nothing before their yes" in setup, skills
+        assert "Check every fact against the code right before writing it down" in setup, skills
+    readme = words(ROOT / "README.md")
+    for fact in ("not changed for more than 30 days", "`$XDG_CACHE_HOME", "not `NotebookEdit`", "`src/ids.make_id`"):
+        assert fact in readme, fact
+    assert "nor the age of plans and the memory index" in readme
+    # The Codex plugin registers five hook commands now, and Codex trusts each on its own.
+    ru = "\u0440\u0430\u0437\u0440\u0435\u0448\u0438 \u0432\u0441\u0435 \u0445\u0443\u043a\u0438 \u043f\u043b\u0430\u0433\u0438\u043d\u0430"
+    assert "trust every hook of the plugin" in readme and ru in words(ROOT / "README.ru.md")
+
+
 def test_codex_skills_say_on_their_first_line_to_be_read_whole() -> None:
     # 01.12: Codex read grill with `head -44`, `head -110` or `rg`, never reached where the plan goes and wrote seven
     # plans as .txt of its own form; review it read in pieces with `sed -n`. Only a skill the user picks is inserted
     # whole, so the skill says it on the line a read of the file's start still shows (a read with `rg` may not).
-    for skill in ("grill", "review", "handoff"):
+    for skill in ("grill", "review", "handoff", "docs"):
         path = CODEX / skill / "SKILL.md"
         first = body(path).lstrip("\n").split("\n", 1)[0]
         found = re.match(r"Read this whole file before you act - about (\d+) tokens\. ", first)
@@ -68,11 +152,15 @@ def test_codex_skills_say_on_their_first_line_to_be_read_whole() -> None:
 def test_codex_skills_do_not_call_claude() -> None:
     for path in CODEX.rglob("*"):
         if path.is_file():
-            assert "claude" not in path.read_text(encoding="utf-8").lower(), path
+            text = path.read_text(encoding="utf-8")
+            if path.is_relative_to(CODEX / "docs"):  # it says what each agent reads, Claude Code too
+                for name in ("CLAUDE.md", ".claude/", "Claude Code"):
+                    text = text.replace(name, "")
+            assert "claude" not in text.lower(), path
 
 
 def test_every_codex_skill_has_ui_metadata_and_handoff_is_manual() -> None:
-    for skill in ("grill", "review", "handoff"):
+    for skill in ("grill", "review", "handoff", "docs"):
         assert (CODEX / skill / "SKILL.md").is_file()
         assert "display_name" in (CODEX / skill / "agents" / "openai.yaml").read_text(encoding="utf-8")
     assert "allow_implicit_invocation: false" in (CODEX / "handoff" / "agents" / "openai.yaml").read_text()
@@ -615,6 +703,9 @@ def test_handoff_files_carry_a_status_and_grill_reads_the_decisions_of_closed_on
         assert "the `Decisions and why` section of one with `Status: done`" in grill, skills
         assert "not the options it lists as tried and dropped" in grill, skills
         assert "exactly as shown, right under the title" in grill, skills  # the hook looks for it only there
+        # The decision log of the docs skill is where decisions in force live; a plan is only how the work went.
+        assert "The decision log `docs/decisions.md`" in grill and "comes first and outranks the plans" in grill, skills
+        assert "`docs/decisions-archive.md` holds replaced decisions and is not a source" in grill, skills
 
 
 def test_hooks_are_registered() -> None:
@@ -627,7 +718,8 @@ def test_hooks_are_registered() -> None:
     for event in ("SessionStart", "PreCompact"):
         for group in hooks[event]:
             assert all("scripts/context_hooks.py" in hook["command"] for hook in group["hooks"])
-    assert set(hooks) == {"SessionStart", "PreCompact", "PostToolUse"}  # PostToolUse: instructions_sync.py
+    # PreToolUse, PostToolUse and Stop: instructions_sync.py and docs_hooks.py, tested with them
+    assert set(hooks) == {"SessionStart", "PreCompact", "PreToolUse", "PostToolUse", "Stop"}
 
 
 def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -> None:
@@ -635,7 +727,7 @@ def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -
     assert (codex / "scripts" / "context_hooks.py").read_bytes() == HOOK.read_bytes()  # one script, two copies
     hooks = json.loads((codex / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     assert "PreCompact" not in hooks  # Codex ignores what a PreCompact hook prints
-    assert set(hooks) == {"SessionStart", "PostToolUse"}  # PostToolUse: instructions_sync.py
+    assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "Stop"}  # the other scripts, tested with them
     (starting,) = hooks["SessionStart"]
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     (hook,) = starting["hooks"]
@@ -1326,7 +1418,7 @@ def test_the_codex_plugin_is_where_its_catalogue_says_and_carries_what_its_manif
     manifest = json.loads((root / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == entry["name"] == "duck-factory"
     assert (root / manifest["skills"]).is_dir() and (root / "hooks" / "hooks.json").is_file()
-    for skill in ("grill", "review", "handoff"):
+    for skill in ("grill", "review", "handoff", "docs"):
         assert (root / manifest["skills"] / skill / "SKILL.md").is_file(), skill
 
 

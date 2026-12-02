@@ -1,5 +1,5 @@
 {
-  "description": "Brings the active plan back after a compaction, and names the active plans and handoff files when a session starts; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions.",
+  "description": "Brings the active plan back after a compaction, and names the active plans and handoff files when a session starts; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions; asks about a rule left untouched after its code changed, and about the decisions of a plan just closed.",
   "hooks": {
     "SessionStart": [
       {
@@ -21,6 +21,39 @@
           {
             "type": "command",
             "command": "python3 -I \"${PLUGIN_ROOT}/scripts/instructions_sync.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${PLUGIN_ROOT}/scripts/docs_hooks.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${PLUGIN_ROOT}/scripts/docs_hooks.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${PLUGIN_ROOT}/scripts/docs_hooks.py\"",
             "timeout": 10
           }
         ]

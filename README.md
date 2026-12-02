@@ -4,14 +4,16 @@ A plugin for Claude Code and for Codex CLI (`duck-factory`). The sections below 
 version; [Codex](#codex) lists what differs. In Russian: [README.ru.md](README.ru.md). Changes by version:
 [CHANGELOG.md](CHANGELOG.md). The measurements behind its choices: [BENCH.md](BENCH.md).
 
-Three skills that make a small development pipeline for Claude Code: agree on the task before starting, review
-the result once with a depth that fits the change, and hand the work over to a fresh session. Two
-[hooks](#hooks) keep the plan and the state of the work through a context compaction.
+Four skills that make a small development pipeline for Claude Code: agree on the task before starting, keep the
+project's documentation where it belongs and true, review the result once with a depth that fits the change, and
+hand the work over to a fresh session. Two [hooks](#hooks) keep the plan and the state of the work through a context
+compaction; others remind the agent of the documents a change leaves behind.
 
 | Skill | When it runs | What it does |
 |---|---|---|
 | `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `docs/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
 | `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, and reports. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. It only finds; fixes come after you agree. |
+| `docs` | by itself, when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`, a rule or `docs/`, when a plan closes; or `/duck-factory:docs audit`, `/duck-factory:docs setup` | Says which document holds which kind of fact - twelve kinds, each with its path - and what to update when something changes. `audit` runs a check script and proposes fixes file by file; `setup` creates the layers of documentation from the code, in a project with or without docs. Fixes after you agree. |
 | `handoff` | only on `/duck-factory:handoff` | Writes `.tmp/handoff/<slug>.md` so a fresh session can continue: goal, constraints, decisions, what is done and how it was checked, what is in flight, the next step, rollback. The file starts by telling the next session to check it against reality. |
 
 ## Quick start
@@ -39,7 +41,7 @@ codex plugin marketplace add ilkruglov/duck_factory
 codex plugin add duck-factory@duck-factory
 ```
 
-Then open `/hooks` in Codex and trust both hooks of the plugin: Codex does not run them before that, and asks again
+Then open `/hooks` in Codex and trust every hook of the plugin: Codex does not run them before that, and asks again
 when an update changes a script.
 
 `grill` asks through a dialog that waits for the answers only in Plan mode (Shift+Tab switches to it): outside it,
@@ -434,6 +436,40 @@ reads its traps and decisions again. A file without a `Status` line, written by 
 The decisions of a handoff file marked `done` count for `grill` as earlier decisions, like those of an accepted
 plan.
 
+## docs
+
+`docs` says where each kind of fact about a project lives and when to update it, so that an agent and a person look
+in the same place and find the truth. The code and the tests stay the truth about what the program does; a document
+holds what the code cannot say: why, the contracts between parts, how to run and check it, what words mean.
+
+- **Twelve kinds, each with its path**: the overview in `README.md`; architecture, behaviour, contracts, the glossary
+  and runbooks under `docs/`; area rules in `.claude/rules/` with `paths:`; development in `CLAUDE.md` and
+  `AGENTS.md`; decisions in force in `docs/decisions.md`; open work in the tracker; records of the work in
+  `docs/plans/`; only your preferences and corrections in the agent's memory. `docs/README.md` is the index.
+- **When to update**: a table from what changed to the document it touches, updated in the same change as the code.
+  A value the code or a config holds - a version, a port, a model - is not copied: the document names where it lives.
+- **Decisions**: when a plan is closed, the agent records in `docs/decisions.md` those of its decisions that are hard
+  to reverse, surprising without context and the result of a real trade-off - usually none or one - and names them
+  in its report. A replaced decision moves to `docs/decisions-archive.md`. `grill` reads the log first, and the log
+  outranks the plans.
+- **Memory**: a fact about the project goes to its documents; a memory entry about the project that the agent opens,
+  it checks against the code and offers to move into its document, or to delete when it is stale, after your yes.
+- **Entry points**: Claude Code loads the rules by itself; Codex reads only `AGENTS.md`, so `AGENTS.md` carries a
+  table from each area of the code to its rule.
+
+`/duck-factory:docs audit` runs `scripts/docs_check.py` - references to missing files, plans without a status or
+active and not changed for more than 30 days, rules too large or not named in `AGENTS.md`, an `AGENTS.md` over 32 KiB, a memory index
+near its load limit - then reads the documents for what a script cannot see: copied values against their source,
+contradictions, chronicles inside rules, stale memory entries. It proposes fixes file by file and, after your yes,
+makes them and offers to run the script on every commit (`--strict --staged`: only what the commit adds, changes
+or deletes).
+
+`/duck-factory:docs setup` asks first which agents work on the project, drafts each kind from its source in the code,
+shows the list of files before writing any, and writes the entry files last. In a new project it creates only
+`README.md`, the entry files, `docs/README.md` and an empty `docs/decisions.md`.
+
+The skill never edits `.gitignore`, and the project's own rules win over it.
+
 ## Hooks
 
 Both plugins carry the same small script (`scripts/context_hooks.py`, Python standard library only, reads files
@@ -501,6 +537,21 @@ as a personal hook: a rule added to `CLAUDE.md` in Claude Code and one added to 
 other file. In Codex the hook runs once you approve
 it in `/hooks`.
 
+### Documents a change leaves behind
+
+A third script, `scripts/docs_hooks.py`, runs on `PreToolUse`, `PostToolUse` and `Stop` in both plugins:
+
+- when the agent ends its turn after editing code that the `paths:` of a rule in `.claude/rules/` cover, and the rule
+  was not edited, it continues the turn once, with every such rule in one message: check that the rule still says
+  what the code does, fix it, or say in one line that it needs no change. Each rule is asked about once per session;
+- when a plan in `docs/plans/` turns `Status: done`, it tells the agent to record the plan's important decisions in
+  `docs/decisions.md`.
+
+It sees the edits of `Edit`, `Write`, `MultiEdit` and `apply_patch` - not `NotebookEdit`, not those made through the
+shell - and keeps the list of files edited in a session in `$XDG_CACHE_HOME/duck-factory/docs-hooks/` (by default
+`~/.cache`); a list older than two days is removed by the next hook run. It edits no file of the project. In Codex it
+runs once you approve it in `/hooks`.
+
 ## Codex
 
 The same pipeline for Codex CLI lives in `plugins/duck-factory-codex` and works entirely inside Codex. To install
@@ -525,7 +576,7 @@ What differs from the Claude Code version:
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, asked about at the end of the report |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the project's `AGENTS.md` |
-| Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction | `SessionStart` and `PostToolUse` (the instructions of the other agent), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
+| Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
 
 The enhanced tier gets one adversarial pass instead of the general one, not both: on a bench a second pass by the
 same model found no bug the first had missed, and the adversarial one adds what a change that cannot be reverted
@@ -601,6 +652,17 @@ A new version loads in the next Claude Code session.
 - The hooks need the plan to carry `Status: active`; a plan written by a version before 0.2.0 has no such line
   and is not brought back until you add it.
 - In a headless run (`claude -p`) the question dialog is not available, and `grill` asks in text instead.
+- The hooks of `docs` see only the edits of the agent's edit tools, not those made through the shell. They read the
+  forms of `paths:` the Claude Code docs show - a YAML list, a comma-separated string - and not every form of YAML:
+  a comma inside quotes, a list in `[...]` over several lines and an escaped `\[` are not read. On native Windows two
+  hooks writing at once may lose an edit.
+- A copy of `docs_check.py` placed in a project for its commits does not update with the plugin. It reads the files
+  on disk, not what is staged: after a partial `git add -p` it checks the working copy. A commit that only deletes a
+  file - `AGENTS.override.md`, the last file of a folder, a module named in a rule - can pass where the full audit
+  finds what it broke; nor the age of plans and the memory index are checked on a commit.
+- A path such as `src/ids.make_id` is read as a name in code, not a file, when `src/ids.*` exists and what follows
+  the module is no file extension. So a missing `android/build.gradle` next to `build.gradle.kts` is not reported,
+  and a short name such as `src/app.main` is.
 - `review` verifies findings by reproducing them, so even a light review takes minutes
   ([Time and cost](BENCH.md#time-and-cost)).
 - `review` counts lines without indentation changes, so a change that mixes re-indented lines with real edits can
