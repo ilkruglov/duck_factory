@@ -5,6 +5,15 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.5.4 - 2026-12-02
+
+- New hook in both plugins, `scripts/instructions_sync.py`: after an edit of `CLAUDE.md` or `AGENTS.md` it reminds the
+  agent to carry the change into the other agent's file in that file's own style, or say why it is not needed; after
+  an edit of a `.claude/rules/` rule it asks for a pointer in the nearest `AGENTS.md`, since Codex never loads those
+  rules. The personal pair is `~/.claude/CLAUDE.md` and `AGENTS.md` of the Codex profile
+  (`$CODEX_HOME`). The hook edits nothing, blocks
+  nothing and reads no file. In Codex it runs once approved in `/hooks`.
+
 ## 0.5.3 - 2026-12-01
 
 - Plans live in `docs/plans/` only. The hook, the search of `grill` for earlier decisions and the bench no longer read

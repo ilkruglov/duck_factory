@@ -624,16 +624,18 @@ def test_hooks_are_registered() -> None:
     (starting,) = hooks["SessionStart"]
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     assert [group.get("matcher") for group in hooks["PreCompact"]] == [None]  # manual and automatic alike
-    for groups in hooks.values():
-        for group in groups:
+    for event in ("SessionStart", "PreCompact"):
+        for group in hooks[event]:
             assert all("scripts/context_hooks.py" in hook["command"] for hook in group["hooks"])
+    assert set(hooks) == {"SessionStart", "PreCompact", "PostToolUse"}  # PostToolUse: instructions_sync.py
 
 
-def test_the_codex_plugin_carries_the_same_script_on_session_start_only() -> None:
+def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -> None:
     codex = ROOT / "plugins" / "duck-factory-codex"
     assert (codex / "scripts" / "context_hooks.py").read_bytes() == HOOK.read_bytes()  # one script, two copies
     hooks = json.loads((codex / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
-    assert list(hooks) == ["SessionStart"]  # Codex ignores what a PreCompact hook prints
+    assert "PreCompact" not in hooks  # Codex ignores what a PreCompact hook prints
+    assert set(hooks) == {"SessionStart", "PostToolUse"}  # PostToolUse: instructions_sync.py
     (starting,) = hooks["SessionStart"]
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     (hook,) = starting["hooks"]

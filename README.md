@@ -39,8 +39,8 @@ codex plugin marketplace add ilkruglov/duck_factory
 codex plugin add duck-factory@duck-factory
 ```
 
-Then open `/hooks` in Codex and trust the plugin's hook: Codex does not run it before that, and asks again when an
-update changes the script.
+Then open `/hooks` in Codex and trust both hooks of the plugin: Codex does not run them before that, and asks again
+when an update changes a script.
 
 `grill` asks through a dialog that waits for the answers only in Plan mode (Shift+Tab switches to it): outside it,
 in Codex 0.172, the questions come in text or in a dialog that does not wait.
@@ -480,6 +480,27 @@ by Claude Code).
 - Not measured: whether the extra headings make the work after a compaction better. A repeated correction is
   not cured by keeping its text: one the summary kept had to be said again anyway ([Hooks](BENCH.md#hooks)).
 
+### Instructions of the other agent
+
+Claude Code reads `CLAUDE.md`, Codex reads `AGENTS.md`, and people keep the two differently, so one is not a copy of
+the other. A second script, `scripts/instructions_sync.py`, runs after every edit (`PostToolUse`: `Edit` and `Write`
+in Claude Code, `apply_patch` in Codex) and reminds the agent of the other file:
+
+- after an edit of `CLAUDE.md` or `AGENTS.md`, when the other one lies in the same folder: carry the meaning of the
+  change into it in its own style, or say why the other agent does not need it. The personal pair is
+  `~/.claude/CLAUDE.md` and `AGENTS.md` of the Codex profile (`$CODEX_HOME`, `~/.codex` by default); a `CLAUDE.md`
+  in a project's `.claude/` folder is not paired;
+- after an edit of a rule in `.claude/rules/` (any depth): check that the nearest `AGENTS.override.md` or `AGENTS.md`
+  up to the repository root - for `~/.claude/rules/`, the Codex profile's `AGENTS.md` - tells Codex when to read it. Codex never loads these rules by
+  itself; the rule's text is not copied.
+
+The script edits nothing and blocks nothing; it is silent when the other file is missing or both names are one file.
+It reads no file: whether `CLAUDE.md` includes `AGENTS.md` with an `@` line, or the change is itself a carried-over
+one, the agent decides - the note names both cases. Checked live in a test repository with the same script registered
+as a personal hook: a rule added to `CLAUDE.md` in Claude Code and one added to `AGENTS.md` in Codex each reached the
+other file. In Codex the hook runs once you approve
+it in `/hooks`.
+
 ## Codex
 
 The same pipeline for Codex CLI lives in `plugins/duck-factory-codex` and works entirely inside Codex. To install
@@ -504,7 +525,7 @@ What differs from the Claude Code version:
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, asked about at the end of the report |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the project's `AGENTS.md` |
-| Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction | `SessionStart` only, once you trust it in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
+| Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction | `SessionStart` and `PostToolUse` (the instructions of the other agent), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
 
 The enhanced tier gets one adversarial pass instead of the general one, not both: on a bench a second pass by the
 same model found no bug the first had missed, and the adversarial one adds what a change that cannot be reverted

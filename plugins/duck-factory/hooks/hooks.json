@@ -1,5 +1,5 @@
 {
-  "description": "Keeps the state of the work through a compaction, brings the active plan back after it, and names the plan when a session starts.",
+  "description": "Keeps the state of the work through a compaction, brings the active plan back after it, and names the plan when a session starts; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions.",
   "hooks": {
     "PreCompact": [
       {
@@ -19,6 +19,18 @@
           {
             "type": "command",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/context_hooks.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/instructions_sync.py\"",
             "timeout": 10
           }
         ]
