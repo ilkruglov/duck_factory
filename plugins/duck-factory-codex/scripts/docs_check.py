@@ -13,7 +13,12 @@ It reports, one line each:
 - a reference to a file that does not exist, in CLAUDE.md, AGENTS.md, .claude/rules and docs/: a Markdown link from
   the folder of its document, a path in backticks from the project root; records - plans, specs, archives, dated
   reports - are history and are not checked, nor are code blocks and names in code (`src/ids.make_id`);
-- a plan in docs/plans without a Status line, or active and not changed for more than 30 days;
+- a plan in docs/plans without a Status line, with a Status none of active, done and dropped, or active and not
+  changed for more than 30 days - by its last commit when git tracks it unchanged, else by the file's time (in a
+  shallow clone the last commit may be the edge of the history, which makes a plan look newer than it is);
+- a document in docs/ (not a record) that docs/README.md does not name by a Markdown link or a path in backticks -
+  to the document or to a folder of it (`investigations/`); names in prose are not read - or docs/ with documents
+  and no docs/README.md; such a document, or docs/README.md itself, over 16 KB;
 - a rule over 16 KB, or over 4 KB with at most one heading;
 - a rule that the AGENTS.md Codex reads at the root - AGENTS.override.md when there is one - has no pointer to
   (Codex loads no rule by itself);
@@ -32,6 +37,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 PLAN_LEFT_DAYS = 30
@@ -67,11 +73,15 @@ def codex_entry(root: Path) -> Path:
     return override if override.is_file() else root / "AGENTS.md"
 
 
+def documents(root: Path) -> list[Path]:
+    """The documents of docs/ that describe now: not the records."""
+    docs = root / "docs"
+    return [p for p in sorted(docs.rglob("*.md")) if p.is_file() and not is_record(p.relative_to(docs))]
+
+
 def checked_files(root: Path) -> list[Path]:
     files = [root / "CLAUDE.md", root / "AGENTS.md", root / "AGENTS.override.md", root / ".claude" / "CLAUDE.md"]
-    files += rules(root)
-    docs = root / "docs"
-    files += [p for p in sorted(docs.rglob("*.md")) if not is_record(p.relative_to(docs))]
+    files += rules(root) + documents(root)
     return [p for p in files if p.is_file()]
 
 
@@ -121,22 +131,27 @@ def name_in_code(file: Path) -> bool:
     return any(p.is_file() for p in file.parent.glob(glob.escape(stem) + ".*"))
 
 
+def prose(path: Path) -> Iterator[tuple[int, str]]:
+    """The numbered lines of a document outside its code blocks: a path in an example is not a reference."""
+    fence = ""  # the fence of the code block the line is in
+    for number, line in enumerate(text(path).splitlines(), 1):
+        found = FENCE.match(line)
+        if found and not fence:
+            fence = found.group(1)
+            continue
+        closing = found and line.strip() == found.group(1)  # a closing fence has no info string
+        if closing and found.group(1)[0] == fence[0] and len(found.group(1)) >= len(fence):
+            fence = ""
+            continue
+        if not fence:
+            yield number, line
+
+
 def dead_references(root: Path) -> list[Finding]:
     findings = []
     for path in checked_files(root):
         rel = path.relative_to(root).as_posix()
-        fence = ""  # the fence of the code block the line is in
-        for number, line in enumerate(text(path).splitlines(), 1):
-            found = FENCE.match(line)
-            if found and not fence:
-                fence = found.group(1)
-                continue
-            closing = found and line.strip() == found.group(1)  # a closing fence has no info string
-            if closing and found.group(1)[0] == fence[0] and len(found.group(1)) >= len(fence):
-                fence = ""
-                continue
-            if fence:  # an example, not a reference
-                continue
+        for number, line in prose(path):
             for ref, link in candidates(line):
                 file = target(ref, link, path, root)
                 if file is None or file.exists() or (not link and name_in_code(file)):
@@ -154,6 +169,29 @@ def status(path: Path) -> str | None:
     return found.group("value").lower() if found else None
 
 
+def changed_at(path: Path, root: Path) -> float:
+    """When a file last changed: its last commit when git tracks it unchanged - a fresh clone makes every file new
+    on disk - else the time of the file."""
+    rel = path.relative_to(root).as_posix()
+    git = ["git", "--literal-pathspecs", "-C", str(root)]  # `[w].md` is a name, not a pattern
+    try:
+        # Empty only for a file git tracks unchanged: an ignored or untracked one is listed too, history or not.
+        local = subprocess.run(
+            [*git, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", rel],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if local.returncode != 0 or local.stdout.strip():
+            return path.stat().st_mtime
+        last = subprocess.run(
+            [*git, "log", "-1", "--format=%ct", "--", rel], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return path.stat().st_mtime
+    return float(last.stdout.strip()) if last.stdout.strip().isdigit() else path.stat().st_mtime
+
+
 def plans(root: Path, ages: bool = True) -> list[Finding]:
     findings = []
     for path in sorted((root / "docs" / "plans").glob("*.md")):
@@ -161,12 +199,62 @@ def plans(root: Path, ages: bool = True) -> list[Finding]:
         value = status(path)
         if value is None:
             findings.append((rel, "no Status line under the title (active, done or dropped)", frozenset({rel})))
+        elif value not in ("active", "done", "dropped"):
+            findings.append((rel, f"Status `{value}` is none of active, done, dropped", frozenset({rel})))
         elif value == "active" and ages:
-            age = time.time() - path.stat().st_mtime
+            age = time.time() - changed_at(path, root)
             if age > PLAN_LEFT_DAYS * 86400:
                 days = int(age // 86400)
                 message = f"active and not changed for {days} days: done, dropped or still going?"
                 findings.append((rel, message, frozenset({rel})))
+    return findings
+
+
+def kb(size: int) -> int:
+    return -(-size // 1024)  # rounded up: 16 900 bytes is 17 KB, over 16 KB, not "16 KB, over 16 KB"
+
+
+def index_targets(readme: Path, root: Path) -> set[Path]:
+    """What docs/README.md names: the targets of its Markdown links, read from its folder (or from the root for
+    `/docs/...`), and its paths in backticks, read from docs/ or from the root."""
+    docs = readme.parent
+    found: set[Path] = set()
+    for _, line in prose(readme):
+        refs = [(ref, False) for ref in CODE_SPAN.findall(line)] + [(ref, True) for ref in LINK.findall(line)]
+        for raw, link in refs:
+            ref = re.sub(r":\d+(?:-\d+)?$", "", raw).split("#")[0]
+            if not ref or "://" in ref or ref.startswith(("//", "mailto:")):
+                continue
+            if ref.startswith("/"):
+                found.add(Path(os.path.normpath(root / ref.lstrip("/"))))
+            else:
+                found |= {Path(os.path.normpath(base / ref)) for base in ([docs] if link else [docs, root])}
+    return found
+
+
+def docs_index(root: Path) -> list[Finding]:
+    """docs/README.md names every document of docs/, and none of them grows into a chronicle."""
+    docs = root / "docs"
+    readme = docs / "README.md"
+    found = [p for p in documents(root) if p != readme]
+    findings = []
+    for path in [*found, readme]:
+        rel = path.relative_to(root).as_posix()
+        size = path.stat().st_size if path.is_file() else 0
+        if size > RULE_MAX:
+            message = f"{kb(size)} KB, over 16 KB: keep the current state, move the history out"
+            findings.append((rel, message, frozenset({rel})))
+    if not found:
+        return findings
+    if not readme.is_file():
+        causes = frozenset({"docs/README.md", *(p.relative_to(root).as_posix() for p in found)})
+        return [("docs/", f"{len(found)} documents and no docs/README.md to name them", causes), *findings]
+    targets = index_targets(readme, root)
+    for path in found:
+        folders = [p for p in path.parents if docs in p.parents]  # its folders inside docs/, not docs/ itself
+        if path not in targets and not any(folder in targets for folder in folders):
+            rel = path.relative_to(root).as_posix()
+            findings.append((rel, "not named in docs/README.md", frozenset({rel, "docs/README.md"})))
     return findings
 
 
@@ -181,10 +269,10 @@ def rule_shape(root: Path) -> list[Finding]:
         size = path.stat().st_size
         headings = sum(1 for line in text(path).splitlines() if line.startswith("#"))
         if size > RULE_MAX:
-            message = f"{size // 1024} KB, over 16 KB: keep the contract, move the history out"
+            message = f"{kb(size)} KB, over 16 KB: keep the contract, move the history out"
             findings.append((rel, message, frozenset({rel})))
         elif size > RULE_FLAT and headings <= 1:
-            message = f"{size // 1024} KB with {headings} heading(s): split it under headings"
+            message = f"{kb(size)} KB with {headings} heading(s): split it under headings"
             findings.append((rel, message, frozenset({rel})))
     return findings
 
@@ -203,7 +291,7 @@ def agents(root: Path) -> list[Finding]:
             findings.append((name, message, frozenset({name, rel})))
     size = path.stat().st_size
     if size > AGENTS_MAX:
-        findings.append((name, f"{size // 1024} KiB, over the 32 KiB Codex reads by default", frozenset({name})))
+        findings.append((name, f"{kb(size)} KiB, over the 32 KiB Codex reads by default", frozenset({name})))
     return findings
 
 
@@ -213,7 +301,7 @@ def memory_index(memory: Path) -> list[Finding]:
         return []
     lines, size = len(text(index).splitlines()), index.stat().st_size
     if lines > INDEX_LINES or size > INDEX_BYTES:
-        message = f"{lines} lines, {size // 1024} KB: near what Claude Code loads; move project facts out"
+        message = f"{lines} lines, {kb(size)} KB: near what Claude Code loads; move project facts out"
         return [(str(index), message, frozenset())]
     return []
 
@@ -257,7 +345,9 @@ def main(argv: list[str]) -> int:
     except GitError as error:
         print(f"docs_check: git could not list the staged files: {error}", file=sys.stderr)
         return 2
-    findings = dead_references(root) + plans(root, ages=only is None) + rule_shape(root) + agents(root)
+    findings = (
+        dead_references(root) + plans(root, ages=only is None) + docs_index(root) + rule_shape(root) + agents(root)
+    )
     if only is None:
         findings += memory_index(memory)
     else:

@@ -1,8 +1,8 @@
 # Docs setup
 
 Create the layers of `SKILL.md` in a project. Ask first, in one round: which agents work on it - Claude Code, Codex
-or both - and whether other people use it as a tool or library. The answers decide the entry files and the
-overview.
+or both - whether other people use it as a tool or library, and, in a new project, the language of its documents. The
+answers decide the entry files, the overview and the language.
 
 ## A project with code already
 

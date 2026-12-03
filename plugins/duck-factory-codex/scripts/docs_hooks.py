@@ -253,10 +253,11 @@ def on_tool(data: dict, event: str, cwd: Path, log: Log) -> str | None:
                 entries.append({"before": f"{call}\0{after}", "status": was})
             continue
         entries += [{"edited": p} for p in dict.fromkeys(str(p) for p in (after, before) if p is not None)]
-        if after is not None and is_plan(after):
-            was = log.before.get(f"{call}\0{after}", "unseen")
-            if was not in ("unseen", "done") and status(after) == "done":
-                notes.append(PLAN_CLOSED.format(plan=relative(after, repository(cwd)) or after))
+        if after is None or not is_plan(after):
+            continue
+        # A missing snapshot of this call counts as done: no transition to see. None and "unseen" are real statuses.
+        if log.before.get(f"{call}\0{after}", "done") != "done" and status(after) == "done":
+            notes.append(PLAN_CLOSED.format(plan=relative(after, repository(cwd)) or after))
     log.append(entries)
     return "\n\n".join(notes) or None
 

@@ -9,8 +9,10 @@ argument-hint: "What are we planning?"
 Interview the user until you both understand the task the same way. Based on Matt Pocock's `grilling` skill
 (github.com/mattpocock/skills, MIT).
 
-Write everything the user reads in the user's language: questions, option labels and descriptions, summaries and
-the plan, its headings included. Only "(Recommended)" stays as is.
+Write everything the user reads in the user's language: questions, option labels and descriptions, summaries and the
+text of the plan. Only "(Recommended)" and the keys of the plan stay as they are: the words before a colon in its
+templates below, such as `Decisions:`, and the mark (by default) stay in English, exactly as shown, whatever the
+language - the next search for earlier decisions looks for them.
 
 ## First: is it needed, and whose task is it?
 
@@ -65,18 +67,19 @@ questions that do not depend on it meanwhile.
 **Decided before.** A decision the user already made is not asked again. Before the first round, search once, by key
 words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
 from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
-project's rules: the instruction files Claude Code would load for the files this task touches (`CLAUDE.md`, `AGENTS.md`,
-`.claude/rules/` and the like) not already in your context, and the files they point to that cover those files. The
-decision log `docs/decisions.md` at the root of the repository, if there is one, comes first and outranks the plans: a
-decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced decisions and is not a
-source. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
-`Taken by default, not asked` section, never from a line marked (by default) - both were your own picks - and never from
-a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders count too: take decisions from the
-`Decisions and why` section of one with `Status: done`, not the options it lists as tried and dropped. Plans and handoff
-files are written in the user's language, so look for these headings and the (by default) mark in translation too; only
-the `Status:` line is always in English. When two plans or handoff files disagree, ask the user which one holds, quoting
-both. If nothing the decision rested on has changed, it is a default like any other, shown with the plan or file it came
-from.
+project's rules: the instruction files Claude Code would load for the files this task touches (`CLAUDE.md`,
+`AGENTS.md`, `.claude/rules/` and the like) not already in your context, and the files they point to that cover those
+files. The decision log `docs/decisions.md` at the root of the repository, if there is one, comes first and outranks
+the plans: a decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced
+decisions and is not a source. From a plan, take a decision only from the `Decisions:` section of a plan with
+`Status: done`, never from its `Taken by default, not asked` section, never from a line marked (by default) - both
+were your own picks - and never from a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders
+count too: take decisions from the `Decisions and why` section of one with `Status: done`, not the options it lists
+as tried and dropped. Write what this search covered into the plan's `Decided before:` line: how many plans and rule
+files you looked through, each decision taken with its file, and any conflict. Plans and handoff files written before
+duck-factory 0.6.1 may carry these keys and the (by default) mark in the user's language: read them as well. When two
+plans or handoff files disagree, ask the user which one holds, quoting both. If nothing the decision rested on has
+changed, it is a default like any other, shown with the plan or file it came from.
 
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
 you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.
@@ -147,6 +150,8 @@ Status: active
 
 Source: <the user's words that ask for this, quoted; for a task you proposed, the words that confirmed it>
 
+Decided before: <how many plans and rule files you searched; each decision taken, with its file; any conflict - or "none found" after the counts>
+
 Goal: <one or two sentences: what changes for the user>
 
 Skills used: <domain skills loaded for this task, or "none">
@@ -173,6 +178,8 @@ Risks and open questions: <if any>
 Status: active
 
 Source: <the user's words that ask for this, quoted; for a task you proposed, the words that confirmed it>
+
+Decided before: <how many plans and rule files you searched; each decision taken, with its file; any conflict - or "none found" after the counts>
 
 Decisions:
 - <each decision from the interview; a default you took, marked (by default)>
@@ -202,10 +209,12 @@ the project root:
 timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh "Review the plan in <the path of the plan> against this repository. Do not change any files. Report only: decisions that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the user's language>."
 ```
 
-Use `gtimeout` on macOS (from coreutils) in place of `timeout`. It takes a few minutes: run it in the background
-and wait for the completion notice. Without `--write` Codex cannot edit files. Report its findings as it gave them
-and say which you checked and agree with. Do not rewrite the plan from them yourself: each finding that is a
-decision goes to the user as a question, and the plan is updated from the answers.
+Use `gtimeout` on macOS (from coreutils) in place of `timeout`. It takes a few minutes: run it in the background and
+wait for the completion notice. If Codex cannot run, fails or gives no result, do not retry: say so in one line with
+the reason as Codex gave it, write `Not reviewed: <the reason>` under `Risks and open questions:` in the plan, and go
+on. Without `--write` Codex cannot edit files. Report its findings as it gave them and say which you checked and
+agree with. Do not rewrite the plan from them yourself: each finding that is a decision goes to the user as a
+question, and the plan is updated from the answers.
 
 Show the path and the plan. A full plan is not consent to start: changing code or anything else still needs the
 user's explicit go-ahead for this plan.

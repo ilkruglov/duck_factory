@@ -5,6 +5,20 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.1 - 2026-12-03
+
+- The keys of a plan and of a handoff file - `Status`, `Source`, `Decisions`, `Taken by default, not asked`,
+  `Decisions and why` and the rest - stay in English whatever the language of the text under them, so `grill` finds
+  the decisions of earlier plans without guessing a translation. Plans and handoff files written before 0.6.1 are
+  still read with their translated keys.
+- `grill` writes into the plan a `Decided before:` line - how many plans and rule files it searched and which
+  decisions it took from where. When the Codex check of a plan cannot run or fails, it says so in one line, writes
+  `Not reviewed: <the reason>` into the plan and goes on.
+- `docs` is no longer loaded before every note to memory. `docs_check.py` also reports a plan whose Status is none of
+  active, done and dropped, a document of `docs/` that `docs/README.md` does not name, and a document there over
+  16 KB; an active plan git tracks unchanged is as old as its last commit, so a fresh clone no longer makes every plan look new. The
+  skill writes in the language the project's documents already use.
+
 ## 0.6.0 - 2026-12-02
 
 - New skill `docs` in both plugins. It says which document holds which kind of fact about a project - twelve kinds,

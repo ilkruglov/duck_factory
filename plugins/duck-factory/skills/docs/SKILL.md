@@ -1,6 +1,6 @@
 ---
 name: docs
-description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; before saving a fact about the project to memory; when closing a plan. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
+description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
 argument-hint: "audit | setup"
 ---
 
@@ -30,8 +30,9 @@ On request: for an **audit** read `audit.md` next to this file and follow it; fo
 | History | plans, specs, reviews, bug reports: records of how the work went, not a description of now | `docs/plans/`, and record folders the index names |
 | Personal | the user's preferences and corrections on how to work | the agent's memory |
 
-`docs/README.md` is the index: one line per document, saying what it holds and when to read it. Create a kind only
-when there is something to say: an empty architecture file is noise.
+`docs/README.md` is the index: one line per document, naming each by a link or its path in backticks and saying what
+it holds and when to read it; a folder of records may be named as a whole. Create a kind only when there is something
+to say: an empty architecture file is noise.
 
 ## What each agent reads by itself
 
@@ -67,6 +68,9 @@ In the same change as the code, after checking the document against the code:
 - **Now, not a chronicle.** A rule or a behaviour document says how things are, under headings; dates and "it was,
   then it became" go to the decision or the plan.
 - **Stale is fixed or deleted**, never marked "outdated".
+- **Language.** Write in the language the project's documents already use; file names, the whole `Status:` line and
+  the keys of plans and handoff files stay in English, and the text of plans and handoff files is in the user's
+  language.
 - **A document found wrong during other work**: in the report say what is wrong and the fix, with the source; edit
   it after the user's yes.
 

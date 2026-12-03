@@ -120,6 +120,9 @@ Status: active
 
 Source: "add export of the notes to CSV and JSON, the format chosen on the command line"
 
+Decided before: searched 6 plans and 1 rule file; taken: no new dependencies (docs/plans/list-command.md);
+conflicts: none
+
 Goal: `notes export --format csv|json` prints all notes to stdout.
 
 Skills used: none
@@ -152,6 +155,8 @@ Status: active
 
 Source: "let's do as you propose"
 
+Decided before: searched 12 plans and 2 rule files; none found
+
 Decisions:
 - Codex always gets the brief, one for the whole change.
 - The adversarial review from the normal tier; the agent writes the focus (by default).
@@ -165,14 +170,16 @@ Acceptance criteria:
 - You accept the list of behaviour changes - you look at it.
 ```
 
-`Status` is `active` until you accept the result (`done`) or cancel the work (`dropped`); the line stays in
-English whatever the language of the plan, because the [hooks](#hooks) read it. `Source` quotes your words that
-ask for the task. A criterion only a person can judge - how a text reads, whether a setup is convenient - is
+`Status` is `active` until you accept the result (`done`) or cancel the work (`dropped`). The keys of the plan -
+`Status`, `Source`, `Decisions` and the rest - stay in English whatever the language of the plan: the
+[hooks](#hooks) read `Status`, and `grill` itself looks for the `Decisions` of earlier plans. `Source` quotes your
+words that ask for the task; `Decided before` says where the skill looked for earlier decisions and what it took. A criterion only a person can judge - how a text reads, whether a setup is convenient - is
 checked by showing you a named result.
 
 For a large task that changes code (a new module, an approach that is costly to reverse, more than a session of
 work) the plan is then checked by Codex against the repository, read-only. Its findings that are decisions come
-back to you as questions. A plan with no code in it is not sent to Codex.
+back to you as questions. If Codex cannot run, fails or gives no result, the skill says so in one line, writes
+`Not reviewed: <the reason>` into the plan and goes on. A plan with no code in it is not sent to Codex.
 
 While working by the plan, the skill does not change a decision silently, redoes without asking what plainly
 does not do what the agreed plan says, and ends the report by going through the acceptance criteria one by one.
@@ -458,7 +465,8 @@ holds what the code cannot say: why, the contracts between parts, how to run and
   table from each area of the code to its rule.
 
 `/duck-factory:docs audit` runs `scripts/docs_check.py` - references to missing files, plans without a status or
-active and not changed for more than 30 days, rules too large or not named in `AGENTS.md`, an `AGENTS.md` over 32 KiB, a memory index
+with an unknown one, active and not changed for more than 30 days (by its last commit when git tracks it unchanged), documents of `docs/` that
+`docs/README.md` does not name by a link or a path in backticks, documents over 16 KB, rules too large or not named in `AGENTS.md`, an `AGENTS.md` over 32 KiB, a memory index
 near its load limit - then reads the documents for what a script cannot see: copied values against their source,
 contradictions, chronicles inside rules, stale memory entries. It proposes fixes file by file and, after your yes,
 makes them and offers to run the script on every commit (`--strict --staged`: only what the commit adds, changes

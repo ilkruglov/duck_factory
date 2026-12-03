@@ -263,7 +263,7 @@ def test_a_plan_closed_outside_the_repository_or_with_a_bom(tmp_path: Path) -> N
 def test_the_hook_reads_its_input_as_utf_8_whatever_the_console(tmp_path: Path) -> None:
     s = Session(tmp_path)
     write(s.root / ".claude" / "rules" / "a.md", '---\npaths: "*.py"\n---\n# A\n')
-    code = write(s.root / "привет.py")
+    code = write(s.root / "\u043f\u0440\u0438\u0432\u0435\u0442.py")  # a Cyrillic name
     event = json.dumps(
         {
             "hook_event_name": "PostToolUse",
@@ -281,7 +281,7 @@ def test_the_hook_reads_its_input_as_utf_8_whatever_the_console(tmp_path: Path) 
     )
     env = {**os.environ, "XDG_CACHE_HOME": str(s.cache)}
     subprocess.run([sys.executable, "-I", "-c", console], input=event.encode(), env=env, check=True)
-    assert "привет.py" in s.stop()["reason"]
+    assert "\u043f\u0440\u0438\u0432\u0435\u0442.py" in s.stop()["reason"]
 
 
 def test_a_bad_bracket_matches_nothing_and_silences_nothing(tmp_path: Path) -> None:
@@ -329,3 +329,9 @@ def test_a_call_without_its_own_snapshot_takes_no_other(tmp_path: Path) -> None:
     s.run("PreToolUse", tool_use_id="t1", **edit)
     write(plan, "# P\n\nStatus: done\n")
     assert s.run("PostToolUse", tool_use_id="t2", **edit) == {}  # t2 had no PreToolUse: no transition seen
+
+
+def test_a_plan_whose_status_was_the_word_unseen_still_closes(tmp_path: Path) -> None:
+    s = Session(tmp_path)
+    plan = write(s.root / "docs" / "plans" / "odd.md", "# Odd\n\nStatus: unseen\n")
+    assert "decisions.md" in s.edit(plan, "# Odd\n\nStatus: done\n")["hookSpecificOutput"]["additionalContext"]

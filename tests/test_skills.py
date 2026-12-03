@@ -81,6 +81,11 @@ def test_docs_says_where_each_kind_lives_and_when_to_update_it() -> None:
         assert "after the user's yes" in memory and "never touch the memory of another agent" in memory, skills
         assert "Open work goes to the project's tasks, not to memory" in memory, skills
         assert "never edit `.gitignore`" in text, skills  # what git tracks is the project's choice
+        assert "memory" not in description(skills / "docs" / "SKILL.md"), skills  # 03.12: not loaded on every note
+        assert "**Language.** Write in the language the project's documents already use" in text, skills
+        assert "the whole `Status:` line and the keys of plans and handoff files stay in English" in text, skills
+        assert "naming each by a link or its path in backticks" in text, skills  # what docs_check reads
+        assert "the text of plans and handoff files is in the user's language" in text, skills  # as grill says
         assert "read `audit.md` next to this file" in text and "for **setup** read `setup.md`" in text, skills
 
 
@@ -104,8 +109,12 @@ def test_docs_audit_runs_the_script_of_its_plugin_and_setup_asks_about_the_agent
         assert "it reads the files on disk, not what is staged" in audit, skills  # limits the user accepted 02.12
         assert "a commit that only deletes a file can pass" in audit, skills
         assert "Change nothing yet" in audit, skills
+        assert "documents of `docs/` that `docs/README.md` does not name by a link or a path in backticks" in audit
+        assert "one that is none of active, done and dropped" in audit and "documents there over 16 KB" in audit
+        assert "documents and no `docs/README.md`" in audit and "records" in between(audit, "## 1.", "## 2."), skills
         setup = words(skills / "docs" / "setup.md")
         assert setup.index("which agents work on it") < setup.index("## A project with code already"), skills
+        assert "in a new project, the language of its documents" in setup, skills
         assert "write nothing before their yes" in setup, skills
         assert "Check every fact against the code right before writing it down" in setup, skills
     readme = words(ROOT / "README.md")
@@ -796,7 +805,7 @@ def test_grill_writes_a_short_record_for_work_without_code() -> None:
             assert absent not in template, (skills, absent)
         assert "start, or change something" in text, skills  # one question holds the record; yes is the go-ahead
         assert "never from a line marked (by default)" in text, skills  # the agent's own picks are not decisions
-        assert "and the (by default) mark" in text, skills  # both may be written in the user's language
+        assert "Decided before:" in template, skills  # where the search for earlier decisions looked
         assert "drop its (by default) mark" in text, skills  # a default the user changed is a decision now
         assert "still write the record" in text and "for large work" not in text, skills  # skipped interview too
         assert "a prompt the project's code does not read" in text and "no program loads" not in text, skills
@@ -1085,6 +1094,57 @@ def test_readmes_cover_the_whole_review() -> None:
     assert "already reported and you already decided on are dropped" in words(ROOT / "README.md")
 
 
+def test_plan_and_handoff_keys_stay_in_english() -> None:
+    # 03.12: the headings were translated, so the search for earlier decisions had to guess `Decisions:` in every
+    # language (33 plans had it in Russian). The keys stay in English, the text under them is in the user's language.
+    for skills in (CLAUDE, CODEX):
+        grill = words(skills / "grill" / "SKILL.md")
+        assert "headings included" not in grill and "in translation" not in grill, skills
+        assert "the keys of the plan" in grill and "stay in English, exactly as shown" in grill, skills
+        raw = (skills / "grill" / "SKILL.md").read_text(encoding="utf-8")
+        for template in raw.split("```markdown")[1:]:
+            lines = [line for line in template.split("```")[0].splitlines() if line.strip()]
+            assert lines[2].startswith("Source:") and lines[3].startswith("Decided before:"), (skills, lines[:4])
+            assert "how many plans and rule files" in lines[3] and "any conflict" in lines[3], (skills, lines[3])
+            assert '"none found" after the counts' in lines[3], (skills, lines[3])  # a bare "none" says nothing
+        handoff = words(skills / "handoff" / "SKILL.md")
+        assert "its keys" in handoff and "stay in English, exactly as shown" in handoff, skills
+        assert "from `Goal:` to `Rollback:`" in handoff, skills  # not the paragraph under Status, which is translated
+    review = between(words(CLAUDE / "grill" / "SKILL.md"), "### Review of the plan by Codex", "## Working by the plan")
+    assert "If Codex cannot run, fails or gives no result" in review and "`Not reviewed: <the reason>`" in review
+    assert "say so in one line with the reason as Codex gave it" in review
+    review = between(words(CODEX / "grill" / "SKILL.md"), "### Review of the plan", "## Working by the plan")
+    assert "If the sub-agent cannot be started, ends with an error or gives nothing" in review
+    assert "say so in one line with the reason" in review
+    assert "`Not reviewed: <the reason>`" in review
+    ru = (ROOT / "README.ru.md").read_text(encoding="utf-8")
+    key = "Acceptance criteria (each checked by a test, by a command, or by the user looking at a named result):"
+    assert key in ru  # the whole key, in the Russian example too
+    assert (
+        "`Traps` \u0438 `Waiting on the user`" in ru
+        and "`Not touching` | \u0440\u0430\u0437\u0434\u0435\u043b `Scope`" in ru
+    )
+    for name, text in (
+        ("CHANGELOG.md", "still read with their translated keys"),
+        (
+            "CHANGELOG.ru.md",
+            "\u0447\u0438\u0442\u0430\u044e\u0442\u0441\u044f \u0441 \u043f\u0435\u0440\u0435\u0432\u0435\u0434\u0451\u043d\u043d\u044b\u043c\u0438 \u043a\u043b\u044e\u0447\u0430\u043c\u0438",
+        ),
+    ):
+        assert text in between(words(ROOT / name), "## 0.6.1", "## 0.6.0"), name
+    record = between((ROOT / "README.md").read_text(encoding="utf-8"), "# Review composition from the bench", "```")
+    assert "Decided before: searched 12 plans and 2 rule files; none found" in record  # as the template asks
+    assert (
+        "2 \u0444\u0430\u0439\u043b\u0430 \u043f\u0440\u0430\u0432\u0438\u043b; \u043d\u0438\u0447\u0435\u0433\u043e"
+        in ru
+    )  # the Russian one too
+    handoff = between(ru, "Status: active\n\n\u041a\u043e\u0433\u0434\u0430", "```")
+    for key in ("Goal:", "Decisions and why:", "Traps:", "Waiting on the user:", "Rollback:"):
+        assert f"\n{key}" in handoff, key  # the keys of the Russian handoff example, not only the text about it
+    for gone in ("\u041b\u043e\u0432\u0443\u0448\u043a\u0438\u00bb", "\u00ab\u041e\u0445\u0432\u0430\u0442\u00bb"):
+        assert gone not in ru, gone  # the Russian names of the Traps section and of Scope
+
+
 def test_grill_takes_only_the_users_decisions_from_accepted_plans() -> None:
     text = words(CLAUDE / "grill" / "SKILL.md")  # the Codex text is the same: see the mirror test
     rule = between(text, "**Decided before.**", "came from.")
@@ -1093,7 +1153,8 @@ def test_grill_takes_only_the_users_decisions_from_accepted_plans() -> None:
         "`Status: done`",
         "never from its `Taken by default, not asked` section",  # those were the agent's picks
         "never from a plan that was dropped",
-        "headings and the (by default) mark in translation",  # plans are written in the user's language, headings included
+        "the plan's `Decided before:` line",  # a search that leaves no trace cannot be checked
+        "written before duck-factory 0.6.1 may carry these keys and the (by default) mark",  # other users' plans
         "from the current folder up to the root of the repository",  # as the hook looks
         "would load for the files",  # nested rules load only when their files are read
         "Before the first round, search once",  # not again before every question

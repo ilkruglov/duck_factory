@@ -80,7 +80,7 @@ def test_big_rules_and_rules_with_almost_no_headings(tmp_path: Path) -> None:
     headed = "".join(f"## Part {n}\n\n" + "text\n" * 40 for n in range(5))
     write(root / ".claude" / "rules" / "headed.md", "# Headed\n\n" + headed)
     out = check(root).stdout
-    assert ".claude/rules/big.md" in out and "16 KB" in out
+    assert ".claude/rules/big.md: 20 KB, over 16 KB" in out  # 20 000 bytes and the frontmatter, rounded up
     assert ".claude/rules/flat.md" in out and "heading" in out
     assert "headed.md" not in out
 
@@ -141,9 +141,14 @@ def test_both_plugins_carry_the_same_script() -> None:
     assert codex.read_bytes() == SCRIPT.read_bytes()
 
 
-def git(root: Path, *args: str) -> None:
+def git(root: Path, *args: str, days_ago: float = 0) -> None:
+    when = f"{int(time.time() - days_ago * 86400)} +0000"
+    env = {**os.environ, "GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when} if days_ago else None
     subprocess.run(
-        ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True
+        ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+        env=env,
     )
 
 
@@ -212,14 +217,14 @@ def test_agents_override_is_what_codex_reads(tmp_path: Path) -> None:
     assert "no pointer" not in out  # the pointer is in the file Codex reads
     assert "AGENTS.override.md:3: refers to docs/gone.md" in out
     write(root / "AGENTS.override.md", ".claude/rules/ui.md\n" + "x" * 33 * 1024)
-    assert "AGENTS.override.md: 33 KiB" in check(root).stdout
+    assert "AGENTS.override.md: 34 KiB" in check(root).stdout  # 33 KiB and 20 bytes, rounded up
 
 
 def test_a_memory_index_too_large_in_bytes(tmp_path: Path) -> None:
     memory = tmp_path / "memory"
     write(memory / "MEMORY.md", "".join(f"- {'x' * 200}\n" for _ in range(110)))
     out = check(project(tmp_path), memory=memory).stdout
-    assert "MEMORY.md: 110 lines, 21 KB" in out
+    assert "MEMORY.md: 110 lines, 22 KB" in out  # 22 220 bytes, rounded up
 
 
 def committed(tmp_path: Path) -> Path:
@@ -342,3 +347,117 @@ def test_a_plan_left_for_more_than_thirty_days_counts_from_the_hour(tmp_path: Pa
     old = time.time() - 30.5 * 86400  # more than 30 days, though not 31 whole ones
     os.utime(left, (old, old))
     assert "left.md: active and not changed for 30 days" in check(root).stdout
+
+
+def test_a_status_none_of_the_three_is_a_finding(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    write(root / "docs" / "plans" / "wip.md", "# Wip\n\nStatus: wip\n")
+    assert "docs/plans/wip.md: Status `wip` is none of active, done, dropped" in check(root).stdout
+
+
+def test_a_plan_is_as_old_as_its_last_commit(tmp_path: Path) -> None:
+    # 03.12: after a fresh clone every file is new on disk, and a plan left for months looked as if just written.
+    root = committed(tmp_path)
+    write(root / "docs" / "plans" / "left.md", "# Left\n\nStatus: active\n")
+    write(root / "docs" / "plans" / "edited.md", "# Edited\n\nStatus: active\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "plans", days_ago=40)
+    write(root / "docs" / "plans" / "edited.md", "# Edited\n\nStatus: active\n\nA new line.\n")  # changed now
+    out = check(root).stdout
+    assert "docs/plans/left.md: active and not changed for 40 days" in out
+    assert "edited.md" not in out
+
+
+def test_a_document_the_index_does_not_name_and_one_too_large(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    write(root / "docs" / "glossary.md", "# Glossary\n")
+    write(root / "docs" / "behavior" / "export.md", "# Export\n")
+    write(
+        root / "docs" / "README.md", "# Docs\n\n- `docs/architecture.md` - how it is built.\n- `behavior/export.md`\n"
+    )
+    write(root / "docs" / "plans" / "p.md", "# P\n\nStatus: done\n")  # a record: no line in the index needed
+    write(root / "docs" / "architecture.md", "# Architecture\n\n" + "a line of the current design\n" * 700)
+    out = check(root).stdout
+    assert "docs/glossary.md: not named in docs/README.md" in out
+    assert "export.md: not named" not in out and "p.md: not named" not in out
+    assert "docs/architecture.md: 20 KB, over 16 KB" in out  # 700 lines of 29 bytes, rounded up
+    (root / "docs" / "README.md").unlink()
+    assert "docs/: 3 documents and no docs/README.md to name them" in check(root).stdout
+
+
+def test_the_index_names_a_document_by_its_whole_path_or_its_folder(tmp_path: Path) -> None:
+    # 03.12 review: a plain substring search let `new-api.md` name `api.md` and one `export.md` name another.
+    root = project(tmp_path)
+    for rel in ("api.md", "new-api.md", "x.md", "behavior/export.md", "runbooks/export.md", "investigations/one.md"):
+        write(root / "docs" / rel, "# D\n")
+    write(
+        root / "docs" / "README.md",
+        "# Docs\n\n- `docs/architecture.md`\n- `new-api.md`, `x.md.bak`\n- [Export](behavior/export.md#top)\n"
+        "- `investigations/` - historical records\n",
+    )
+    out = check(root).stdout
+    for orphan in ("docs/api.md", "docs/x.md", "docs/runbooks/export.md"):
+        assert f"{orphan}: not named in docs/README.md" in out, orphan
+    for named in ("new-api.md:", "behavior/export.md:", "investigations/one.md:"):
+        assert named not in out, named
+
+
+def test_the_index_itself_has_the_size_limit_and_sizes_round_up(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    write(root / "docs" / "README.md", "# Docs\n\n- `docs/architecture.md`\n" + "x" * 16900)
+    assert "docs/README.md: 17 KB, over 16 KB" in check(root).stdout  # 16 937 bytes: not "16 KB, over 16 KB"
+
+
+def test_a_plan_git_no_longer_tracks_or_named_like_a_pattern_has_its_own_age(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(root / "docs" / "plans" / "ignored.md", "# I\n\nStatus: active\n")
+    write(root / "docs" / "plans" / "[w].md", "# W\n\nStatus: active\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "old plans", days_ago=40)
+    git(root, "rm", "-q", "--cached", "docs/plans/ignored.md")  # git stops tracking it, long ago too
+    write(root / ".gitignore", "docs/plans/ignored.md\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "ignore it", days_ago=40)
+    write(root / "docs" / "plans" / "w.md", "# New\n\nStatus: done\n")  # matches the pattern [w].md, committed now
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "now")
+    write(root / "docs" / "plans" / "ignored.md", "# I\n\nStatus: active\n\nEdited today.\n")
+    out = check(root).stdout
+    assert "ignored.md" not in out  # changed today on disk; its git history is not its age any more
+    assert "docs/plans/[w].md: active and not changed for 40 days" in out
+
+
+def test_staged_keeps_a_document_the_index_does_not_name(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(root / "docs" / "notes.md", "# Notes\n")  # in the commit, not in the index
+    git(root, "add", "docs/notes.md")
+    done = check(root, "--strict", "--staged")
+    assert done.returncode == 1 and "docs/notes.md: not named in docs/README.md" in done.stdout
+
+
+def test_the_index_names_a_document_only_by_a_link_or_a_path_in_backticks(tmp_path: Path) -> None:
+    # 03.12, third review: names in prose kept breaking on quotes, dashes, root links and URL fragments; a link or a
+    # path in backticks is read as the references of every document are.
+    root = project(tmp_path)
+    for rel in ("api.md", "glossary.md", "guides/setup.md", "behavior/api.md", "behavior/README.md", "docs/inner.md"):
+        write(root / "docs" / rel, "# D\n")
+    write(
+        root / "docs" / "README.md",
+        "# Docs\n\n- [API](/docs/api.md)\n- `guides/setup.md`\n- `docs/architecture.md`\n- [inner](./docs/inner.md)\n"
+        "- Terms: \u201cglossary.md\u201d\n- [External](https://x.org/a#behavior/api.md)\n- [the index](./README.md)\n",
+    )
+    out = check(root).stdout
+    for named in ("docs/api.md:", "docs/guides/setup.md:", "docs/docs/inner.md:"):
+        assert named not in out, named
+    for orphan in ("docs/glossary.md", "docs/behavior/api.md", "docs/behavior/README.md"):
+        assert f"{orphan}: not named in docs/README.md" in out, orphan
+
+
+def test_every_size_rounds_up(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    write(root / ".claude" / "rules" / "ui.md", "# UI\n")
+    write(root / "AGENTS.md", ".claude/rules/ui.md\n" + "x" * (32 * 1024 - 10))  # 32 KiB and a few bytes
+    memory = tmp_path / "memory"
+    write(memory / "MEMORY.md", "x" * (20 * 1024 + 1))
+    out = check(root, memory=memory).stdout
+    assert "AGENTS.md: 33 KiB, over the 32 KiB" in out and "MEMORY.md: 1 lines, 21 KB" in out

@@ -3,15 +3,17 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 4500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 5000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
 Interview the user until you both understand the task the same way. Based on Matt Pocock's `grilling` skill
 (github.com/mattpocock/skills, MIT).
 
-Write everything the user reads in the user's language: questions, option labels and descriptions, summaries and
-the plan, its headings included. Only "(Recommended)" stays as is.
+Write everything the user reads in the user's language: questions, option labels and descriptions, summaries and the
+text of the plan. Only "(Recommended)" and the keys of the plan stay as they are: the words before a colon in its
+templates below, such as `Decisions:`, and the mark (by default) stay in English, exactly as shown, whatever the
+language - the next search for earlier decisions looks for them.
 
 ## First: is it needed, and whose task is it?
 
@@ -68,17 +70,18 @@ how a tool behaves. Look it up or measure it first.
 words and without reading every file, for the decisions this task needs: in the earlier plans in every `docs/plans/`
 from the current folder up to the root of the repository (outside a repository, in the current folder), and in the
 project's rules: the instruction files Codex would load for the files this task touches (`AGENTS.md`,
-`AGENTS.override.md` and the like) not already in your context, and the files they point to that cover those files. The
-decision log `docs/decisions.md` at the root of the repository, if there is one, comes first and outranks the plans: a
-decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced decisions and is not a
-source. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`, never from its
-`Taken by default, not asked` section, never from a line marked (by default) - both were your own picks - and never from
-a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders count too: take decisions from the
-`Decisions and why` section of one with `Status: done`, not the options it lists as tried and dropped. Plans and handoff
-files are written in the user's language, so look for these headings and the (by default) mark in translation too; only
-the `Status:` line is always in English. When two plans or handoff files disagree, ask the user which one holds, quoting
-both. If nothing the decision rested on has changed, it is a default like any other, shown with the plan or file it came
-from.
+`AGENTS.override.md` and the like) not already in your context, and the files they point to that cover those files.
+The decision log `docs/decisions.md` at the root of the repository, if there is one, comes first and outranks the
+plans: a decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced decisions
+and is not a source. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`,
+never from its `Taken by default, not asked` section, never from a line marked (by default) - both were your own
+picks - and never from a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders count too: take
+decisions from the `Decisions and why` section of one with `Status: done`, not the options it lists as tried and
+dropped. Write what this search covered into the plan's `Decided before:` line: how many plans and rule files you
+looked through, each decision taken with its file, and any conflict. Plans and handoff files written before
+duck-factory 0.6.1 may carry these keys and the (by default) mark in the user's language: read them as well. When two
+plans or handoff files disagree, ask the user which one holds, quoting both. If nothing the decision rested on has
+changed, it is a default like any other, shown with the plan or file it came from.
 
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
 you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.
@@ -163,6 +166,8 @@ Status: active
 
 Source: <the user's words that ask for this, quoted; for a task you proposed, the words that confirmed it>
 
+Decided before: <how many plans and rule files you searched; each decision taken, with its file; any conflict - or "none found" after the counts>
+
 Goal: <one or two sentences: what changes for the user>
 
 Skills used: <domain skills read for this task, or "none">
@@ -189,6 +194,8 @@ Risks and open questions: <if any>
 Status: active
 
 Source: <the user's words that ask for this, quoted; for a task you proposed, the words that confirmed it>
+
+Decided before: <how many plans and rule files you searched; each decision taken, with its file; any conflict - or "none found" after the counts>
 
 Decisions:
 - <each decision from the interview; a default you took, marked (by default)>
@@ -220,8 +227,10 @@ Plan mode, where the file is not written yet, put the plan's text into the brief
 > acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line.
 
 Report its findings as it gave them and say which you checked and agree with. Do not rewrite the plan from them
-yourself: each finding that is a decision goes to the user as a question, and the plan is updated from the
-answers. A finding that is a fact you got wrong, correct in the plan and say so.
+yourself: each finding that is a decision goes to the user as a question, and the plan is updated from the answers. A
+finding that is a fact you got wrong, correct in the plan and say so. If the sub-agent cannot be started, ends with
+an error or gives nothing, say so in one line with the reason, write `Not reviewed: <the reason>` under `Risks and
+open questions:` in the plan, and go on.
 
 Show the path and the plan. Until the user approves a full plan, change no project files and start nothing the plan
 describes.

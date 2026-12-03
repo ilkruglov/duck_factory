@@ -10,7 +10,8 @@ disable-model-invocation: true
 Write a handoff document from this conversation so that a new session, which knows nothing of it, can continue the
 work. Based on Matt Pocock's `handoff` skill (github.com/mattpocock/skills, MIT).
 
-Write it in the user's language.
+Write it in the user's language; its keys - the names before a colon that open the lines from `Goal:` to
+`Rollback:` in the template - stay in English, exactly as shown: `grill` looks for them later.
 
 ## Where
 
