@@ -5,6 +5,20 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.2 - 2026-12-05
+
+- `grill` explains a topic in five or six plain sentences instead of a report. It first turns a choice between ways to
+  build something into the question behind it - what you want to happen; the text then leads to one proposal: what
+  happens now on a real case from your product, what the agent proposes and what will be different for you, what it
+  costs and what was not checked. The other options are told with the question - in the dialog, or under the question
+  where it comes in text - each named by what you get, so the text does not repeat them; a fact that would not change
+  your answer is left out, and you can ask about it. On six replayed topics the text above the question went from
+  about 300 words to about 165.
+- When you answer a question with a question, `grill` first answers it in its reply, with what it looked up, says
+  whether that changes its recommendation, and only then asks again.
+- A question that comes up during the work by a plan or at the end of a `review` - a finding that is a decision - is
+  asked by the same rules, and says whether the problem happens on your setup today.
+
 ## 0.6.1 - 2026-12-03
 
 - The keys of a plan and of a handoff file - `Status`, `Source`, `Decisions`, `Taken by default, not asked`,

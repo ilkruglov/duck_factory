@@ -1,6 +1,6 @@
 {
   "name": "duck-factory",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Four skills for a development pipeline: grill (clarify and plan before code), docs (where each project document lives and when to update it), review (one code review with measured depth), handoff (continue the work in a fresh session). Hooks keep the active plan through a context compaction and remind of the documents a change leaves behind.",
   "author": {
     "name": "ilkruglov"

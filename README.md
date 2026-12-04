@@ -102,17 +102,21 @@ How a session goes:
 2. **Facts first.** Anything that can be looked up in the code, configs or logs is looked up, not asked. A
    decision already made - in the decisions of an earlier accepted plan, or in the project's rules - is taken from
    there, with its source, not asked again; when two plans disagree, you are asked.
-3. **One topic at a time**, the most consequential first. First an explanation in text: how the thing works now,
-   what goes wrong on a real case from your task (for something new, what you cannot do now), why, what the decision
-   is about, what each choice would change, and which one the agent recommends and why - in plain words, about
-   fifteen lines, a number or a fact that is not obvious with its source. Right under it the question dialog with
-   the questions of that topic only: one sentence each, two to four options, the recommended one first. A choice
-   about how something looks or reads comes with a sample of each option, not a description. If you
-   answer with a question, it explains again in other words and asks again. After your answer the next explanation
-   starts with what the answer settled and roughly how many decisions are left; the word "enough" settles the rest
-   by the agent's recommendations, and the answers you gave stand. Without a dialog that waits, the topics that do
-   not hang on your answers come in one message, each question under its explanation, numbered and worded so that
-   "yes" accepts the recommendation.
+3. **One topic at a time**, the most consequential first. First a short explanation in text, five or six sentences in
+   plain words: what happens now, on a real case from your product, and what is wrong with it or what you cannot do
+   today; what the agent proposes, what will be different for you once it is done, and why; what it costs you and what
+   the agent did not check. Before writing, the agent turns a choice between ways to build something into the question
+   behind it - what you want to happen - and leaves out every fact that would not change your answer; you can ask
+   about any of it. Right under it the question dialog with the questions of that topic only: one sentence each, two
+   to four options, the recommended one first. The other options are told there and not in the explanation - under the
+   question, where it comes in text - each named by what you get, with what you get and what you give up. A choice
+   about how something looks or reads comes with a sample of each option, not a description. If you answer with a
+   question, the agent first answers it in text, says whether that changes its recommendation, and only then asks
+   again. After your answer the next explanation starts with one line - which topic is settled and roughly how many
+   decisions are left; the word "enough" settles the rest by the agent's recommendations, and the answers you gave
+   stand. A decision that comes up during the work, or a finding of a review that is a decision, is asked by the same
+   rules. Without a dialog that waits, the topics that do not hang on your answers come in one message, each question
+   under its explanation, numbered and worded so that "yes" accepts the recommendation.
 4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work
    without code it shows the short record itself, and your yes starts the work.
 5. **The plan** in `docs/plans/<slug>.md`. Whether that folder is in git is your project's choice: leave it tracked
@@ -375,7 +379,9 @@ Findings the previous round already reported and you already decided on are drop
 remove and that is still there. If two rounds in a row find only edge cases in the same place, the skill stops and
 asks you whether to simplify the approach or accept the limits. After the third repeat round it stops and asks in any
 case: go on, simplify the approach or accept what is left, with how many real bugs each round brought. It asks in
-plain words: what keeps going wrong, with an example, and for each option what you get and what you lose.
+plain words: what keeps going wrong, with an example, whether it happens on your setup today, what it proposes and
+what that costs you, and for each other option what you get and what you give up. A finding that is a decision, not a
+bug, is asked the same way; if it could not tell whether the problem happens on your setup, it says so.
 
 A yes covers only the findings you have seen: findings that come later, such as those of the security pass, are fixed
 after you have seen them and said yes.

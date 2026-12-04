@@ -210,8 +210,8 @@ so a class of bugs it does not see stays unseen.
 
 End with the open questions, numbered, so that one yes cannot answer two: the security pass, when it is offered (step
 2); fix the confirmed bugs and simplify, when there is anything to fix or simplify; each finding that is a decision
-rather than a bug (a trade-off, a change of behaviour), as its own question. With a yes to the security pass and to
-the fixes, the pass runs first.
+rather than a bug (a trade-off, a change of behaviour), as its own question, asked in plain words as the end of step 5
+says. With a yes to the security pass and to the fixes, the pass runs first.
 
 ## 5. After the user agrees
 
@@ -271,10 +271,19 @@ If two rounds in a row find only edge cases in the same place, stop and ask the 
 the limits. After the third repeat round, stop and ask in any case: go on, simplify the approach, or accept what is
 left; say how many real bugs each round brought. Do not fix in circles.
 
-Ask it in plain words, for someone who has not read the diff and does not know the review's terms. First what
-keeps going wrong, in one sentence with an example of an input. Then the options, and for each one what they get
-and what they lose: which behaviour goes away and what stops breaking if the approach is simplified; which
-inputs will keep failing, listed, if it stays as it is. The same goes for every other question this skill asks.
+Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in five or six
+sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after
+a change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them,
+and what you did not check when the proposal rests on it. The other options go into the options - where the question
+is asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what
+stops breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the
+user answers with a question or says they do not follow, answer it or explain again in other words, in your reply
+text, say whether it changes your proposal, and only then ask again. A finding that is a decision is asked the same
+way; where nothing breaks, say in place of the failure what the change does differently from before. The other
+questions of this skill - the base of a final review, the security pass, whether to fix - stay as short as they are,
+in the same plain words. These are the `grill` skill's rules for a question to the user - its parts "The reader", "The
+explanation", "The question" and "When the user answers with a question"; when that skill is in your context, they
+hold in full.
 
 ## Rules
 

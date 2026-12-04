@@ -848,7 +848,7 @@ def test_review_measures_without_whitespace_and_knows_critical_paths() -> None:
         assert "git diff HEAD -w --numstat" in text, skills
         assert "counted from the plain run" in text, skills  # indentation is syntax in Python and YAML
         assert "Critical paths" in text, skills
-        assert "what they get and what they lose" in text, skills
+        assert "each by what the user gets and gives up" in text, skills
         assert "what the review itself created" in text, skills  # uv.lock, caches: removed before the report
     assert "counts as code), and not when you were started as the reviewer" in description(
         CODEX / "review" / "SKILL.md"
@@ -1049,9 +1049,12 @@ MIRRORED = (
     ("grill", "**Decided before.**", "came from."),
     ("grill", "Defaults are not hidden", "**"),
     ("grill", "The **frontier** is every decision", "the most consequential first."),
-    ("grill", "**One topic at a time: explain it, then ask.**", "never a choice."),
+    ("grill", "**One topic at a time.**", "**When the user answers with a question.**"),
+    ("grill", "**When the user answers with a question.**", "the same question again."),
     ("grill", "**The way out.**", "take the next topic."),
     ("grill", "When the user changes a decision during the work", "- A defect"),
+    ("grill", "- A question to the user during the work", "than they were in the interview."),
+    ("review", "Ask it in plain words", "they hold in full."),
 )
 TO_CODEX = (
     ("Claude Code would load", "Codex would load"),
@@ -1350,41 +1353,177 @@ def test_review_counts_no_asset_as_code() -> None:
         assert "| none | no code file changed |" in text, skills
 
 
+def test_grill_answers_a_question_of_the_user_before_asking_again() -> None:
+    # 03.12 in osinara, 4 times of 4: the owner answered the dialog with a question ("what are old photos?", "when did
+    # we write our proxy, and what for?") and got the same dialog back, the answer packed into the question or left in
+    # the agent's reasoning after a git log. On short replays the rule held 20 of 20; in the long session it was lost:
+    # the rule stands on its own, under its own name, and says where the answer goes.
+    for skills in (CLAUDE, CODEX):
+        raw = (skills / "grill" / "SKILL.md").read_text(encoding="utf-8")
+        text = words(skills / "grill" / "SKILL.md")
+        for part in ("**One topic at a time.**", "**The explanation.**", "**The question.**"):
+            assert part in text, (skills, part)
+        rule = between(text, "**When the user answers with a question.**", "**")
+        assert "is never a choice" in rule, skills
+        assert "First answer what they asked, in your reply text" in rule, skills
+        assert "with what you looked up if you had to look" in rule, skills
+        assert "not in your reasoning" in rule and "not folded into the wording of the next question" in rule, skills
+        assert "whether this changes your recommendation" in rule, skills
+        order = ("First answer", "whether this changes your recommendation", "ask the same question again")
+        assert [rule.index(step) for step in order] == sorted(rule.index(step) for step in order), skills
+        # the interview rules come in short parts: a paragraph of 23 lines buried this one
+        section = raw[raw.index("**One topic at a time.**") : raw.index("**The way out.**")]
+        longest = max(len(part.strip().splitlines()) for part in section.split("\n\n"))
+        assert longest <= 12, (skills, longest)
+
+
+def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> None:
+    # 04.12 in osinara, after a review: "Pictures from tools on protocols other than Responses: on Chat Completions
+    # they go to the model as a base64 string. What do we do?" with no explanation. The owner: "which cases are
+    # these?", got the same dialog with the answer packed into the question, then: "will you tell me when this
+    # happens or not?". It never happened on his setup. The rules for a question lived only in the interview.
+    parts = '"The reader", "The explanation", "The question" and "When the user answers with a question"'
+    for skills in (CLAUDE, CODEX):
+        grill = words(skills / "grill" / "SKILL.md")
+        work = grill[grill.index("## Working by the plan") :]
+        assert "- A question to the user during the work or after it" in work, skills
+        assert "a finding of a review that is a decision" in work and "is asked as in the interview" in work, skills
+        assert parts + " hold for it" in work, skills
+        # the review of 05.12: the changelog promised this for a question during the work, the skill did not ask it
+        assert "say whether it happens on the user's setup today" in work, skills
+        assert "only after a change they may never make" in work, skills  # the case of 04.12 itself
+        assert "or that you could not tell, and what would tell" in work, skills
+        review = words(skills / "review" / "SKILL.md")
+        rule = between(review, "Ask it in plain words", "they hold in full.")
+        assert "who has not read the diff and does not know the review's terms" in rule, skills
+        assert "when it happens to this user - on their setup today, only after a change" in rule, skills
+        # a reviewer does not always see the user's settings
+        assert "or that you could not tell, and what would tell" in rule, skills
+        assert "in five or six sentences: what keeps going wrong, on one real input" in rule, skills
+        assert "which inputs will keep failing, listed" in rule and "which behaviour goes away" in rule, skills
+        assert "what you propose, what it costs them, and what you did not check" in rule, skills
+        assert "where the question is asked in text, under the question" in rule, skills
+        steps = ("in your reply text", "say whether it changes your proposal", "only then ask again")
+        assert all(step in rule for step in steps), skills
+        assert [rule.index(step) for step in steps] == sorted(rule.index(step) for step in steps), skills
+        assert "or says they do not follow" in rule and "explain again in other words" in rule, skills
+        # the shape of a decision is not stretched over the short questions: the base, the security pass, the fix
+        assert "A finding that is a decision is asked the same way" in rule, skills
+        assert "say in place of the failure what the change does differently from before" in rule, skills
+        assert "the base of a final review, the security pass, whether to fix" in rule, skills
+        assert "when that skill is in your context" in review, skills  # review runs without grill loaded too
+        assert "stay as short as they are" in rule and "every other question" not in rule, skills
+        assert "the `grill` skill's rules for a question to the user" in rule and parts in rule, skills
+        assert "asked in plain words as the end of step 5 says" in review, skills  # findings that are decisions
+
+
+def test_readme_and_changelog_promise_what_the_question_rules_say() -> None:
+    # the review of 05.12, second round: the texts still said "only in the dialog" and "every question of a review"
+    # after the skills had options under a text question and short questions kept short
+    readme = words(ROOT / "README.md")
+    assert "The other options are told there and not in the explanation" in readme
+    assert "under the question, where it comes in text" in readme
+    assert "or a finding of a review that is a decision, is asked by the same rules" in readme
+    assert "A finding that is a decision, not a bug, is asked the same way" in readme
+    for old in ("told only there", "Every other question of the review", "or after a review is asked by the same"):
+        assert old not in readme, old
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.2", "## 0.6.1")
+    assert "in the dialog, or under the question where it comes in text" in notes
+    assert "only in the question dialog" not in notes and "said twice" not in notes and "told twice" not in notes
+    assert "so the text does not repeat them" in notes
+    russian = between(words(ROOT / "CHANGELOG.ru.md"), "## 0.6.2", "## 0.6.1")
+    assert "\u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043e\u043a\u043d\u0435" not in russian  # "only in the dialog"
+    assert "\u043f\u043e\u0434 \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c" in russian  # "under the question"
+    assert "\u0434\u0432\u0430\u0436\u0434\u044b" not in russian  # "twice"
+    readme = words(ROOT / "README.ru.md")
+    assert (
+        "\u0440\u0430\u0441\u0441\u043a\u0430\u0437\u0430\u043d\u044b \u0442\u0430\u043c, \u0430 \u043d\u0435 \u0432 \u043e\u0431\u044a\u044f\u0441\u043d\u0435\u043d\u0438\u0438"
+        in readme
+    )  # "there, and not in the explanation"
+    assert (
+        "\u043d\u0430\u0445\u043e\u0434\u043a\u0430 \u0440\u0435\u0432\u044c\u044e, \u043a\u043e\u0442\u043e\u0440\u0430\u044f \u043d\u0435 \u043e\u0448\u0438\u0431\u043a\u0430, \u0430 \u0440\u0435\u0448\u0435\u043d\u0438\u0435"
+        in readme
+    )  # "a finding of a review that is not a bug but a decision"
+    for old in (
+        "\u0440\u0430\u0441\u0441\u043a\u0430\u0437\u0430\u043d\u044b \u0442\u043e\u043b\u044c\u043a\u043e \u0442\u0430\u043c",
+        "\u0438\u043b\u0438 \u043f\u043e\u0441\u043b\u0435 \u0440\u0435\u0432\u044c\u044e, \u0437\u0430\u0434\u0430\u0451\u0442\u0441\u044f",
+    ):  # "told only there", "or after a review, is asked"
+        assert old not in readme, old
+
+
 def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
     # 30.11 in osinara the questions came with no explanation: "how would I understand, if I do not understand what
     # it is about! I do not need a summary, I need an explanation". Text rounds were "not convenient", an explanation
     # inside the question a wall of text, and the explanations of a whole round scroll away from their questions.
     for skills in (CLAUDE, CODEX):
         text = words(skills / "grill" / "SKILL.md")
-        rule = between(text, "**One topic at a time: explain it, then ask.**", "**")
-        order = (
-            "how the thing works now",
-            "what goes wrong, on a real case from this task",
-            "why it goes wrong",
-            "what the decision is about",
-            "what each choice would change",
-            "For something new, where nothing goes wrong yet",  # a new feature has no failure to show
-            "End the explanation with one line: which choice you recommend and why",  # Pocock's recommended answer
-        )
-        assert all(step in rule for step in order), skills
-        assert [rule.index(step) for step in order] == sorted(rule.index(step) for step in order), skills
-        assert "Explain, do not summarise" in rule and "plain words" in rule, skills
-        assert "the same word for the same thing" in rule, skills  # from Pocock's wait-what: one glossary
-        assert "comes with its source in brackets" in rule, skills  # a measurement must not read like a guess
+        rule = between(text, "**One topic at a time.**", "**The way out.**")
+        # 04.12 the owner did not follow explanations written in the agent's words about the agent's system ("what are
+        # old photos?"); a fixed order of parts (now - what breaks - why - choice) made every topic a report. The
+        # explanation has a task instead, and the agent keeps a note of what the owner already knows.
+        reader = between(text, "**The reader.**", "**")
+        assert "their own words about this task, quoted" in reader and "what they see themselves" in reader, skills
+        assert "note for yourself - not in the reply" in reader, skills
+        assert "Everything else is new to them" in reader and "Use their words for things" in reader, skills
+        assert "Each question they ask back adds to this note" in reader, skills
+        explanation = between(text, "**The explanation.**", "**")
+        # 04.12 blind pairs: the old order, a list of what to include and "the one difference that decides" all gave
+        # 250-330 words; the owner: "still fairly complex". Read again, the replays said everything twice (each option
+        # played out in the text, then again in the dialog), asked the owner to choose between techniques, and laid
+        # out every fact found. Now the text leads to one proposal and the other options live in the dialog: ~155 words.
+        for part in (
+            "turn the choice between ways to build it into the question behind it: what the user wants to happen",
+            "ask that thing itself",
+            "in five or six sentences, a short paragraph for each part",
+            "what happens now, on one real case from their product",
+            "or what they cannot do today",
+            "what will be different for them once it is done - not how it gets done",
+            "what it costs them",
+            "what you did not check, when the proposal rests on it",
+            "earns its sentence only if without it the user would choose differently or could not choose",
+            "ask that thing itself; the option you put first is then your guess, and the text says it is a guess",
+            "The other options are not told in the text",
+            "what the user gets and what they give up, compared with what you propose",
+            # the review of 05.12: with no dialog there was no option to hold them, and a sample is not a retelling
+            "Where the question is written out in text, its options are written under it in the same way",
+            "A sample of how an option looks or reads is not a retelling",
+            "The text and the options do not say the same thing twice",
+            "they stay out: the plan takes those the work needs",  # not every fact found: the plan is one page
+            "A number comes in their units, a source in words",
+            "What the user settled is not retold",
+            "A default you took is still shown, in a line of its own outside the five or six sentences",
+            "stay out of the text unless the user works with them; their place is the plan",
+            "One fact to a sentence, as it is said aloud",
+            "you are telling how it is built, or these are two topics",
+        ):
+            assert part in explanation, (skills, part)
+        for old in ("the one difference between the options", "name it in one closing line", "about fifteen lines"):
+            assert old not in text, (skills, old)
+        assert "tokens, file paths and function names stay out of the text" in explanation, skills
+        assert "Before asking, read the text as the user would" in rule, skills
+        assert "checked against the code and the documentation" in rule, skills  # 03.12: image search was not
+        assert "how the thing works now" not in text and "why it goes wrong" not in text, skills  # the fixed order
+        assert "the same word for the same thing" in explanation, skills
         assert "in the same turn, the questions of that topic only" in rule, skills  # the dialog stays
         assert "directly above the question it belongs to" in rule, skills
-        assert "about fifteen lines; a longer explanation is two topics" in rule, skills  # no wall of text either
-        assert "The question is short - it names its topic and asks the choice in one sentence" in rule, skills
+        question = between(text, "**The question.**", "**")
+        assert "The question is short - it names its topic and asks the choice in one sentence" in question, skills
+        assert "An option is named by what the user gets, not by the technique behind it" in question, skills
+        assert "this much the text and the option may share" in question, skills
+        assert "said above" not in question, skills  # read as: tell the options in the text first
+        assert "the description of each other option is its line or two: what the user gets and gives up" in question
+        # the review of 05.12: a label of its own for a guess argued with every rule that marks the first option
+        assert "marked as a guess" not in text and "its label says so" not in text, skills
         # 30.11 the format of this very rule was not settled in three descriptions and was in one live sample
-        assert "show a sample of each option" in rule and "cannot be made from a description" in rule, skills
+        assert "show a sample of each option" in question and "cannot be made from a description" in question, skills
         # one message may carry several topics: only an answer that has arrived can be retold
-        assert "After an answer, start the next explanation with one line: what that answer settled" in rule, skills
-        assert "say in place of the failure what the user cannot do now" in rule, skills
+        assert "After an answer, start the next explanation with one short line: which topic is settled" in question
+        assert "named, not retold" in question, skills  # replays retold the answer the owner had just given
         # without a dialog that waits the topics come together, each still under its explanation
         assert "Where the answers come only in the user's next message" in rule, skills
         assert text.index("The **frontier** is") < text.index("**One topic at a time"), skills  # defined before use
-        assert "says they do not follow, explain again in other words and with another example" in rule, skills
-        assert "then ask the same question again; such an answer is never a choice" in rule, skills
+        assert "they did not follow, explain again in other words and with another example" in rule, skills
+        assert "ask the same question again" in rule and "is never a choice" in rule, skills
         for old in ("stands alone", "hinges on", "At most 4 questions per call", "up to 4 numbered"):
             assert old not in text, (skills, old)
         # the way out is a word, named in a line of the explanation: as an option or a question of the dialog it

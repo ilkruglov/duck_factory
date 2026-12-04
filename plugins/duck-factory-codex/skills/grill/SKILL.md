@@ -3,7 +3,7 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 5000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 6000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -86,29 +86,72 @@ changed, it is a default like any other, shown with the plan or file it came fro
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
 you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.
 
-**One topic at a time: explain it, then ask.** The user has not read the code or your analysis, and cannot choose
-between things they do not understand. A topic is one thing to explain, with the decision that hangs on it - or the
-two, when both follow from the same explanation. Write the explanation of one topic in text and ask right after it,
-in the same turn, the questions of that topic only: the explanation then stands on the screen directly above the
-question it belongs to. Where the answers come only in the user's next message, the topics of the frontier go one
-after another in one message, each with its questions right under its explanation. Explain in this order: how the
-thing works now, in plain words and as the user would see it; what goes wrong, on a real case from this task; why it
-goes wrong; what the decision is about; and what each choice would change in practice. For something new, where
-nothing goes wrong yet, say in place of the failure what the user cannot do now. End the explanation with one line:
-which choice you recommend and why. Say every technical term in plain words the first time, or leave it out, and
-keep the same word for the same thing from then on; keep file paths and internal names out unless the user works
-with them. A number or a fact that is not obvious comes with its source in brackets, in plain words: a measurement
-you made, the log of a day. Explain, do not summarise: a list of findings or of decisions tells the user what you
-know, not what they need to understand to choose. Keep to what this choice needs, about fifteen lines; a longer
-explanation is two topics. The question is short - it names its topic and asks the choice in one sentence - and the
-consequence of each choice goes into its option. When the choice is about how something looks or reads - a layout, a
-wording, a format - show a sample of each option, in the explanation or in the option's preview where the tool has
-one: such a choice cannot be made from a description. After an answer, start the next explanation with one line:
-what that answer settled, roughly how many decisions are left, and that the word "enough" settles the rest by your
-recommendations. Questions the user can answer without an explanation - which of their tasks to do, in the scope
-round - need none and go together in one call. When the user answers with a question or says they do not follow,
-explain again in other words and with another example, then ask the same question again; such an answer is never a
-choice.
+**One topic at a time.** The user has not read the code or your analysis, and cannot choose between things they do
+not understand. A topic is one thing to explain, with the decision that hangs on it - or the two, when both follow
+from the same explanation. Write the explanation of one topic in text and ask right after it, in the same turn, the
+questions of that topic only: the explanation then stands on the screen directly above the question it belongs to.
+Where the answers come only in the user's next message, the topics of the frontier go one after another in one
+message, each with its questions right under its explanation. Questions the user can answer without an explanation -
+which of their tasks to do, in the scope round - need none and go together in one call.
+
+**The reader.** Before the first question, note for yourself - not in the reply - what the user already knows: their
+own words about this task, quoted, and what they see themselves - the product as its users see it, their settings and
+rights, the bill, the documentation they read. Everything else is new to them: introduce it in half a sentence the
+first time it comes up, or leave it out. Use their words for things, not yours: if they said "vision", say "vision",
+not a description of how an image travels. Each question they ask back adds to this note.
+
+**The explanation.** The user answers many of these in a row, between other work. Each has to be read in half a
+minute and answered from what the user knows: their product, the people who use it, their money, what they are afraid
+to break. How it is built inside is your work, not theirs.
+
+So before you write, turn the choice between ways to build it into the question behind it: what the user wants to
+happen. Not "a queue or a direct call", but "may a message come a minute late, if in return none is ever lost". When
+the answer turns on something only the user knows, such as how often a case happens or which of two things matters
+more to them, ask that thing itself; the option you put first is then your guess, and the text says it is a guess.
+
+Then say it as you would across a table, in five or six sentences, a short paragraph for each part:
+
+- what happens now, on one real case from their product - a message in their chat, a screen, a file - and what is
+  wrong with it, or what they cannot do today; skip what they know already;
+- what you propose: what will be different for them once it is done - not how it gets done - and why this and not
+  the rest;
+- what it costs them - money, waiting, data that leaves their machines, more work and more decisions later - and, in
+  one sentence, what you did not check, when the proposal rests on it.
+
+A fact you found earns its sentence only if without it the user would choose differently or could not choose. You will
+know many more facts than that; they are true and took work to find, and still they stay out: the plan takes those the
+work needs. The user can ask about any of them - "When the user answers with a question" says how to answer. If five
+or six sentences do not hold it, you are telling how it is built, or these are two topics.
+
+The other options are not told in the text. Each goes into its option, in a line or two and in the same plain words:
+what the user gets and what they give up, compared with what you propose. Where the question is written out in text,
+its options are written under it in the same way. The text and the options do not say the same thing twice. A sample
+of how an option looks or reads is not a retelling: samples are shown as "The question" says.
+
+One fact to a sentence, as it is said aloud: no brackets, no chain of "if" and "but", no list. A thing is called by
+the user's word for it or by what it does, never by the name you gave it while working; keep the same word for the
+same thing. A number comes in their units, a source in words - their documentation, a count from the logs. What the
+user settled is not retold. A default you took is still shown, in a line of its own outside the five or six sentences.
+Counts in tokens, file paths and function names stay out of the text unless the user works with them; their place is
+the plan.
+
+Before asking, read the text as the user would. Can they answer from it alone? Does the answer need each sentence? Is
+what you say about how it works now, and about what a service offers, checked against the code and the documentation?
+
+**The question.** The question is short - it names its topic and asks the choice in one sentence. An option is named
+by what the user gets, not by the technique behind it. The description of the recommended option is the gist of your
+proposal in one line - this much the text and the option may share; the description of each other option is its line
+or two: what the user gets and gives up. When the choice is about how something looks or reads - a layout, a wording,
+a format - show a sample of each option, in the explanation or in the option's preview where the tool has one: such a
+choice cannot be made from a description. After an answer, start the next explanation with one short line: which topic
+is settled - named, not retold - roughly how many decisions are left, and that the word "enough" settles the rest by
+your recommendations.
+
+**When the user answers with a question.** An answer that asks something of its own, or says the user does not
+follow, is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to
+look - not in your reasoning, where the user does not see it, and not folded into the wording of the next question.
+When they did not follow, explain again in other words and with another example. Then say in one line whether this
+changes your recommendation, and only then ask the same question again.
 
 **How to ask.** These questions are required, never optional: the interview exists because the decisions are the
 user's. Elapsed time is not an answer, no default is taken because nobody replied, and no work that depends on an
@@ -247,6 +290,11 @@ describes.
 - A defect in work the user already agreed to is different: the result does not do what the plan says, and you
   can see that yourself. Redo it without asking and say what was wrong and what you changed. Ask only when the fix
   needs a decision the plan does not hold.
+- A question to the user during the work or after it - a decision that turned out wrong, a fix that needs a decision,
+  a finding of a review that is a decision - is asked as in the interview: "The reader", "The explanation", "The
+  question" and "When the user answers with a question" hold for it. When it is about a problem, say whether it
+  happens on the user's setup today, only after a change they may never make, or that you could not tell, and what
+  would tell. By then the user is further from the details than they were in the interview.
 - When the work is done, go through the acceptance criteria one by one in the report: the command or test you ran
   and its result, what you are showing the user to look at, or "not checked" with the reason.
 - When the user has accepted the result, change the plan's `Status: active` to `Status: done`; when the work is
