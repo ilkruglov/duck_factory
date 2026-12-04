@@ -32,6 +32,8 @@ like these:
 - A non-trivial task (a new feature or module, a choice between approaches, a change in several places, an
   unclear goal): first the `duck-factory:grill` skill, then code.
 - Review: the `duck-factory:review` skill, once after a finished code change, before the report and a commit.
+- A change that touches what a project document describes, or an edit of `CLAUDE.md`, `AGENTS.md`, a rule or
+  `docs/`: the `duck-factory:docs` skill, in the same change.
 ```
 
 In Codex CLI:
@@ -54,10 +56,14 @@ Lines for your `AGENTS.md`, so the skills run by themselves:
   unclear goal): first the `grill` skill, then code.
 - After your own finished code change, before the report and a commit: the `review` skill, once. When you were
   started as the reviewer of someone else's diff, the skill is not needed: just review.
+- A change that touches what a project document describes, or an edit of `AGENTS.md`, a rule or `docs/`: the
+  `docs` skill, in the same change.
 ```
 
 The second sentence matters when another tool calls Codex as a reviewer: without it a plain review request could
 start the whole skill.
+
+On a project that already has documents, run `/duck-factory:docs audit` once; on a new one, `/duck-factory:docs setup`.
 
 What else the plugin needs is under [Requirements](#requirements).
 
@@ -65,11 +71,13 @@ What else the plugin needs is under [Requirements](#requirements).
 
 1. `grill` loads the skills for the area, settles the decisions and writes the plan with acceptance criteria: a full
    one for code, a short record otherwise.
-2. You approve the plan or the record; the work goes test first.
+2. You approve the plan or the record; the work goes test first, and the documents it touches are updated in the
+   same change (`docs`; a hook asks about a rule whose code changed while the rule did not).
 3. `review` runs once, before the report or a commit.
 4. After you agree: a failing test and a fix for each confirmed bug, the tests, and a short repeat review of the
    fixes only; simplification once, at the end, by Codex and the agent.
-5. `handoff` when the work continues in another session.
+5. When you accept the result, the plan is closed and its important decisions go to `docs/decisions.md`.
+6. `handoff` when the work continues in another session.
 
 Nothing here replaces your approval: `grill` changes nothing until you confirm, a full plan is not consent to start
 the work, and `review` never edits files.
@@ -449,34 +457,175 @@ plan.
 in the same place and find the truth. The code and the tests stay the truth about what the program does; a document
 holds what the code cannot say: why, the contracts between parts, how to run and check it, what words mean.
 
-- **Twelve kinds, each with its path**: the overview in `README.md`; architecture, behaviour, contracts, the glossary
-  and runbooks under `docs/`; area rules in `.claude/rules/` with `paths:`; development in `CLAUDE.md` and
-  `AGENTS.md`; decisions in force in `docs/decisions.md`; open work in the tracker; records of the work in
-  `docs/plans/`; only your preferences and corrections in the agent's memory. `docs/README.md` is the index.
-- **When to update**: a table from what changed to the document it touches, updated in the same change as the code.
-  A value the code or a config holds - a version, a port, a model - is not copied: the document names where it lives.
-- **Decisions**: when a plan is closed, the agent records in `docs/decisions.md` those of its decisions that are hard
-  to reverse, surprising without context and the result of a real trade-off - usually none or one - and names them
-  in its report. A replaced decision moves to `docs/decisions-archive.md`. `grill` reads the log first, and the log
-  outranks the plans.
-- **Memory**: a fact about the project goes to its documents; a memory entry about the project that the agent opens,
-  it checks against the code and offers to move into its document, or to delete when it is stale, after your yes.
-- **Entry points**: Claude Code loads the rules by itself; Codex reads only `AGENTS.md`, so `AGENTS.md` carries a
-  table from each area of the code to its rule.
+It runs by itself when a change touches what a project document describes, before an edit of `CLAUDE.md`,
+`AGENTS.md`, a rule or `docs/`, and when a plan is closed. On request it has two modes: `/duck-factory:docs audit`
+checks the documentation of a project and proposes fixes, `/duck-factory:docs setup` creates it in a project with
+code or in a new one. The project's own rules win over the skill, and the skill never edits `.gitignore`: what git
+tracks is the project's choice.
 
-`/duck-factory:docs audit` runs `scripts/docs_check.py` - references to missing files, plans without a status or
-with an unknown one, active and not changed for more than 30 days (by its last commit when git tracks it unchanged), documents of `docs/` that
-`docs/README.md` does not name by a link or a path in backticks, documents over 16 KB, rules too large or not named in `AGENTS.md`, an `AGENTS.md` over 32 KiB, a memory index
-near its load limit - then reads the documents for what a script cannot see: copied values against their source,
-contradictions, chronicles inside rules, stale memory entries. It proposes fixes file by file and, after your yes,
-makes them and offers to run the script on every commit (`--strict --staged`: only what the commit adds, changes
-or deletes).
+### Where each kind of fact lives
 
-`/duck-factory:docs setup` asks first which agents work on the project, drafts each kind from its source in the code,
-shows the list of files before writing any, and writes the entry files last. In a new project it creates only
-`README.md`, the entry files, `docs/README.md` and an empty `docs/decisions.md`.
+| Kind | What it holds | Where |
+|---|---|---|
+| Overview | what the project is, for whom, how to start; for a tool others use, a quick start for each way of use and every public part | `README.md` |
+| Architecture | the parts, how data flows between them, who depends on whom | `docs/architecture.md` |
+| Behaviour | what the product does as its user sees it: scenarios, rules, limits, texts | `docs/behavior/<topic>.md` |
+| Contracts | APIs, data formats, the database schema, events between parts | beside the code (schemas, types), indexed in `docs/contracts.md` |
+| Glossary | the project's own terms, one word for one thing | `docs/glossary.md` |
+| Area rules | the invariants, traps and non-obvious "why" of one area of the code, as it is now | `.claude/rules/<area>.md` with `paths:` |
+| Development | build, test and run commands, the limits of changes, a map of where things are | `CLAUDE.md`, `AGENTS.md` |
+| Operations | deploy, rollback, monitoring, incident steps | `docs/runbooks/<task>.md` |
+| Decisions | important decisions in force, each with its date and why | `docs/decisions.md`; replaced ones in `docs/decisions-archive.md` |
+| Tasks | open work | the issue tracker, or the project's task files |
+| History | plans, specs, reviews: how the work went, not how things are now | `docs/plans/` and the record folders the index names |
+| Personal | your preferences and corrections on how to work | the agent's memory |
 
-The skill never edits `.gitignore`, and the project's own rules win over it.
+A kind is created only when there is something to say: an empty `docs/architecture.md` is noise. `docs/README.md` is
+the index: one line per document, naming it by a link or its path in backticks and saying what it holds and when to
+read it; a folder of records may be named as a whole.
+
+### What each agent reads
+
+Claude Code loads `CLAUDE.md` and the memory index at the start of a session, and a rule from `.claude/rules/` when
+it touches a file the rule's `paths:` cover. Codex loads only `AGENTS.md` (`AGENTS.override.md` in its place where
+there is one) from the repository root down to its folder, up to 32 KiB, and never the rules. So `AGENTS.md` carries
+a table that sends Codex to each rule:
+
+```markdown
+| Before working in | Read |
+|---|---|
+| `src/store/**` | `.claude/rules/store.md` |
+| `web/**` | `.claude/rules/ui.md` |
+```
+
+Both entry files point to `docs/README.md`, the decisions and the glossary. People keep `CLAUDE.md` and `AGENTS.md`
+differently, so a change is carried into the other file in its own style, not copied; a
+[hook](#instructions-of-the-other-agent) reminds of it.
+
+### When to update
+
+In the same change as the code, after checking the document against the code:
+
+| What changed | What to update |
+|---|---|
+| behaviour or contract of a part | its area rule or behaviour document, its contract |
+| a build, test, run or deploy command | `CLAUDE.md` and `AGENTS.md`; the runbook |
+| a new area of the code with something to say about it | a new rule with `paths:`, a row in the `AGENTS.md` table, a line in `docs/README.md` |
+| a plan closed | its important decisions into `docs/decisions.md` |
+| a deploy, a version, hardware, a config value | nothing: documents name where the value lives, not the value |
+| a trap found: a bug, an incident | the traps of the area rule; the story into the plan or the decision |
+| code removed or moved | the references to it |
+| a new term, or one used in two senses | the glossary |
+
+### Rules for every document
+
+- **One fact, one home.** Every other place links there. A value the code or a config holds - a version, a model, a
+  port, a count - is not copied: the document names the file and the key, such as `WEIGHTS_PATH` in `Dockerfile`.
+- **Now, not a chronicle.** A rule or a behaviour document says how things are; "it was, then it became" goes to
+  the decision or the plan.
+- **Stale is fixed or deleted**, never marked "outdated".
+- **Language.** Documents are written in the language the project's documents already use; file names, the whole
+  `Status:` line and the keys of plans and handoff files stay in English.
+- **A document found wrong during other work** goes into the report with the fix and its source, and is edited after
+  your yes.
+
+### Decisions
+
+A decision goes into `docs/decisions.md` only when it meets all three tests: hard to reverse, surprising without
+context, the result of a real trade-off. Usually a plan has none or one. Yes: "the only image provider is fal".
+No: "drafts in 480p" (no real choice), "1.5K images at $0.03" (one line of a config).
+
+When a plan is closed, the agent picks the decisions that pass, adds them and names them in its report; you do not
+decide each one. An entry:
+
+```markdown
+## 2026-12-02 - The only image provider is fal
+
+Why: the other two drew one character with different faces from frame to frame.
+Plan: docs/plans/image-provider.md
+```
+
+A decision that replaces one in force says what was before, and the old entry moves to `docs/decisions-archive.md`
+with the date it ended: nothing is deleted. `grill` reads this log first when it looks for earlier decisions.
+
+### Memory
+
+A fact about the project goes to its documents, where every agent and person sees it; memory keeps only your
+preferences and corrections. When the agent opens a memory entry about the project, it checks it against the code
+and offers to move it into its document, or to delete it when it is stale; it does so after your yes. Entries about
+you and the memory of another agent it leaves alone. Open work goes to the tasks, not to memory.
+
+### audit
+
+`/duck-factory:docs audit` changes nothing until you say yes:
+
+1. It runs the plugin's check script, `scripts/docs_check.py`, on the project.
+2. It reads the entry files, the rules, the index, the decisions, the plans and the memory index, sampling long
+   files by their headings.
+3. It looks for what a script cannot see: values copied from the code that no longer match their source, documents
+   that contradict each other or the code, chronicles inside rules, a kind in two places or missing where it is
+   needed, active plans whose work is already done, stale memory entries.
+4. It reports file by file - what is wrong, the source, the fix - and ends with numbered questions.
+5. After your yes it fixes one file at a time and runs the script again; then it offers, once, to run the script
+   before each commit.
+
+The script needs no understanding of the text. Its output on a small test project:
+
+```text
+.claude/rules/store.md:6: refers to src/legacy_store.py, which does not exist
+docs/plans/search.md: Status `wip` is none of active, done, dropped
+docs/glossary.md: not named in docs/README.md
+AGENTS.md: no pointer to .claude/rules/store.md: Codex never loads it by itself
+```
+
+What it reports:
+
+- a reference to a missing file in `CLAUDE.md`, `AGENTS.md`, the rules and `docs/`: a Markdown link is read from the
+  folder of its document, a path in backticks from the project root; code blocks, names in code (`src/ids.make_id`)
+  and records are skipped;
+- a plan without a `Status:` line, with a value none of `active`, `done` and `dropped`, or active and not changed for
+  more than 30 days - by its last commit when git tracks it unchanged, else by the time of the file;
+- a document of `docs/` that `docs/README.md` does not name by a link or a path in backticks, or documents and no
+  `docs/README.md`; a document there, or the index itself, over 16 KB;
+- a rule over 16 KB, or over 4 KB with almost no headings;
+- a rule that the `AGENTS.md` Codex reads has no pointer to, and that file over 32 KiB;
+- a Claude Code memory index of the project over 150 lines or 20 KB.
+
+It exits with 0; with `--strict`, with 1 when there are findings; with 2 when git cannot list the staged files. With
+`--staged` it keeps only the findings about what the commit adds, changes or deletes, so an old problem elsewhere does
+not block an unrelated commit:
+
+```bash
+python3 -I tools/docs_check.py --root . --strict --staged
+```
+
+To run it on every commit, the audit copies the script into the project at a path you approve and adds this line to
+the project's pre-commit, the way the project already runs its hooks; then it checks that a staged link to a missing
+file stops a commit and that a clean commit passes. What this check does not see is under [Limits](#limits).
+
+### setup
+
+`/duck-factory:docs setup` first asks, in one round, which agents work on the project, whether other people use it as
+a tool or library, and, in a new project, the language of its documents.
+
+In a project with code:
+
+1. It takes an inventory, reading only: the top folders, the documents, rules and plans that exist, the memory index,
+   the last fifty commit subjects.
+2. It groups the code into areas; an area gets a rule only when there is something to say about it - an invariant, a
+   trap, a non-obvious why.
+3. It drafts each kind from its source: commands from `package.json`, `Makefile`, `pyproject.toml` and the CI
+   workflows; the architecture from the code and its imports; behaviour from the code, the tests and the texts the
+   user sees; traps from memory entries about the project and from commits that fix something; decisions from closed
+   plans and commit messages. Each fact is checked against the code right before it is written down.
+4. It shows the list of files to create or change, one line each, and writes nothing before your yes.
+5. It writes one kind at a time and shows each; the entry files come last, pointing to what now exists.
+
+In a new project it creates only `README.md`, the entry files of the agents in use, `docs/README.md` and an empty
+`docs/decisions.md`; everything else appears together with what it describes.
+
+The hooks that remind of a rule left behind and of the decisions of a closed plan are described under
+[Documents a change leaves behind](#documents-a-change-leaves-behind).
 
 ## Hooks
 
