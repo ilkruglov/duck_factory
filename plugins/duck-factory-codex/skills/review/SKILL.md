@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies each finding, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 6000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 6500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
@@ -168,10 +168,11 @@ with `fork_turns="none"` and the brief below, then verify its findings (step 3) 
 **Plan check** (normal and enhanced). The plan is the one written in this session by `grill`, or named in the
 handoff file, or given by the user. No such plan, or several and none named: skip the check and say so.
 
-> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with the plan in `<plan path>`. Do not change any
-> files. Report only: (a) what the plan asks for that is missing or partial; (b) behaviour in the diff the plan did
-> not ask for; (c) acceptance criteria that nothing in the diff or the tests checks. Quote the plan line and cite
-> file:line. If the change matches the plan, say so in one line.
+> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with the
+> plan in `<plan path>`. Do not change any files. Report only: (a) what the plan asks for that is missing or partial;
+> (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that nothing in the diff or the tests
+> checks. Outside a final review, a criterion the plan says is met after the review is neither missing nor unchecked:
+> leave it out. Quote the plan line and cite file:line. If the change matches the plan, say so in one line.
 
 ### When sub-agents are not available
 
@@ -229,6 +230,14 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    groups (the light tier) all the places are one group, number 1. Drop findings the previous round already reported
    and the user already decided on - except one the fix was meant to remove: if it is still there, it is a bug again.
 
+In a repeat round the reviewers mark each new bug as ordinary use or a rare coincidence. A finding goes to the list of
+rare ones only when every reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its
+bug, not a test that does not fail without its fix - and it would not lose data, money or access. That list is not
+verified: the report gives it apart from the bugs, a line each - what has to coincide and what happens then - as not
+checked, and the user picks which to fix; one the user picks is verified (step 3) before it is fixed, the others are
+named as accepted limits. Every other finding is verified and reported as steps 3 and 4 say and fixed after the user's
+yes. When the rule of two rounds below asks its question, the list of rare ones is part of it.
+
 When a round leaves nothing left to fix, or the user accepts what is left as limits, the work ends with these two
 steps, once for the whole work:
 
@@ -256,16 +265,16 @@ steps, once for the whole work:
 
 The repeat brief:
 
-> Check the fixes just made in the repository at `<path>`. The fixed places:
-> `<file:line - what was fixed, one per line>`. Do not change any files. Do the review yourself: do not start a
-> review skill or other reviewers. Read the project's rules first - the instruction files Codex would load for the
-> fixed files (`AGENTS.md`, `AGENTS.override.md` and the like) not already in your context, and the files they point
-> to that cover them - and report a fix that breaks them. For each fixed place read the fix, the code that calls it,
-> the code it calls and its tests: check that the fix removes the bug, that nothing that uses it breaks, and that its
-> test would fail without it.
-> `<After a simplification: check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do
-> not review the rest of the change again. Report each bug separately: what breaks and on what input, file:line, and
-> how you verified it. Number the findings. Answer in <the user's language>.
+> Check the fixes just made in the repository at `<path>`. The fixed places: `<file:line - what was fixed, one per
+> line>`. Do not change any files. Do the review yourself: do not start a review skill or other reviewers. Read the
+> project's rules first - the instruction files Codex would load for the fixed files (`AGENTS.md`, `AGENTS.override.md`
+> and the like) not already in your context, and the files they point to that cover them - and report a fix that breaks
+> them. For each fixed place read the fix, the code that calls it, the code it calls and its tests: check that the fix
+> removes the bug, that nothing that uses it breaks, and that its test would fail without it. `<After a simplification:
+> check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do not review the rest of the
+> change again. Report each bug separately: what breaks and on what input, file:line, and how you verified it. Mark each
+> new bug: it happens in ordinary use, or only in a rare coincidence - then say what has to coincide. Number the
+> findings. Answer in <the user's language>.
 
 If two rounds in a row find only edge cases in the same place, stop and ask the user: simplify the approach or accept
 the limits. After the third repeat round, stop and ask in any case: go on, simplify the approach, or accept what is

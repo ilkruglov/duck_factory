@@ -1043,6 +1043,8 @@ MIRRORED = (
     ("review", "> Check the fixes just made", "Answer in"),
     ("review", "1. Each confirmed bug", "3. A **repeat**"),
     ("review", "If two rounds in a row find only edge cases", "Do not fix in circles."),
+    ("review", "In a repeat round the reviewers mark", "is part of it."),
+    ("grill", "**A new project.**", "count them as missing."),
     ("review", "For each confirmed bug, check the places", "whether the bug is there too."),
     ("review", "When a round leaves nothing left to fix", "once for the whole work:"),
     ("grill", "**Finished work first.**", "commit after leaving it."),
@@ -1266,6 +1268,120 @@ def test_readmes_name_agents_md_for_codex_and_the_project_rules() -> None:
         assert headless in security, readme  # then the question ends the report
         paths = between(" ".join(text.split()), "`Security paths`", ". ")
         assert "`AGENTS.md`" in paths, readme  # read from AGENTS.md when the project has no CLAUDE.md
+
+
+def test_a_new_project_gets_its_documents_with_the_plan() -> None:
+    # 05.12: a new bot was built in two and a half hours and no document was written until the owner asked twice
+    # ("should the docs documentation not be created?"). The plan said "no README: new .md files only on request" - the
+    # owner's own rule - and the docs skill had no trigger for a project that has no documents to keep true.
+    for skills in (CLAUDE, CODEX):
+        grill = words(skills / "grill" / "SKILL.md")
+        rule = between(grill, "**A new project.**", "**With code**")
+        for part in (
+            # only a project the work creates, and only work with code: research in an empty folder has no review to
+            # wait for, and a project that has code and no documents takes the inventory and consent of the docs setup
+            "When work that changes program code creates a project, its documents are part of the work",
+            "Load the `docs` skill before you write the plan",  # the plan names them: it needs the list
+            'the part "A new project" of its `setup.md` names the documents',
+            # setup asks these first; here the interview has settled them
+            "which agents work on the project, whether other people use it, the language of the documents",
+            "is settled in this interview or taken as a default",
+            "Show the documents to the user as a default like any other",
+            # the term stands in the criterion itself: said elsewhere, the plan check reports the documents as missing
+            "name them in an acceptance criterion, saying there that they are written when the review is finished",
+            "a check of the plan during the review does not count them as missing",
+        ):
+            assert part in rule, (skills, part)
+        assert "`CLAUDE.md`" not in rule and "has no `README.md`" not in rule, skills  # no guessing from file names
+        check = between(
+            words(skills / "review" / "SKILL.md"), "> Compare the uncommitted changes", "say so in one line"
+        )
+        late = "Outside a final review, a criterion the plan says is met after the review is neither missing nor"
+        assert late in quoted(check), skills  # in a final review the documents have to be there
+        lines = (skills / "review" / "SKILL.md").read_text(encoding="utf-8").splitlines()
+        assert all(line.startswith("> ") for line in lines if "Outside a final review, a criterion" in line), skills
+        docs = skills / "docs" / "SKILL.md"
+        assert "when a plan creates a new project. Also on request" in description(docs), skills
+        assert "no documents yet" not in words(docs), skills
+        assert "A new project whose plan names its documents: read `setup.md`" in words(docs), skills
+        setup = (skills / "docs" / "setup.md").read_text(encoding="utf-8")
+        assert "## A new project" in setup, skills  # the part the rule names
+    for name in ("README.md", "README.ru.md", "CHANGELOG.md", "CHANGELOG.ru.md"):
+        text = words(ROOT / name)
+        assert "no documents yet" not in text and "with the plan, without" not in text, name
+    readme = words(ROOT / "README.md")
+    assert "has its documents in the plan and gets them when the review is finished" in readme
+    assert "When work that changes program code creates a project, the plan takes the project's documents" in readme
+    assert (
+        "\u043a\u043e\u0433\u0434\u0430 \u0440\u0435\u0432\u044c\u044e \u0437\u0430\u043a\u043e\u043d\u0447\u0435\u043d\u043e"
+        in words(ROOT / "README.ru.md")
+    )  # "when the review is finished"
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.3", "## 0.6.2")
+    assert "when work that changes program code creates a project" in notes
+
+
+def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() -> None:
+    # 05.12: in one round of six the agent started three Codex tasks with "&" and "echo started" in place of "wait",
+    # then waited in a loop over `pgrep -f` that matched its own command line: the reports were ready in three
+    # minutes, the work went on after fourteen more, when the owner asked "what is there?".
+    raw = (CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")
+    sample = raw[raw.index("**Waiting for Codex.**") : raw.index("**Reviewers per group**")]
+    wait = " ".join(sample.split())
+    for part in (
+        "a `wait` as the last command",
+        "Write the briefs before the call",
+        # `timeout 0.03 sleep 3 & true & wait; echo $?` prints 0: the code of a task is kept in its own file
+        "its output and then its exit code into a file of its own",
+        "returns 0 whatever the tasks did",
+        "treat one whose code is not 0 as that reviewer not finished",
+        "when its output says so, as Codex not available",  # a limit or no login ends with a code too
+        "a Claude subagent reports by its own notice",  # the call's notice is not the end of the round
+        "Never wait in a loop over `pgrep`, `ps` or a file",
+        "matches its own command line",
+    ):
+        assert part in wait, part
+    assert sample.count('; echo "exit=$?" >> ') == 2 and "&\nwait\n```" in sample, sample[-300:]  # the form, verbatim
+    for number in ("1", "2"):  # each task has its own brief and its own file
+        assert sample.count(f"repeat-{number}-out.txt") == 2 and sample.count(f"repeat-{number}.md") == 1, number
+    # the same session: 187 findings in the repeat rounds, 37 real; the agent verified every one between the rounds
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "review" / "SKILL.md")
+        brief = mirrored(skills, "review", "> Check the fixes just made", "Answer in")
+        assert "Mark each new bug: it happens in ordinary use, or only in a rare coincidence" in brief, skills
+        rare = between(text, "In a repeat round the reviewers mark", "is part of it.")
+        assert "then say what has to coincide" in brief, skills
+        for part in (
+            # one definition of the list: with "rare ones are not verified, except..." next to a list of what is
+            # verified, three review rounds in a row found a finding that fell under both
+            "A finding goes to the list of rare ones only when every reviewer who reported it marked it rare",
+            "it is a new bug - not a fix that did not remove its bug, not a test that does not fail without its fix",
+            "and it would not lose data, money or access",
+            "That list is not verified",
+            "a line each - what has to coincide and what happens then - as not checked",
+            "the user picks which to fix",
+            "one the user picks is verified (step 3) before it is fixed",  # a fix starts from a confirmed bug
+            "Every other finding is verified and reported as steps 3 and 4 say and fixed after the user's yes",
+            "the list of rare ones",  # "this list" stood after another list
+        ):
+            assert part in rare, (skills, part)
+        assert "Those marked rare" not in rare and "Everything else" not in rare, skills
+        assert "anything you see" not in rare, skills  # the agent does not pick a rare one by itself
+        for dropped in ("how long each took", "leave out"):  # two extras of the first draft, dropped by the review
+            assert dropped not in between(text, "## 5.", "## Rules"), (skills, dropped)
+    readme = words(ROOT / "README.md")
+    assert "the reviewers mark each new bug" in readme and "one you pick is verified before it is fixed" in readme
+    assert "A finding that would lose data, money or access is verified whatever its mark" in readme
+    assert (
+        "\u043f\u043e\u043c\u0435\u0447\u0430\u044e\u0442 \u043a\u0430\u0436\u0434\u0443\u044e \u043d\u043e\u0432\u0443\u044e \u043e\u0448\u0438\u0431\u043a\u0443"
+        in words(ROOT / "README.ru.md")
+    )  # "mark each new bug"
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.3", "## 0.6.2")
+    for claim in (
+        "not verified, for you to pick what to fix",
+        "is verified whatever its mark",
+        "each writing its output and exit code to its own file",
+    ):
+        assert claim in notes, claim
 
 
 def test_a_repeat_checks_only_the_fixes_and_simplify_runs_once() -> None:

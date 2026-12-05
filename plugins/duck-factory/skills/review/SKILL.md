@@ -148,6 +148,20 @@ Codex runs the model and reasoning effort from its own configuration (`~/.codex/
 block. Outside a final review both cover every uncommitted file, including changes that are not yours: say so when
 such files are in `git status`.
 
+**Waiting for Codex.** A Codex command is a background call of its own. Several tasks of one round may share one
+background call: each is started with `&` and writes its output and then its exit code into a file of its own in
+`.tmp/review/<run>/`, with a `wait` as the last command, which returns 0 whatever the tasks did - in the form shown
+below. That call ends when all of them have: read each task's file, and treat one whose code is not 0 as that reviewer
+not finished or, when its output says so, as Codex not available. Its notice is for those Codex tasks only; a Claude
+subagent reports by its own notice. Write the briefs before the call. Never wait in a loop over `pgrep`, `ps` or a
+file: such a loop matches its own command line and never ends, and nobody learns that the reviewers are done.
+
+```bash
+(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-1.md > .tmp/review/<run>/repeat-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-1-out.txt) &
+(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-2.md > .tmp/review/<run>/repeat-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-2-out.txt) &
+wait
+```
+
 **Reviewers per group** (a final review). For each group start two reviewers, both with the group brief below, all of
 them in one message. Codex: write the brief to `.tmp/review/<run>/group-<number>.md` - never put it into the command line: it has
 backticks, and the shell would run them - and run in the background (several such tasks run in parallel):
@@ -210,11 +224,12 @@ Write this brief to `.tmp/review/<run>/plan-check.md` and run in the background:
 timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/plan-check.md
 ```
 
-> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with
-> the plan in `<plan path>`. Do not change any files. Report only: (a) what the plan asks for that is missing or
-> partial; (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that nothing in the diff or
-> the tests checks. Quote the plan line and cite file:line. If the change matches the plan, say so in one line.
-> Answer in <the user's language>.
+> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with the
+> plan in `<plan path>`. Do not change any files. Report only: (a) what the plan asks for that is missing or partial;
+> (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that nothing in the diff or the tests
+> checks. Outside a final review, a criterion the plan says is met after the review is neither missing nor unchecked:
+> leave it out. Quote the plan line and cite file:line. If the change matches the plan, say so in one line. Answer in
+> <the user's language>.
 
 ### When Codex is not available
 
@@ -288,6 +303,14 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    Without Codex, the subagent alone. Drop findings the previous round already reported and the user already decided
    on - except one the fix was meant to remove: if it is still there, it is a bug again.
 
+In a repeat round the reviewers mark each new bug as ordinary use or a rare coincidence. A finding goes to the list of
+rare ones only when every reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its
+bug, not a test that does not fail without its fix - and it would not lose data, money or access. That list is not
+verified: the report gives it apart from the bugs, a line each - what has to coincide and what happens then - as not
+checked, and the user picks which to fix; one the user picks is verified (step 3) before it is fixed, the others are
+named as accepted limits. Every other finding is verified and reported as steps 3 and 4 say and fixed after the user's
+yes. When the rule of two rounds below asks its question, the list of rare ones is part of it.
+
 When a round leaves nothing left to fix, or the user accepts what is left as limits, the work ends with these two
 steps, once for the whole work:
 
@@ -325,16 +348,16 @@ steps, once for the whole work:
 
 The repeat brief:
 
-> Check the fixes just made in the repository at `<path>`. The fixed places:
-> `<file:line - what was fixed, one per line>`. Do not change any files. Do the review yourself: do not start a
-> review skill or other reviewers. Read the project's rules first - the instruction files Claude Code would load for
-> the fixed files (`CLAUDE.md`, `AGENTS.md`, `.claude/rules/` and the like) not already in your context, and the
-> files they point to that cover them - and report a fix that breaks them. For each fixed place read the fix, the
-> code that calls it, the code it calls and its tests: check that the fix removes the bug, that nothing that uses it
-> breaks, and that its test would fail without it.
-> `<After a simplification: check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do
-> not review the rest of the change again. Report each bug separately: what breaks and on what input, file:line, and
-> how you verified it. Number the findings. Answer in <the user's language>.
+> Check the fixes just made in the repository at `<path>`. The fixed places: `<file:line - what was fixed, one per
+> line>`. Do not change any files. Do the review yourself: do not start a review skill or other reviewers. Read the
+> project's rules first - the instruction files Claude Code would load for the fixed files (`CLAUDE.md`, `AGENTS.md`,
+> `.claude/rules/` and the like) not already in your context, and the files they point to that cover them - and report a
+> fix that breaks them. For each fixed place read the fix, the code that calls it, the code it calls and its tests:
+> check that the fix removes the bug, that nothing that uses it breaks, and that its test would fail without it. `<After
+> a simplification: check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do not review
+> the rest of the change again. Report each bug separately: what breaks and on what input, file:line, and how you
+> verified it. Mark each new bug: it happens in ordinary use, or only in a rare coincidence - then say what has to
+> coincide. Number the findings. Answer in <the user's language>.
 
 If two rounds in a row find only edge cases in the same place, stop and ask the user: simplify the approach or accept
 the limits. After the third repeat round, stop and ask in any case: go on, simplify the approach, or accept what is

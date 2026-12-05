@@ -184,6 +184,14 @@ project's choice, made in its `.gitignore` - some projects share their plans thr
 not yours to change. In a plan mode that forbids writing files, put the plan or the record into the plan you
 present and write the file once the mode is left.
 
+**A new project.** When work that changes program code creates a project, its documents are part of the work, not a
+favour the user has to ask for. Load the `docs` skill before you write the plan: the part "A new project" of its
+`setup.md` names the documents, and what that file asks first - which agents work on the project, whether other people
+use it, the language of the documents - is settled in this interview or taken as a default. Show the documents to the
+user as a default like any other and name them in an acceptance criterion, saying there that they are written when the
+review is finished, before the final report: they then describe what was built, and a check of the plan during the
+review does not count them as missing.
+
 **With code**, after the confirmation write the full plan, one page at most:
 
 ```markdown

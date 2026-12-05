@@ -5,6 +5,21 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.3 - 2026-12-06
+
+- A project `grill` plans from scratch gets its documents without being asked: when work that changes program code
+  creates a project, the plan takes the documents the `docs` skill gives a new project as a default and names them in
+  an acceptance criterion; they are written when the review is finished, before the final report. `docs` now also runs
+  when a plan creates a new project.
+- `review`, repeat rounds: the reviewers mark each new bug - it happens in ordinary use, or only in a rare
+  coincidence. The first kind is verified and reported as before; the rare ones come to you as a list, a line each and
+  not verified, for you to pick what to fix, and one you pick is verified before it is fixed. A finding that would lose
+  data, money or access is verified whatever its mark.
+- `review` waits for Codex by the completion notice of the call that started it - several tasks of one round may share
+  one background call that ends with `wait`, each writing its output and exit code to its own file - and never in a
+  loop over `pgrep` or a file: such a loop matched itself and held a session for fourteen minutes after the reports
+  were ready.
+
 ## 0.6.2 - 2026-12-05
 
 - `grill` explains a topic in five or six plain sentences instead of a report. It first turns a choice between ways to

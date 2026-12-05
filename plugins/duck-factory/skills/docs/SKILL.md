@@ -1,6 +1,6 @@
 ---
 name: docs
-description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
+description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan; when a plan creates a new project. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
 argument-hint: "audit | setup"
 ---
 
@@ -12,6 +12,8 @@ and check it, what words mean. The project's own rules win over this skill, and 
 choice: never edit `.gitignore` for it.
 
 On request: for an **audit** read `audit.md` next to this file and follow it; for **setup** read `setup.md`.
+A new project whose plan names its documents: read `setup.md` - its part "A new project" says what to create, and what
+it asks first the plan has settled.
 
 ## Where each kind of fact lives
 

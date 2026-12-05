@@ -13,7 +13,7 @@ compaction; others remind the agent of the documents a change leaves behind.
 |---|---|---|
 | `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `docs/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
 | `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, and reports. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. It only finds; fixes come after you agree. |
-| `docs` | by itself, when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`, a rule or `docs/`, when a plan closes; or `/duck-factory:docs audit`, `/duck-factory:docs setup` | Says which document holds which kind of fact - twelve kinds, each with its path - and what to update when something changes. `audit` runs a check script and proposes fixes file by file; `setup` creates the layers of documentation from the code, in a project with or without docs. Fixes after you agree. |
+| `docs` | by itself, when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`, a rule or `docs/`, when a plan closes, when a plan creates a new project; or `/duck-factory:docs audit`, `/duck-factory:docs setup` | Says which document holds which kind of fact - twelve kinds, each with its path - and what to update when something changes. `audit` runs a check script and proposes fixes file by file; `setup` creates the layers of documentation from the code, in a project with or without docs. Fixes after you agree. |
 | `handoff` | only on `/duck-factory:handoff` | Writes `.tmp/handoff/<slug>.md` so a fresh session can continue: goal, constraints, decisions, what is done and how it was checked, what is in flight, the next step, rollback. The file starts by telling the next session to check it against reality. |
 
 ## Quick start
@@ -63,7 +63,9 @@ Lines for your `AGENTS.md`, so the skills run by themselves:
 The second sentence matters when another tool calls Codex as a reviewer: without it a plain review request could
 start the whole skill.
 
-On a project that already has documents, run `/duck-factory:docs audit` once; on a new one, `/duck-factory:docs setup`.
+On a project that already has documents, run `/duck-factory:docs audit` once; on a new one, `/duck-factory:docs
+setup`. A project that `grill` plans from scratch has its documents in the plan and gets them when the review is
+finished; the command is not needed.
 
 What else the plugin needs is under [Requirements](#requirements).
 
@@ -120,10 +122,11 @@ How a session goes:
 4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work
    without code it shows the short record itself, and your yes starts the work.
 5. **The plan** in `docs/plans/<slug>.md`. Whether that folder is in git is your project's choice: leave it tracked
-   and the other participants get the plans with the work, or add `docs/plans/` to `.gitignore` before the first
-   plan is committed and they stay local (in a public repository, say). When the work changes program code - a hook,
-   a service, a script in the repository, CI, a config, prompt or data file the code reads - a full plan of one
-   page:
+   and the other participants get the plans with the work, or add `docs/plans/` to `.gitignore` before the first plan
+   is committed and they stay local (in a public repository, say). When work that changes program code creates a
+   project, the plan takes the project's documents as a default and names them in an acceptance criterion; they are
+   written when the review is finished, before the final report. When the work changes program code - a hook, a
+   service, a script in the repository, CI, a config, prompt or data file the code reads - a full plan of one page:
 
 ```markdown
 # Export notes
@@ -376,12 +379,16 @@ while `/simplify` took more Claude tokens than the agent and once changed behavi
 ([Simplification](BENCH.md#simplification)).
 
 Findings the previous round already reported and you already decided on are dropped, except one a fix was meant to
-remove and that is still there. If two rounds in a row find only edge cases in the same place, the skill stops and
-asks you whether to simplify the approach or accept the limits. After the third repeat round it stops and asks in any
-case: go on, simplify the approach or accept what is left, with how many real bugs each round brought. It asks in
-plain words: what keeps going wrong, with an example, whether it happens on your setup today, what it proposes and
-what that costs you, and for each other option what you get and what you give up. A finding that is a decision, not a
-bug, is asked the same way; if it could not tell whether the problem happens on your setup, it says so.
+remove and that is still there. In a repeat round the reviewers mark each new bug - it happens in ordinary use, or
+only in a rare coincidence; the first kind is verified and reported as usual, and the rare ones come to you as a list,
+a line each and not verified, for you to pick what to fix; one you pick is verified before it is fixed. A finding that
+would lose data, money or access is verified whatever its mark. If two rounds in a row find only edge cases in the
+same place, the skill stops and asks you whether to simplify the approach or accept the limits. After the third repeat
+round it stops and asks in any case: go on, simplify the approach or accept what is left, with how many real bugs each
+round brought. It asks in plain words: what keeps going wrong, with an example, whether it happens on your setup
+today, what it proposes and what that costs you, and for each other option what you get and what you give up. A
+finding that is a decision, not a bug, is asked the same way; if it could not tell whether the problem happens on your
+setup, it says so.
 
 A yes covers only the findings you have seen: findings that come later, such as those of the security pass, are fixed
 after you have seen them and said yes.
@@ -463,11 +470,11 @@ plan.
 in the same place and find the truth. The code and the tests stay the truth about what the program does; a document
 holds what the code cannot say: why, the contracts between parts, how to run and check it, what words mean.
 
-It runs by itself when a change touches what a project document describes, before an edit of `CLAUDE.md`,
-`AGENTS.md`, a rule or `docs/`, and when a plan is closed. On request it has two modes: `/duck-factory:docs audit`
-checks the documentation of a project and proposes fixes, `/duck-factory:docs setup` creates it in a project with
-code or in a new one. The project's own rules win over the skill, and the skill never edits `.gitignore`: what git
-tracks is the project's choice.
+It runs by itself when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`,
+a rule or `docs/`, when a plan is closed, and when a plan creates a new project. On request it has two modes:
+`/duck-factory:docs audit` checks the documentation of a project and proposes fixes, `/duck-factory:docs setup`
+creates it in a project with code or in a new one. The project's own rules win over the skill, and the skill never
+edits `.gitignore`: what git tracks is the project's choice.
 
 ### Where each kind of fact lives
 
