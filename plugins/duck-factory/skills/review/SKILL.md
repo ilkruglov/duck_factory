@@ -14,28 +14,42 @@ edit.
 
 ## 1. Measure the change and pick the tier
 
-The change is everything uncommitted: modified, staged and new files. Measure, do not estimate:
+The change is everything uncommitted: modified, staged and new files. Measure, do not estimate; what is arithmetic the
+plugin's script counts. It lies two folders above this file, in the plugin's `scripts/`:
 
 ```bash
-git status --short
-git diff HEAD --numstat                 # tracked files: added, deleted, path
-git diff HEAD -w --numstat              # the same without lines that only changed their indentation
-git ls-files -o --exclude-standard      # new files; count lines of the ones that belong to this change
+mkdir -p .tmp/review && mktemp -d .tmp/review/XXXXXX
+git status --short --untracked-files=all --ignored=matching | tee .tmp/review/<run>/status-before.txt
+python3 -I "<plugin root>/scripts/review_measure.py" --critical '<path>' --security '<path>'
 ```
 
-- **Code lines**: added plus deleted, without tests (`tests/`, `test_*`, `*_test.*`, `*.spec.*`), docs (`*.md`,
-  `docs/`) and data or config files (`*.json`, `*.yaml`, `*.toml`, `*.csv`, `*.lock`), and without assets: images
-  (`*.svg` too), fonts, audio and video, archives, PDF. An asset is not code even when the program loads it. Any
-  other binary file counts as a code file, with no lines: a `.wasm`, or a script git shows as binary because it is
-  saved in UTF-16 (`-` in `--numstat`; for a new file, in `git diff --no-index --numstat /dev/null <file>`). Take
-  the count from the `-w` run, so that wrapping a block in an `if` is two lines and not the whole block. A file that
-  shows changes in the plain run and none with `-w` is counted from the plain run: where indentation is syntax
-  (Python, YAML) a shifted line changes behaviour, and such a change must not come out as "no code lines".
-- **Text data the code reads is code.** A text data or config file that the project's code, tests or checks load - a
-  table the pipeline reads, a fixture, a schema, a prompt - counts line for line, and its bugs are bugs: a wrong
-  value there breaks the program like a wrong line of code. `git grep -n <file name>` shows whether anything reads
-  it.
-- **Files**: code files changed.
+Run them from the repository root, one after another. The first makes this review's folder and prints its path: put it
+in place of `.tmp/review/<run>` in the second command and below - two reviews in one worktree must not overwrite each
+other's files. The second shows the tree as it is before the review and saves it as `status-before.txt` in the review's
+folder: the last rule of this skill compares the tree with it, and a compaction loses what is only kept in the
+conversation. The script takes the project's critical and security paths from you, as "Critical paths" below says: one
+`--critical` for each path of the one list, one `--security` for each of the other, none where the project has no such
+list. It prints the base, the code lines of each code file, the number of groups, the critical and security paths the
+change touches, and the tier the size gives. git counts the lines and the script sorts the files by their names, so its
+list is yours to check: where it took a file wrongly - a new file of another task, a document the program loads by a
+path it builds, a file named only by chance - run it again with `--not-code <path>` or `--code <path>`, and it counts
+again; a file you take out neither counts nor touches a critical path. It counts as follows:
+
+- **Code lines**: added plus deleted, without the lines whose only change is whitespace - unless nothing else changed in
+  the file: where indentation is syntax (Python, YAML) a shifted line changes behaviour. A renamed file counts by its
+  edits when git sees the rename: it knows the new name (`git mv`, `git add`) and most of the content stayed; else it is
+  a deleted file and a new one. Tests, documents (`*.md`, `*.rst`, `*.txt`), data and config files and assets are not
+  code, whatever folder they lie in; an asset is not code even when the program loads it. Any other binary file is a
+  code file with no lines.
+- **Text data the code reads is code.** A text data or config file, or a document, that a code or test file names by
+  its whole name - a table the pipeline reads, a fixture, a schema, a prompt - counts line for line, and its bugs are
+  bugs: a wrong value there breaks the program like a wrong line of code.
+- **No commit yet.** In a repository before its first commit every file is new and the base is the empty tree: use the
+  base the script prints wherever a command below says `HEAD` or `<base>`, the script's own `--base` included. Codex's
+  adversarial review needs a commit: there it runs with `--scope working-tree` in a final review too.
+
+The rest needs judgement and stays with you; the higher tier wins:
+
 - **Call sites**: for each function, method or class whose behaviour or signature changed, the places that use
   it (LSP find-references; else `git grep -nw <name>`), summed. Count uses in code only, not in tests and not
   the definition itself. New code that nothing calls yet counts as 0.
@@ -43,25 +57,27 @@ git ls-files -o --exclude-standard      # new files; count lines of the ones tha
   data or files, a release or publication, an external API or webhook contract, the format of files already on
   disk. It is about what applying this change does to what already exists, not about what a new feature lets users
   do later: adding a delete command is reversible code.
-- **Critical paths**: the paths the project names under a `Critical paths` heading in its `CLAUDE.md` (its
-  `AGENTS.md` when it has no `CLAUDE.md`: Claude Code then loads that one), one path or glob per line. A change
-  that touches one of them is reviewed at the enhanced tier. No such list: nothing is critical, and you do not make
-  one up from how important the code looks.
+- **Critical paths**: the paths the project names under a `Critical paths` heading in its `CLAUDE.md` (its `AGENTS.md`
+  when it has no `CLAUDE.md`: Claude Code then loads that one). The list is written for people - bullets, a table, a
+  note after a path - so you read it: pass each path or glob to the script as `--critical '<path>'`, in the order of the
+  list and as the project wrote it; git reads them as the lines of a `.gitignore`, and the script prints those the
+  change touches. A change that touches one of them is reviewed at the enhanced tier. No such list: nothing is critical,
+  and you do not make one up from how important the code looks.
 - **Security paths**: the paths the project names under a `Security paths` heading in the same file - sign-in,
-  permissions, payments, anything that takes input from outside - one path or glob per line. A change that touches
-  one makes the review offer the security pass (step 2). It does not change the tier. No such list: no security
-  paths, and you do not make one up from what the code handles.
+  permissions, payments, anything that takes input from outside; pass each to the script as `--security '<path>'` the
+  same way. A change that touches one makes the review offer the security pass (step 2). It does not change the tier. No
+  such list: no security paths, and you do not make one up from what the code handles.
 
 **Final review.** Before a pull request, a merge - a branch or a worktree merged back included - or a release, and
 when the user asks to review all of the work, the change is everything since the commit the work started from,
 committed or not. Run it in the worktree of the branch being merged, not in the receiving branch. The base is the
-commit named in the plan or the handoff file; else `git merge-base HEAD <the branch the work will be merged into>`
-- for a local merge, that local branch; for a pull request, its target as `origin/<target>` after `git
-fetch` - and never the branch's own upstream, which after a push is the last pushed commit. If
-the base comes out as `HEAD` while the work has commits, ask the user for it. Write the base as the commit hash,
-not the word `HEAD`, so that a commit between rounds does not move it. Measure the change with `git diff <base>`
-in place of `git diff HEAD`. Reviews of single steps do not replace it: a bug where two paths written in different
-steps meet shows only when both are in view.
+commit named in the plan or the handoff file; else `git merge-base HEAD <the branch the work will be merged into>` -
+for a local merge, that local branch; for a pull request, its target as `origin/<target>` after `git fetch` - and
+never the branch's own upstream, which after a push is the last pushed commit. If the base comes out as `HEAD` while
+the work has commits, ask the user for it. In a repository with no commit yet there is nothing to compare branches by:
+the base is the empty tree the script prints. Write the base as the commit hash, not the word `HEAD`, so that a commit
+between rounds does not move it. Measure it with the script's `--base <base>`. Reviews of single steps do not replace
+it: a bug where two paths written in different steps meet shows only when both are in view.
 
 | Tier | When | Built-in | Codex | Plan check |
 |---|---|---|---|---|
@@ -104,11 +120,10 @@ With more than one group, the line after the tier line names them: `Groups: audi
 
 ## 2. Run the checks, in parallel
 
-Start all of them in one message and wait for the completion notices; do not poll. Before the first brief, make this
-review's folder with `mkdir -p .tmp/review && mktemp -d .tmp/review/XXXXXX` and put the path it prints in place of
-`.tmp/review/<run>` below: two reviews in one worktree must not overwrite each other's briefs. In every brief below,
-`<path>` is the absolute path of the repository and `<base>` is the commit hash of `HEAD`, or in a final review the
-base from step 1.
+Start all of them in one message and wait for the completion notices; do not poll. The briefs go to this review's folder
+from step 1, `.tmp/review/<run>`. In every brief below, `<path>` is the absolute path of the repository and `<base>` is
+the base the script printed - the hash of `HEAD`, or of the empty tree where there is no commit yet - or in a final
+review the base from step 1.
 
 **Outside a final review** run the built-in review and Codex as below, each on the whole change; **in a final review**,
 the reviewers in "Reviewers per group" and Codex's adversarial review.
@@ -137,7 +152,7 @@ From the repository root, in the background (`run_in_background: true`):
   `timeout 1800 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/codex.md`
 - normal and enhanced, and alongside it: `timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" adversarial-review --wait --scope working-tree '<focus>'`;
   in a final review `adversarial-review --wait --base <base> '<focus>'`, which sees only the commits since the base:
-  say so when the change has uncommitted files.
+  say so when the change has uncommitted files. With no commit yet it stays `--scope working-tree`.
   The focus names what this diff puts at risk, from its content: error handling and silent failures, concurrency
   and ordering, the migration and its rollback, whether the tests would fail without the change, the contracts of
   external APIs and libraries the code relies on.
@@ -157,8 +172,8 @@ subagent reports by its own notice. Write the briefs before the call. Never wait
 file: such a loop matches its own command line and never ends, and nobody learns that the reviewers are done.
 
 ```bash
-(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-1.md > .tmp/review/<run>/repeat-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-1-out.txt) &
-(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-2.md > .tmp/review/<run>/repeat-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-2-out.txt) &
+(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
+(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<round>-2.md > .tmp/review/<run>/repeat-<round>-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-2-out.txt) &
 wait
 ```
 
@@ -176,19 +191,20 @@ user asked for `max`, also run the built-in review at `max` on the whole change;
 upstream, not since the base, so say in the report when the two differ.
 
 > Review the changes in the repository at `<path>` since `<base>` (`git diff <base>` shows them, uncommitted files
-> included; new files: `git ls-files -o --exclude-standard`). Your part is these files: `<files>`; read any other
-> file you need. Do not change any files. Do the review yourself: do not start a review skill or other reviewers.
-> Read the project's rules first - the instruction files Claude Code would load for your files (`CLAUDE.md`,
-> `AGENTS.md`, `.claude/rules/` and the like) not already in your context, and the files they point to that cover
-> your files - and report a change that breaks them as a finding. Read each of your files in full, not only the
-> changed lines. For every new or changed type, value, message or command that crosses a function or module boundary,
-> find the code that consumes it - often outside the change - and check that it handles it rather than dropping it.
-> Check the code against the contracts of the external APIs, operating-system calls and libraries it relies on, from
-> their documentation or source. `<At the enhanced tier: This change is reviewed at the enhanced tier because <the
-> reason from the tier line>: try to prove it is broken in these directions - <focus> - and reproduce each finding
-> with a script or command, without editing project files. For each finding name the test that should have caught
-> it.>` Report each bug separately: what breaks and on what input, file:line, and how you verified it. Number the
-> findings. Answer in <the user's language>.
+> included; new files: `git ls-files -o --exclude-standard`). Your part is these files: `<files>`; read any other file
+> you need. Do not change any files. Do the review yourself: do not start a review skill or other reviewers. Read the
+> project's rules first - the instruction files Claude Code would load for your files (`CLAUDE.md`, `AGENTS.md`,
+> `.claude/rules/` and the like) not already in your context, and the files they point to that cover your files - and
+> report a change that breaks them as a finding. Read each of your files in full, not only the changed lines. For
+> every new or changed type, value, message or command that crosses a function or module boundary, find the code that
+> consumes it - often outside the change - and check that it handles it rather than dropping it. Check the code
+> against the contracts of the external APIs, operating-system calls and libraries it relies on, from their
+> documentation or source. `<At the enhanced tier: This change is reviewed at the enhanced tier because <the reason
+> from the tier line>: try to prove it is broken in these directions - <focus> - and reproduce each finding with a
+> script or command, without editing project files. For each finding name the test that should have caught it.>` If
+> you cannot do this as written - a file is missing, a command fails, a tool you need is not there - say so in the
+> first line of your answer. Report each bug separately: what breaks and on what input, file:line, and how you
+> verified it. Number the findings. Answer in <the user's language>.
 
 **Security pass - only after the user says yes.** Offer it in a final review and when the change touches a security
 path (step 1), once per piece of work: not again in a repeat round, whatever the answer was. Run it without a
@@ -211,9 +227,11 @@ timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --promp
 > describe the threat model or what the project counts as a finding, follow them. First say who can reach the changed
 > code and what input crosses a trust boundary, then check injection (SQL, command, path, template), authentication
 > and authorization bypasses, data of one user or tenant reaching another, secrets in code or logs, unsafe
-> deserialization or eval, cross-site scripting, server-side request forgery, and new or unpinned dependencies.
-> Report only what is reachable: for each finding the path from the input to the harm, file:line, how you verified
-> it, and its level - critical, high, medium or low. Number the findings. Answer in <the user's language>.
+> deserialization or eval, cross-site scripting, server-side request forgery, and new or unpinned dependencies. If you
+> cannot do this as written - a file is missing, a command fails, a tool you need is not there - say so in the first
+> line of your answer. Report only what is reachable: for each finding the path from the input to the harm, file:line,
+> how you verified it, and its level - critical, high, medium or low. Number the findings. Answer in <the user's
+> language>.
 
 **Plan check** (normal and enhanced). The plan is the one written in this session by `grill`, or named in the
 handoff file, or passed as an argument. No such plan, or several and none named: skip the check and say so.
@@ -224,12 +242,13 @@ Write this brief to `.tmp/review/<run>/plan-check.md` and run in the background:
 timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/plan-check.md
 ```
 
-> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with the
-> plan in `<plan path>`. Do not change any files. Report only: (a) what the plan asks for that is missing or partial;
-> (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that nothing in the diff or the tests
-> checks. Outside a final review, a criterion the plan says is met after the review is neither missing nor unchecked:
-> leave it out. Quote the plan line and cite file:line. If the change matches the plan, say so in one line. Answer in
-> <the user's language>.
+> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with
+> the plan in `<plan path>`. Do not change any files. If you cannot do this as written - a file is missing, a command
+> fails, a tool you need is not there - say so in the first line of your answer. Report only: (a) what the plan asks
+> for that is missing or partial; (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that
+> nothing in the diff or the tests checks. Outside a final review, a criterion the plan says is met after the review
+> is neither missing nor unchecked: leave it out. Quote the plan line and cite file:line. If the change matches the
+> plan, say so in one line. Answer in <the user's language>.
 
 ### When Codex is not available
 
@@ -268,7 +287,8 @@ In this order, and nothing before it but the tier line and, with several groups,
 1. **Bugs**: confirmed and unchecked ones, the most damaging first; a security finding is marked as such, with
    its level. Each: what breaks and on what input,
    `file:line` and the places where the same logic repeats, the mark from step 3, who found it.
-2. **Plan check**: missing, extra, unchecked criteria - or that it was skipped and why.
+2. **Plan check**: missing, extra, unchecked criteria - or that it was skipped and why. A part of the plan it found
+   missing is a finding like the others: fixed after the user's yes.
 3. **Quality notes**: briefly; the simplification step will take most of them.
 4. **Not confirmed**: one line each, so the user can disagree.
 
@@ -294,14 +314,22 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    "Groups"), with that group's places - all of them when
    they are in one group. A fixed place outside the change goes with the group of the code it belongs to, or the
    nearest one; with no groups (the light tier) all the places are one group, number 1. Write each Codex brief to
-   `.tmp/review/<run>/repeat-<group number>.md` and run it in the background:
+   `.tmp/review/<run>/repeat-<round>-<group number>.md` and run it in the background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<group number>.md
+   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<round>-<group number>.md
    ```
 
    Without Codex, the subagent alone. Drop findings the previous round already reported and the user already decided
    on - except one the fix was meant to remove: if it is still there, it is a bug again.
+
+**The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
+in the review's folder from step 1: a first line `Status: active`, then the round's number, the base and the groups, the
+fixed places, the findings still open with what the user decided on each, the reviewers that did not finish. Write it
+before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
+Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
+are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
+whenever you are not sure which round this is, read it first: the plugin's hook names the state files still active.
 
 In a repeat round the reviewers mark each new bug as ordinary use or a rare coincidence. A finding goes to the list of
 rare ones only when every reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its
@@ -317,16 +345,17 @@ steps, once for the whole work:
 4. Simplify the change: Codex lists simplifications, and you go through the diff yourself meanwhile. The directions,
    for both: reuse - code that re-implements a helper the codebase already has; simplification - duplication, state
    that can be derived, abstractions with one user, dead code and leftovers of the fixes; efficiency - repeated reads
-   and computation; altitude - a special case where the general rule should change; in the text of skills, prompts
-   and docs, rules repeated or contradicting each other within the text, between mirrored versions and with the
-   README, rules longer than an agent needs, and instructions that make an agent do needless calls and reads. Write
-   to `.tmp/review/<run>/simplify-find.md`: "Find simplifications in the change in the repository at `<path>` since
+   and computation; altitude - a special case where the general rule should change; in the text of skills, prompts and
+   docs, rules repeated or contradicting each other within the text, between mirrored versions and with the README,
+   rules longer than an agent needs, and instructions that make an agent do needless calls and reads. Write to
+   `.tmp/review/<run>/simplify-find.md`: "Find simplifications in the change in the repository at `<path>` since
    `<base>` (`git diff <base>`, uncommitted files included; new files: `git ls-files -o --exclude-standard`). Do not
    change any files. Do it yourself: do not start a skill or other agents. Read the project's rules first - the
    instruction files for the changed files (`CLAUDE.md`, `AGENTS.md`, `.claude/rules/` and the like) not already in
-   your context - and keep to them. Look for: `<the directions above>`. Report only changes that keep behaviour and
-   stay inside the change, each separately: file:line, what to change, why the behaviour stays the same. Number them.
-   Answer in <the user's language>." Run it in the background:
+   your context - and keep to them. Look for: `<the directions above>`. If you cannot do this as written - a file is
+   missing, a command fails, a tool you need is not there - say so in the first line of your answer. Report only
+   changes that keep behaviour and stay inside the change, each separately: file:line, what to change, why the
+   behaviour stays the same. Number them. Answer in <the user's language>." Run it in the background:
 
    ```bash
    timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/simplify-find.md
@@ -351,13 +380,14 @@ The repeat brief:
 > Check the fixes just made in the repository at `<path>`. The fixed places: `<file:line - what was fixed, one per
 > line>`. Do not change any files. Do the review yourself: do not start a review skill or other reviewers. Read the
 > project's rules first - the instruction files Claude Code would load for the fixed files (`CLAUDE.md`, `AGENTS.md`,
-> `.claude/rules/` and the like) not already in your context, and the files they point to that cover them - and report a
-> fix that breaks them. For each fixed place read the fix, the code that calls it, the code it calls and its tests:
-> check that the fix removes the bug, that nothing that uses it breaks, and that its test would fail without it. `<After
-> a simplification: check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do not review
-> the rest of the change again. Report each bug separately: what breaks and on what input, file:line, and how you
-> verified it. Mark each new bug: it happens in ordinary use, or only in a rare coincidence - then say what has to
-> coincide. Number the findings. Answer in <the user's language>.
+> `.claude/rules/` and the like) not already in your context, and the files they point to that cover them - and report
+> a fix that breaks them. For each fixed place read the fix, the code that calls it, the code it calls and its tests:
+> check that the fix removes the bug, that nothing that uses it breaks, and that its test would fail without it.
+> `<After a simplification: check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do not
+> review the rest of the change again. If you cannot do this as written - a file is missing, a command fails, a tool
+> you need is not there - say so in the first line of your answer. Report each bug separately: what breaks and on what
+> input, file:line, and how you verified it. Mark each new bug: it happens in ordinary use, or only in a rare
+> coincidence - then say what has to coincide. Number the findings. Answer in <the user's language>.
 
 If two rounds in a row find only edge cases in the same place, stop and ask the user: simplify the approach or accept
 the limits. After the third repeat round, stop and ask in any case: go on, simplify the approach, or accept what is
@@ -382,8 +412,9 @@ hold in full.
 - During the review change nothing but files in `.tmp/`.
 - Start every Claude subagent of this skill without the `model` parameter: it then runs on the session's model.
 - The tools you run write into the project too: `uv run` leaves `uv.lock` and `.venv`, a test run leaves caches.
-  Before the report compare `git status --short` with the one from step 1, remove what the review itself created
-  outside `.tmp/`, and name it in the report. Leave alone everything that was there before.
+  Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
+  the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
+  Leave alone everything that was there before.
 - Commit and push only on the user's command; a clean review is not that command.
 - Do not lower the tier to save time, do not raise it for a reason the table does not hold, and never go to
   `max` on your own.

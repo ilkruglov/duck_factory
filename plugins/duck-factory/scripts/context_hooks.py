@@ -187,14 +187,33 @@ def handoffs_by_name(handoffs: list[Found], after_compaction: bool) -> str:
     return "\n".join(out) + "\n"
 
 
-def for_summary(plans: list[Found], handoffs: list[Found]) -> str:
+def reviews(folders: list[Path]) -> list[Path]:
+    """The state files of the reviews still going on, the newest first: the review skill keeps one per review, with
+    `Status: active` at its top until the review ends. The first Status line among the first five lines decides."""
+    found = []
+    for folder in folders:
+        for path in folder.glob("*/state.md"):
+            try:
+                with path.open(encoding="utf-8-sig", errors="replace") as file:
+                    head = [file.readline() for _ in range(5)]
+                changed = path.stat().st_mtime
+            except OSError:
+                continue
+            first = next((line.strip() for line in head if re.match(r"[*_]*Status:", line.strip(), re.IGNORECASE)), "")
+            said = STATUS.fullmatch(first)  # the first Status line decides, by its whole value: not `active/paused`
+            if said and said["value"].lower() == "active":
+                found.append((changed, path))
+    return [path for _, path in sorted(found, reverse=True)[:MAX_FILES]]
+
+
+def for_summary(plans: list[Found], handoffs: list[Found], states: list[Path]) -> str:
     out = [SUMMARY]
     recent, left = split(plans)
     if recent:
         paths = ", ".join(str(path) for path, _ in recent)
         out.append(
-            f"- Active plan: {paths}. Name the path and do not copy the plan: it is shown again in full after the"
-            " compaction."
+            f"- Active plan: {paths}. Name the path and do not copy the plan: the hook brings it back after the"
+            " compaction, in full or - when it is too long to show - as a path to read."
         )
     if left:
         paths = ", ".join(str(path) for path, _ in left)
@@ -205,6 +224,12 @@ def for_summary(plans: list[Found], handoffs: list[Found]) -> str:
     if handoffs:
         paths = ", ".join(str(path) for path, _ in handoffs)
         out.append(f"- Active handoff file: {paths}. Name the path if this session works from it.")
+    if states:
+        paths = ", ".join(str(path) for path in states)
+        out.append(
+            f"- Review in progress: {paths}. Name the path: the round, the fixed places and what the user decided are"
+            " read from this file after the compaction."
+        )
     return "\n".join(out) + "\n"
 
 
@@ -233,7 +258,7 @@ def main() -> None:
         cwd = Path(event["cwd"])
         plans, handoffs = active_files(dirs(cwd, "docs/plans")), active_files(dirs(cwd, ".tmp/handoff"))
         if kind == "PreCompact":
-            emit(for_summary(plans, handoffs))
+            emit(for_summary(plans, handoffs, reviews(dirs(cwd, ".tmp/review"))))
             return
         after_compaction = source == "compact"
         named = handoffs_by_name(handoffs, after_compaction) if handoffs else ""
@@ -242,7 +267,9 @@ def main() -> None:
             emit("\n".join(part for part in (by_name(plans) if plans else "", named) if part))
             return
         recent, left = split(plans)
-        tail = "\n".join(part for part in (left_by_name(left) if left else "", named) if part)
+        states = reviews(dirs(cwd, ".tmp/review"))
+        going = "\n".join(f"A review was in progress here: read {path} before you go on with it." for path in states)
+        tail = "\n".join(part for part in (left_by_name(left) if left else "", named, going) if part)
         emit(in_full(recent, tail) if recent else tail)
     except Exception:  # noqa: BLE001 - a reminder must never break a compaction or the start of a session
         return

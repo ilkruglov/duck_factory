@@ -35,12 +35,13 @@ several tasks which of them - when either is true:
 Tasks the user named one by one in the request itself ("add export and a search command") are settled: do not
 ask whether to do them.
 
-List the tasks as the options of one multi-select question and say in it that picking none means doing none of
-them; with more than four tasks, group the small ones or add a second scope question to the same round. A single
-task gets the options do it, postpone it, drop it. For every task say what the user gets and roughly how much work
-it is - an hour, a day, a new subsystem - and which one you would postpone. No design question goes into that
-round, however consequential: how to build a task is asked only after the user has said to build it. Twenty
-questions about work nobody wanted is the most expensive mistake this skill makes.
+List the tasks as the options of one multi-select question and say in it that picking none means doing none of them;
+with more than four tasks, group the small ones or add a second scope question to the same round. A single task gets
+the options do it, postpone it, drop it. For every task say what the user gets and how large it is in what it
+touches - how many files or parts, new code or an edit, whether a review follows - not in hours or days: your sense
+of time is a person's, and the work takes you a fraction of it. Say which one you would postpone. No design question
+goes into that round, however consequential: how to build a task is asked only after the user has said to build it.
+Twenty questions about work nobody wanted is the most expensive mistake this skill makes.
 
 ## Load the skills for the area
 
@@ -263,9 +264,9 @@ timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh "Review
 Use `gtimeout` on macOS (from coreutils) in place of `timeout`. It takes a few minutes: run it in the background and
 wait for the completion notice. If Codex cannot run, fails or gives no result, do not retry: say so in one line with
 the reason as Codex gave it, write `Not reviewed: <the reason>` under `Risks and open questions:` in the plan, and go
-on. Without `--write` Codex cannot edit files. Report its findings as it gave them and say which you checked and
-agree with. Do not rewrite the plan from them yourself: each finding that is a decision goes to the user as a
-question, and the plan is updated from the answers.
+on. Without `--write` Codex cannot edit files. Report its findings as it gave them and say which you checked and agree
+with. Do not rewrite the plan from them yourself: each finding that is a decision goes to the user as a question, and
+the plan is updated from the answers. A finding that is a fact you got wrong, correct in the plan and say so.
 
 Show the path and the plan. A full plan is not consent to start: changing code or anything else still needs the
 user's explicit go-ahead for this plan.
@@ -278,9 +279,10 @@ user's explicit go-ahead for this plan.
   When the user changes a decision during the work, update the plan so that it keeps saying what was decided: the
   decision under `Decisions:` (a default from `Taken by default` that the user changed moves there; in a short
   record, drop its (by default) mark), and the acceptance criteria and, in a full plan, the `Not touching:` section that followed from the old one.
-- A defect in work the user already agreed to is different: the result does not do what the plan says, and you
-  can see that yourself. Redo it without asking and say what was wrong and what you changed. Ask only when the fix
-  needs a decision the plan does not hold.
+- A defect in work the user already agreed to is different: the result does not do what the plan says, and you can see
+  that yourself. Redo it without asking and say what was wrong and what you changed. Ask only when the fix needs a
+  decision the plan does not hold. What a reviewer reports, the check against the plan included, is not this case: it
+  is a finding, verified as the `review` skill says and fixed after the user's yes.
 - A question to the user during the work or after it - a decision that turned out wrong, a fix that needs a decision,
   a finding of a review that is a decision - is asked as in the interview: "The reader", "The explanation", "The
   question" and "When the user answers with a question" hold for it. When it is about a problem, say whether it
@@ -289,5 +291,7 @@ user's explicit go-ahead for this plan.
 - When the work is done, go through the acceptance criteria one by one in the report: the command or test you ran
   and its result, what you are showing the user to look at, or "not checked" with the reason.
 - When the user has accepted the result, change the plan's `Status: active` to `Status: done`; when the work is
-  cancelled, to `Status: dropped`. The plugin's hook puts every active plan of the project back into
-  context after a compaction and names it when a session starts, so a plan left active keeps coming back.
+  cancelled, to `Status: dropped`. The plugin's hook names the active plans of the project - up to three, the newest
+  first - when a session starts, by their paths, and brings them back after a compaction: one changed in the last
+  three days comes back in full when it fits, an older or a longer one by its path. So a plan left active keeps coming
+  back.

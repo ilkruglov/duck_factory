@@ -163,7 +163,7 @@ def test_codex_skills_do_not_call_claude() -> None:
         if path.is_file():
             text = path.read_text(encoding="utf-8")
             if path.is_relative_to(CODEX / "docs"):  # it says what each agent reads, Claude Code too
-                for name in ("CLAUDE.md", ".claude/", "Claude Code"):
+                for name in ("CLAUDE.local.md", "CLAUDE.md", ".claude/", "Claude Code"):
                     text = text.replace(name, "")
             assert "claude" not in text.lower(), path
 
@@ -503,6 +503,68 @@ def test_after_a_compaction_a_plan_left_for_days_comes_back_by_name(tmp_path: Pa
     asked = before_compaction(tmp_path)  # the summary is not promised a plan that will not come back
     line = next(line for line in asked.splitlines() if str(left) in line)
     assert "shown again in full" not in line and str(recent) not in line
+
+
+def test_a_review_in_progress_is_named_before_and_after_a_compaction(tmp_path: Path) -> None:
+    # 05.12: the round of a review, the places already fixed and "Codex is not available" lived only in a context that
+    # grew to 890K tokens of a million. The review writes them to a file, and the hook carries its path over.
+    folder = tmp_path / ".tmp" / "review"
+    files = {
+        "going": "Status: active\nRound: 2\n",
+        "ended": "Status: done\nRound: 3\n",
+        "waits": "# Review\n\nStatus: active\n",
+    }
+    for name, text in files.items():
+        (folder / name).mkdir(parents=True)
+        (folder / name / "state.md").write_text(text, encoding="utf-8")
+    going, ended, waits = (folder / name / "state.md" for name in files)
+    days_ago = time.time() - 5 * 86400  # the user answered after a weekend: a review is going on until it says done
+    os.utime(waits, (days_ago, days_ago))
+    asked = before_compaction(tmp_path)
+    line = next(line for line in asked.splitlines() if "Review in progress" in line)
+    assert f"{going}, {waits}" in line and str(ended) not in asked  # by the Status line, the newest first
+    assert "the round, the fixed places and what the user decided" in line
+    shown = " ".join(run_hook(tmp_path).stdout.split())
+    for path in (going, waits):
+        assert f"A review was in progress here: read {path} before you go on with it" in shown
+    assert str(ended) not in shown
+    assert str(going) not in run_hook(tmp_path, source="startup").stdout  # only a compaction loses the round
+    assert "Review in progress" not in before_compaction(tmp_path / ".tmp")  # nothing to name: no line
+    # the first Status line decides: a review that ended keeps "active" lower down, in what it wrote before
+    ended.write_text("Status: done\nRound: 3\n\nStatus: active\n", encoding="utf-8")
+    assert str(ended) not in before_compaction(tmp_path)
+    late = folder / "late" / "state.md"  # the line has to stand at the top: the sixth line is the text of the file
+    late.parent.mkdir()
+    late.write_text("1\n2\n3\n4\n5\nStatus: active\n", encoding="utf-8")
+    assert str(late) not in before_compaction(tmp_path)
+    bom = folder / "bom" / "state.md"  # an editor that writes a byte order mark must not hide the review
+    bom.parent.mkdir()
+    bom.write_bytes(b"\xef\xbb\xbfStatus: active\n")
+    for name in ("x1", "x2"):
+        (folder / name).mkdir()
+        (folder / name / "state.md").write_text("Status: active\n", encoding="utf-8")
+    named = next(line for line in before_compaction(tmp_path).splitlines() if "Review in progress" in line)
+    assert named.count("state.md") == 3 and str(waits) not in named  # three at most, the oldest gives way
+    alone = tmp_path / "other"  # on its own: among five files the mark could not be told from the limit of three
+    held = alone / ".tmp" / "review" / "r1" / "state.md"
+    held.parent.mkdir(parents=True)
+    held.write_bytes(b"\xef\xbb\xbfStatus: active\n")
+    assert str(held) in before_compaction(alone)
+    held.write_text("Status: on-hold\nStatus: active\n", encoding="utf-8")
+    assert "Review in progress" not in before_compaction(alone)  # the first Status line decides, whatever it says
+    for value, going_on in (
+        ("active/paused", False),
+        ("active, round 2", False),
+        ("**active**", False),
+        ("active  ", True),
+    ):
+        held.write_text(f"Status: {value}\nStatus: done\n", encoding="utf-8")
+        assert (str(held) in before_compaction(alone)) is going_on, value  # the whole value, not its first word
+    held.write_text("**Status:** active\n", encoding="utf-8")
+    assert str(held) in before_compaction(alone)
+    plan(tmp_path, "now.md", "active")
+    assert "shown again in full" not in before_compaction(tmp_path)  # a long plan comes back as a path
+    assert "in full or - when it is too long to show - as a path to read" in before_compaction(tmp_path)
 
 
 def test_after_a_compaction_plans_and_handoffs_together_stay_under_the_limit(tmp_path: Path) -> None:
@@ -845,8 +907,8 @@ def test_grill_asks_whether_to_do_an_inferred_task_and_tracks_the_plan() -> None
 def test_review_measures_without_whitespace_and_knows_critical_paths() -> None:
     for skills in (CLAUDE, CODEX):
         text = words(skills / "review" / "SKILL.md")
-        assert "git diff HEAD -w --numstat" in text, skills
-        assert "counted from the plain run" in text, skills  # indentation is syntax in Python and YAML
+        assert "scripts/review_measure.py" in text, skills  # the counting is the script's since 0.6.4
+        assert "unless nothing else changed in the file" in text, skills  # indentation is syntax in Python and YAML
         assert "Critical paths" in text, skills
         assert "each by what the user gets and gives up" in text, skills
         assert "what the review itself created" in text, skills  # uv.lock, caches: removed before the report
@@ -1204,7 +1266,9 @@ def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
 
 def test_claude_review_briefs_live_in_a_folder_of_their_own_run() -> None:
     text = words(CLAUDE / "review" / "SKILL.md")
-    assert text.count("mktemp -d") == 1 and text.index("mktemp -d") < text.index("--prompt-file")  # one per review
+    # one folder per review, made in step 1: the briefs of step 2 and the state of the review go to it
+    assert text.count("mktemp -d") == 1 and text.index("mktemp -d") < text.index("## 2.")
+    assert "The briefs go to this review's folder from step 1" in between(text, "## 2.", "**Built-in review.**")
     files = re.findall(r"--prompt-file (\S+)", text)
     assert all(f.startswith(".tmp/review/<run>/") for f in files), files
     assert ".tmp/review/<run>/group-<number>.md" in files  # a name with a space or a name like "security" is safe
@@ -1342,7 +1406,8 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
         assert part in wait, part
     assert sample.count('; echo "exit=$?" >> ') == 2 and "&\nwait\n```" in sample, sample[-300:]  # the form, verbatim
     for number in ("1", "2"):  # each task has its own brief and its own file
-        assert sample.count(f"repeat-{number}-out.txt") == 2 and sample.count(f"repeat-{number}.md") == 1, number
+        out, brief = f"repeat-<round>-{number}-out.txt", f"repeat-<round>-{number}.md"
+        assert sample.count(out) == 2 and sample.count(brief) == 1, number
     # the same session: 187 findings in the repeat rounds, 37 real; the agent verified every one between the rounds
     for skills in (CLAUDE, CODEX):
         text = words(skills / "review" / "SKILL.md")
@@ -1384,6 +1449,214 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
         assert claim in notes, claim
 
 
+def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -> None:
+    # 09.12, two audits by Anthropic's prompt-audit and harness-audit: the tier was arithmetic done by the model; step 1
+    # failed in a repository with no commit, which grill now starts itself; the round of a review lived in the context.
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "review" / "SKILL.md")
+        first = between(text, "## 1. Measure the change", "**Final review.**")
+        # 09.12, four review rounds: a script that parsed the project's lists itself broke on every new way to write
+        # one. The lists are written for people, so the agent reads them and passes the paths; git matches them.
+        command = "python3 -I \"<plugin root>/scripts/review_measure.py\" --critical '<path>' --security '<path>'"
+        assert command in first and "--agent" not in text, skills
+        assert "pass each path or glob to the script as `--critical '<path>'`, in the order of the list" in first
+        assert "git reads them as the lines of a `.gitignore`" in first, skills
+        assert "pass each to the script as `--security '<path>'`" in first, skills
+        assert "none where the project has no such list" in first, skills
+        assert "two folders above this file" in first, skills
+        assert "its list is yours to check" in first, skills  # a file named by chance, a new file of another task
+        assert "unless nothing else changed in the file" in first, skills  # the indentation rule, in words
+        assert "without the lines whose only change is whitespace" in first, skills  # what `git diff -w` leaves out
+        # the last rule of the skill compares the tree with it; a new folder must not fold into one line
+        snapshot = "git status --short --untracked-files=all --ignored=matching"  # new folders in full, caches too
+        raw = (skills / "review" / "SKILL.md").read_text(encoding="utf-8")
+        # the folder is made first: the snapshot is saved into it, and step 2 writes its briefs there
+        folder = "mkdir -p .tmp/review && mktemp -d .tmp/review/XXXXXX"
+        # commands of the block, in this order, and the snapshot saved by the command itself, not by a later step
+        assert f"\n{folder}\n{snapshot} | tee .tmp/review/<run>/status-before.txt\n{command}\n" in raw, skills
+        # step 2 runs its commands from the root, so the folder must be made there
+        assert "Run them from the repository root, one after another" in first, skills
+        assert text.count("mktemp -d") == 1, skills  # one folder per review, whatever step looks for it
+        assert f"compare `{snapshot}` with the one from step 1" in text, skills
+        assert "as `status-before.txt` in the review's folder" in first, skills  # a compaction loses what is only kept
+        assert "the saved `status-before.txt`" in text[text.index("## Rules") :], skills
+        assert "a file you take out neither counts nor touches a critical path" in first, skills
+        final = between(text, "**Final review.**", "| Tier |")
+        assert "In a repository with no commit yet there is nothing to compare branches by" in final, skills
+        assert "the base is the empty tree the script prints" in final, skills
+        simplify = between(text, "4. Simplify the change", "5. The project's tests")
+        assert "say so in the first line of your answer. Report only changes that keep behaviour" in simplify, skills
+        assert "`--not-code <path>` or `--code <path>`, and it counts again" in first, skills
+        # `git diff -M` pairs the two names only when most of the content stayed
+        renamed = "A renamed file counts by its edits when git sees the rename: it knows the new name (`git mv`, `git add`) and most of the content stayed"
+        assert renamed in first and "else it is a deleted file and a new one" in first, skills
+        assert "whatever folder they lie in" in first, skills
+        assert "a code or test file names by its whole name" in first, skills
+        assert "use the base the script prints wherever a command below says `HEAD` or `<base>`" in first, skills
+        assert "The rest needs judgement and stays with you" in first and "**Call sites**" in first, skills
+        for gone in ("git diff HEAD --numstat", "git ls-files -o --exclude-standard # new files"):
+            assert gone not in first, (skills, gone)
+        assert "with the script's `--base <base>`" in between(text, "**Final review.**", "| Tier |"), skills
+        assert "the base the script printed" in between(text, "## 2.", "## 3."), skills
+        state = between(text, "**The state of the review**", "names the state files still active")
+        for part in (
+            "`.tmp/review/<run>/state.md`",
+            # 09.12, a replay after a compaction: the agent went to look for the groups and the base, which the file lacked
+            "the round's number, the base and the groups, the fixed places",
+            "the findings still open with what the user decided",
+            "the reviewers that did not finish",
+            "After a compaction, and whenever you are not sure which round this is, read it first",
+            # the review of 09.12: by the file's age a finished review came back for a day and a waiting one was lost
+            "a first line `Status: active`",
+            # the review of 09.12: a clean repeat round is not the end, the two closing steps follow it
+            "Change the line to `Status: done` when no step of the review is left, and not before",
+            "the closing steps 4 and 5 below are part of it",
+            "a report that leaves nothing to fix, to simplify or to ask ends it at once",
+            # the turn ends with the report, and the user's answer comes after it
+            "before you send the report of each round - the turn ends with the report - and again after the user's answer",
+            "in the review's folder from step 1",
+        ):
+            assert part in state, (skills, part)
+        # a reviewer that could not do the task says so first: a missing file or a failed command read as "no findings"
+        broken = "If you cannot do this as written - a file is missing, a command fails, a tool you need is not there"
+        briefs = quoted(text)
+        # the group, security, plan check and repeat briefs, and the brief that lists simplifications
+        assert briefs.count(broken + " - say so in the first line of your answer.") == 5, (skills, briefs.count(broken))
+        report = between(text, "## 4. Report", "## 5.")
+        assert "A part of the plan it found missing is a finding like the others: fixed after the user's yes" in report
+        check = between(text, "> Compare the uncommitted changes", "## 3." if skills == CODEX else "### When Codex")
+        assert "Answer in <the user's language>" in check, skills
+    claude = words(CLAUDE / "review" / "SKILL.md")
+    assert "repeat-<round>-<group number>.md" in claude and "repeat-<group number>.md" not in claude
+    # before the first commit `adversarial-review --base` has no commit to take
+    assert "there it runs with `--scope working-tree` in a final review too" in claude
+    assert "With no commit yet it stays `--scope working-tree`" in between(claude, "## 2.", "**Waiting for Codex.**")
+    for name in ("README.md", "README.ru.md"):
+        adjusting = (ROOT / name).read_text(encoding="utf-8")
+        assert "`LIGHT_LINES`, `LIGHT_FILES`, `ENHANCED_FILES`" in adjusting, name  # the thresholds live in the script
+        row = next(
+            line for line in adjusting.splitlines() if line.startswith("| `SessionStart`") and "state.md" in line
+        )
+        assert (
+            "`Status: active` at its top" in row
+            or "`Status: active` \u0432 \u043d\u0430\u0447\u0430\u043b\u0435" in row
+        ), name  # how the hook finds a review
+        assert "within a day" not in adjusting, name
+        english = name == "README.md"
+        flat = " ".join(adjusting.split())
+        before = next(line for line in adjusting.splitlines() if line.startswith("| `PreCompact`"))
+        assert (
+            "the newest three reviews in progress"
+            if english
+            else "\u0442\u0440\u0451\u0445 \u043d\u043e\u0432\u0435\u0439\u0448\u0438\u0445 \u0438\u0434\u0443\u0449\u0438\u0445 \u0440\u0435\u0432\u044c\u044e"
+        ) in before, name
+        assert (
+            "when git sees the rename: it knows the new name (`git mv`, `git add`) and most of the content stayed"
+            if english
+            else "\u043a\u043e\u0433\u0434\u0430 git \u0432\u0438\u0434\u0438\u0442 \u043f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u043d\u0438\u0435: \u0437\u043d\u0430\u0435\u0442 \u043d\u043e\u0432\u043e\u0435 \u0438\u043c\u044f (`git mv`, `git add`), \u0438 \u0431\u043e\u043b\u044c\u0448\u0430\u044f \u0447\u0430\u0441\u0442\u044c \u0441\u043e\u0434\u0435\u0440\u0436\u0438\u043c\u043e\u0433\u043e \u043e\u0441\u0442\u0430\u043b\u0430\u0441\u044c"
+        ) in flat, name
+        assert "`billing/`, `*.sql`, `src/**/auth.py`" in flat, name  # a path or a glob, in any form of list
+        assert (
+            "one path or glob per line" not in flat
+            and "\u043f\u043e \u043e\u0434\u043d\u043e\u043c\u0443 \u043f\u0443\u0442\u0438 \u0438\u043b\u0438 \u0448\u0430\u0431\u043b\u043e\u043d\u0443 \u043d\u0430 \u0441\u0442\u0440\u043e\u043a\u0443"
+            not in flat
+        ), name
+        # the groups and the tier are the script's own arithmetic
+        assert (
+            "takes the lines and the files from git and reads no file itself"
+            if english
+            else "\u0421\u0442\u0440\u043e\u043a\u0438 \u0438 \u0444\u0430\u0439\u043b\u044b \u0441\u043a\u0440\u0438\u043f\u0442 \u0431\u0435\u0440\u0451\u0442 \u0443 git \u0438 \u0441\u0430\u043c \u0444\u0430\u0439\u043b\u043e\u0432 \u043d\u0435 \u0447\u0438\u0442\u0430\u0435\u0442"
+        ) in flat, name
+        log = " ".join((ROOT / name.replace("README", "CHANGELOG")).read_text(encoding="utf-8").split())
+        assert (
+            "takes the lines and the files from git (a new symbolic link it counts itself, as one line); the agent reads"
+            if english
+            else "\u0421\u0442\u0440\u043e\u043a\u0438 \u0438 \u0444\u0430\u0439\u043b\u044b \u0441\u043a\u0440\u0438\u043f\u0442 \u0431\u0435\u0440\u0451\u0442 \u0443 git (\u043d\u043e\u0432\u0443\u044e \u0441\u0438\u043c\u0432\u043e\u043b\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0441\u0441\u044b\u043b\u043a\u0443 \u0441\u0447\u0438\u0442\u0430\u0435\u0442 \u0441\u0430\u043c, \u043e\u0434\u043d\u043e\u0439 \u0441\u0442\u0440\u043e\u043a\u043e\u0439); \u0441\u043f\u0438\u0441\u043a\u0438"
+        ) in log, name
+        # git is not asked about a new link: `git diff --no-index` follows a link to a folder
+        assert (
+            "a new symbolic link alone it counts itself, as one line, the way git counts a link it tracks"
+            if english
+            else "\u0442\u043e\u043b\u044c\u043a\u043e \u043d\u043e\u0432\u0443\u044e \u0441\u0438\u043c\u0432\u043e\u043b\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0441\u0441\u044b\u043b\u043a\u0443 \u043e\u043d \u0441\u0447\u0438\u0442\u0430\u0435\u0442 \u0441\u0430\u043c, \u043e\u0434\u043d\u043e\u0439 \u0441\u0442\u0440\u043e\u043a\u043e\u0439, \u043a\u0430\u043a git \u0441\u0447\u0438\u0442\u0430\u0435\u0442 \u043e\u0442\u0441\u043b\u0435\u0436\u0438\u0432\u0430\u0435\u043c\u0443\u044e"
+        ) in flat, name
+        assert (
+            "passes the paths to the script"
+            if english
+            else "\u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u043f\u0443\u0442\u0438 \u0441\u043a\u0440\u0438\u043f\u0442\u0443"
+        ) in log, name
+        # the sentence before it ends with a full stop in both languages, and the hook names three reviews at most
+        starts = (
+            "it. A review in progress - the newest three"
+            if name == "README.md"
+            else "\u043f\u043e \u043d\u0435\u043c\u0443. \u0418\u0434\u0443\u0449\u0435\u0435 \u0440\u0435\u0432\u044c\u044e \u2014 \u0442\u0440\u0438 \u043d\u043e\u0432\u0435\u0439\u0448\u0438\u0445"
+        )
+        assert starts in row, name
+        told = (
+            "the agent reads both lists and passes the paths to the script"
+            if name == "README.md"
+            else "\u0430\u0433\u0435\u043d\u0442 \u0447\u0438\u0442\u0430\u0435\u0442 \u043e\u0431\u0430 \u0441\u043f\u0438\u0441\u043a\u0430 \u0438 \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u043f\u0443\u0442\u0438 \u0441\u043a\u0440\u0438\u043f\u0442\u0443"
+        )
+        assert told in " ".join(adjusting.split()), name  # the lists are written for people, in any form
+        first = (
+            "before the first commit, with `--scope working-tree`"
+            if name == "README.md"
+            else "\u0434\u043e \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u043a\u043e\u043c\u043c\u0438\u0442\u0430 \u2014 \u0441 `--scope working-tree`"
+        )
+        assert first in " ".join(adjusting.split()), name  # `--base` has no commit to take there
+    assert "whose whole change is whitespace is counted in full" in words(ROOT / "README.md")
+    assert "the last line the script prints" in words(ROOT / "README.md")
+    # `git diff -w` counts the `if`, and in a language with braces the closing line too
+    assert "wrapping a block in an `if` in Python is one line" in words(ROOT / "README.md")
+    assert (
+        "\u043e\u0431\u0451\u0440\u0442\u043a\u0430 \u0431\u043b\u043e\u043a\u0430 \u0432 `if` \u0432 Python \u2014 \u044d\u0442\u043e \u043e\u0434\u043d\u0430 \u0441\u0442\u0440\u043e\u043a\u0430"
+        in words(ROOT / "README.ru.md")
+    )
+    russian = (ROOT / "README.ru.md").read_text(encoding="utf-8")
+    for kept in (
+        "\u043f\u0440\u043e\u0431\u0435\u043b\u044b, \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u0446\u0435\u043b\u0438\u043a\u043e\u043c",
+        "\u0432 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0439 \u0441\u0442\u0440\u043e\u043a\u0435 \u0432\u044b\u0432\u043e\u0434\u0430 \u0441\u043a\u0440\u0438\u043f\u0442\u0430",
+        "\u044d\u0442\u043e \u043e\u0434\u043d\u0430 \u0441\u0442\u0440\u043e\u043a\u0430",
+    ):  # counted in full; the last line the script prints; one line for an `if`
+        assert kept in " ".join(russian.split()), kept
+    assert (
+        "\u0432 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u0441\u0443\u0442\u043a\u0438" not in russian
+    )  # "changed within the last day"
+
+
+def test_the_skills_say_what_the_hooks_and_claude_code_do() -> None:
+    script = importlib.util.spec_from_file_location("context_hooks", HOOK)
+    assert script and script.loader
+    hooks = importlib.util.module_from_spec(script)
+    script.loader.exec_module(hooks)
+    grill = words(CLAUDE / "grill" / "SKILL.md")
+    back = between(grill, "The plugin's hook names the active plans", "keeps coming back")
+    assert "every active plan" not in grill  # the hook never did that
+    assert f"up to {('zero', 'one', 'two', 'three')[hooks.MAX_FILES]}, the newest first" in back
+    assert (
+        f"changed in the last {('zero', 'one', 'two', 'three')[hooks.LEFT_AFTER]} days comes back in full when it fits"
+        in back
+    )
+    assert "an older or a longer one by its path" in back and "when a session starts, by their paths" in back
+    assert hooks.LIMIT < 10000  # "when it fits": the limit of a hook's output
+    for skills in (CLAUDE, CODEX):
+        docs = words(skills / "docs" / "SKILL.md")
+        # code.claude.com/docs/en/memory, 09.12: AGENTS.md loads only with no CLAUDE.md or CLAUDE.local.md around
+        assert "With no `CLAUDE.md` and no `CLAUDE.local.md` in the working folder or above it" in docs, skills
+        assert "Claude Code by default loads the project's `AGENTS.md` in their place" in docs, skills
+        grill = words(skills / "grill" / "SKILL.md")
+        # 09.12, the owner: "the agent gives figures as if it were a person - three days, and it is done in an hour"
+        scope = between(grill, "**Settle what to do before how.**", "## Load the skills")
+        assert "an hour, a day" not in scope, skills
+        assert "how large it is in what it touches" in scope and "not in hours or days" in scope, skills
+        work = grill[grill.index("## Working by the plan") :]
+        assert "What a reviewer reports, the check against the plan included, is not this case" in work, skills
+        # the review verifies a finding before its report and fixes it after the user's yes: the order is in the words
+        assert "it is a finding, verified as the `review` skill says and fixed after the user's yes." in work, skills
+        assert "A finding that is a fact you got wrong, correct in the plan and say so" in grill, skills
+    codex = words(CODEX / "grill" / "SKILL.md")
+    assert "Answer in <the user's language>" in quoted(between(codex, "> Review the plan in", "Report its findings"))
+
+
 def test_a_repeat_checks_only_the_fixes_and_simplify_runs_once() -> None:
     for skills in (CLAUDE, CODEX):  # what differs between the versions; the shared paragraphs: the mirror test
         text = words(skills / "review" / "SKILL.md")
@@ -1414,7 +1687,7 @@ def test_a_repeat_checks_only_the_fixes_and_simplify_runs_once() -> None:
     assert "would fail without it" in brief and "the files they point to" in brief
     assert "behaviour stayed the same" in brief  # a simplification has no bug to remove
     repeat = between(fixes, "3. A **repeat**", "When a round leaves")
-    assert "repeat-<group number>.md" in repeat and "in the background" in repeat  # one file per group
+    assert "repeat-<round>-<group number>.md" in repeat and "in the background" in repeat  # one file per group
     assert "task --fresh --prompt-file .tmp/review/<run>/simplify.md" in fixes  # never the brief on the command line
     assert "a Claude subagent with a fresh context" in between(fixes, "5. The project's tests", "The repeat brief")
     assert "same reviewers per group" not in text  # no full review of every group after a fix
@@ -1459,14 +1732,14 @@ def test_review_counts_no_asset_as_code() -> None:
     for skills in (CLAUDE, CODEX):
         text = words(skills / "review" / "SKILL.md")
         lines = between(text, "- **Code lines**", "- **Text data the code reads is code.**")
-        for kind in ("images (`*.svg` too)", "fonts", "audio and video", "archives", "PDF"):
-            assert kind in lines, (skills, kind)
-        assert "An asset is not code even when the program loads it" in lines, skills
+        assert "an asset is not code even when the program loads it" in lines, skills
         # A binary that runs is code: a `.wasm`, or a script git shows as binary because it is saved in UTF-16.
-        assert "Any other binary file counts as a code file" in lines and "UTF-16" in lines, skills
-        assert "`git diff --no-index --numstat /dev/null <file>`" in lines, skills  # a new file is not in `git diff`
+        assert "Any other binary file is a code file with no lines" in lines, skills
         # A binary code file alone has no lines, and must not stop the review at "none".
         assert "| none | no code file changed |" in text, skills
+    measure = (CLAUDE.parent / "scripts" / "review_measure.py").read_text(encoding="utf-8")
+    for suffix in (".svg", ".png", ".woff2", ".mp4", ".zip", ".pdf"):  # the kinds the skill used to list in words
+        assert f'"{suffix}"' in measure, suffix
 
 
 def test_grill_answers_a_question_of_the_user_before_asking_again() -> None:

@@ -5,6 +5,23 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.4 - 2026-12-09
+
+- `review` measures a change with a script, `scripts/review_measure.py`: code lines, files, groups, the critical and
+  security paths it touches and the tier its size gives. The script takes the lines and the files from git (a new
+  symbolic link it counts itself, as one line); the agent reads the project's lists of critical and security paths,
+  written in any form, and passes the paths to the script. Call sites, a one-way door and your request stay with the
+  agent. A project with no commit yet can be reviewed: the base is the empty tree.
+- A review keeps its state on disk - the round, the fixed places, the open findings with your decisions - in
+  `.tmp/review/<run>/state.md`; the hook carries the path of that file through a compaction, and the agent reads it
+  before going on.
+- A reviewer that cannot do its task - a missing file, a failed command - says so in the first line of its report. A
+  part of the plan the plan check found missing is a finding like the others: fixed after your yes. What the agent
+  itself sees it did not do as the accepted plan says, it redoes without asking.
+- `grill` names the size of a task in what it touches - files, parts, new code - not in hours or days.
+- The skills say what the hook and Claude Code do: the hook brings back up to three active plans, a fresh one in full
+  when it fits; Claude Code reads `AGENTS.md` only with no `CLAUDE.md` or `CLAUDE.local.md` around.
+
 ## 0.6.3 - 2026-12-06
 
 - A project `grill` plans from scratch gets its documents without being asked: when work that changes program code

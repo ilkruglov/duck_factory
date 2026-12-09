@@ -37,11 +37,12 @@ Tasks the user named one by one in the request itself ("add export and a search 
 ask whether to do them.
 
 List the tasks in one question with the options all of them, only some (the user names them), none of them; with a
-long list, group the small ones. A single task gets the options do it, postpone it, drop it. For every task say
-what the user gets and roughly how much work it is - an hour, a day, a new subsystem - and which one you would
-postpone. No design question goes into that round, however consequential: how to build a task is asked only after
-the user has said to build it. Twenty questions about work nobody wanted is the most expensive mistake this skill
-makes.
+long list, group the small ones. A single task gets the options do it, postpone it, drop it. For every task say what
+the user gets and how large it is in what it touches - how many files or parts, new code or an edit, whether a review
+follows - not in hours or days: your sense of time is a person's, and the work takes you a fraction of it. Say which
+one you would postpone. No design question goes into that round, however consequential: how to build a task is asked
+only after the user has said to build it. Twenty questions about work nobody wanted is the most expensive mistake this
+skill makes.
 
 ## Load the skills for the area
 
@@ -273,9 +274,10 @@ Spawn a sub-agent (`collaboration.spawn_agent`) with **`fork_turns="none"`**, so
 interview and reads the plan as a stranger would, and give it this brief with the absolute paths filled in (in
 Plan mode, where the file is not written yet, put the plan's text into the brief in place of its path):
 
-> Review the plan in `<plan path>` against the repository at `<path>`. Do not change any files. Report only:
-> decisions that are wrong or contradict the code, missing decisions that would change the implementation, and
-> acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line.
+> Review the plan in `<plan path>` against the repository at `<path>`. Do not change any files. Report only: decisions
+> that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance
+> criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the
+> user's language>.
 
 Report its findings as it gave them and say which you checked and agree with. Do not rewrite the plan from them
 yourself: each finding that is a decision goes to the user as a question, and the plan is updated from the answers. A
@@ -295,9 +297,10 @@ describes.
   When the user changes a decision during the work, update the plan so that it keeps saying what was decided: the
   decision under `Decisions:` (a default from `Taken by default` that the user changed moves there; in a short
   record, drop its (by default) mark), and the acceptance criteria and, in a full plan, the `Scope:` section that followed from the old one.
-- A defect in work the user already agreed to is different: the result does not do what the plan says, and you
-  can see that yourself. Redo it without asking and say what was wrong and what you changed. Ask only when the fix
-  needs a decision the plan does not hold.
+- A defect in work the user already agreed to is different: the result does not do what the plan says, and you can see
+  that yourself. Redo it without asking and say what was wrong and what you changed. Ask only when the fix needs a
+  decision the plan does not hold. What a reviewer reports, the check against the plan included, is not this case: it
+  is a finding, verified as the `review` skill says and fixed after the user's yes.
 - A question to the user during the work or after it - a decision that turned out wrong, a fix that needs a decision,
   a finding of a review that is a decision - is asked as in the interview: "The reader", "The explanation", "The
   question" and "When the user answers with a question" hold for it. When it is about a problem, say whether it

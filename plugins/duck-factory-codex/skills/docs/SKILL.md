@@ -41,7 +41,8 @@ to say: an empty architecture file is noise.
 
 - **Claude Code** loads `CLAUDE.md` (also `.claude/CLAUDE.md` and the personal one) and the memory index at the start,
   and a rule from `.claude/rules/` when it touches a file its `paths:` cover. `CLAUDE.md` points to `docs/README.md`,
-  the decisions and the glossary; it needs no list of rules.
+  the decisions and the glossary; it needs no list of rules. With no `CLAUDE.md` and no `CLAUDE.local.md` in the
+  working folder or above it, Claude Code by default loads the project's `AGENTS.md` in their place.
 - **Codex** loads `AGENTS.md` from the repository root down to its working folder (`AGENTS.override.md` in place of
   it where there is one) and the personal one, at most 32 KiB by default, and nothing else. `AGENTS.md` points to
   the same documents and has a table "area of the code -> rule to read before working there" covering every rule;

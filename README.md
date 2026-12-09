@@ -210,9 +210,18 @@ The skill measures everything uncommitted (modified, staged and new files) and p
 
 `Review: normal - 132 code lines, 3 files, 7 call sites, reversible. Decided by: over 50 code lines.`
 
-- **Code lines**: added plus deleted, without tests, docs and data or config files. Lines that only changed
-  their indentation are not counted (`git diff -w`): wrapping a block in an `if` is two lines, not the block.
-  A file whose whole change is indentation is counted in full: in Python or YAML a shifted line changes behaviour.
+The counting is done by the plugin's script `scripts/review_measure.py`: code lines, files, groups, the critical and
+security paths the change touches and the tier its size gives. The script takes the lines and the files from git and
+reads no file itself - a new symbolic link alone it counts itself, as one line, the way git counts a link it tracks;
+the lists of critical and security paths are written for people, so the agent reads both lists and passes the paths to
+the script. Call sites, a one-way door and your request stay with the agent, and the higher tier wins. In a repository
+with no commit yet the base is the empty tree, so a new project can be reviewed before its first commit.
+
+- **Code lines**: added plus deleted, without tests, docs and data or config files. Lines whose only
+  change is whitespace are not counted (`git diff -w`): wrapping a block in an `if` in Python is one line, not the
+  block. A file whose whole change is whitespace is counted in full: in Python or YAML a shifted line changes
+  behaviour. A renamed file counts by its edits when git sees the rename: it knows the new name (`git mv`,
+  `git add`) and most of the content stayed.
 - **Assets are not code**, even when the program loads them: images (SVG too), fonts, audio and video, archives,
   PDF. Any other binary file - a `.wasm`, a script saved in UTF-16 - counts as a code file.
 - **Text data the code reads is code**: a table, fixture, schema or prompt that the project's code, tests or checks
@@ -227,8 +236,8 @@ The skill measures everything uncommitted (modified, staged and new files) and p
   `AGENTS.md` when it has no `CLAUDE.md`) - sign-in, permissions, payments, input from outside. They do not change
   the tier; the review offers a security pass for them (see "Security" below). Without the list there are none.
 - **Critical paths**: the paths you list under a `Critical paths` heading in the project's `CLAUDE.md` (or
-  `AGENTS.md` when it has no `CLAUDE.md`), one path or glob per line. A change that touches one goes to the enhanced
-  tier. Without the list nothing is critical.
+  `AGENTS.md` when it has no `CLAUDE.md`), each a path or a glob as in a `.gitignore`: `billing/`, `*.sql`,
+  `src/**/auth.py`. A change that touches one goes to the enhanced tier. Without the list nothing is critical.
 
 | Tier | When | Built-in review | Codex | Plan check |
 |---|---|---|---|---|
@@ -281,7 +290,8 @@ different steps, that disagree ([Final review](BENCH.md#final-review)).
   rounded up, from two to four. Outside a final review the groups only set the level of the built-in review
   (`high` with more than one group) and the pairs of a repeat round; Codex gets the brief for the whole change. In a
   final review each group gets Codex (a `task` with the brief below) and a fresh Claude subagent with the same brief,
-  all in parallel, plus Codex's adversarial review with `--base`, which sees the commits only; the built-in
+  all in parallel, plus Codex's adversarial review with `--base`, which sees the commits only (before the first
+  commit, with `--scope working-tree`); the built-in
   `/code-review` does not run then: it takes the whole uncommitted diff, not a group and not the commits since a base
   (with `max` it still runs, on the whole change). Briefs go to Codex as files (`--prompt-file`), never on the command
   line, where the shell would run their backticks. Each review keeps its briefs in a folder of its own, so that two
@@ -366,6 +376,10 @@ agent keeps the list of fixed places, and the repeat has its own short brief: th
 the code they call and their tests - not the whole change again. In Claude Code it is one Codex task and one Claude
 subagent at effort `medium` for all the fixes (without Codex, the subagent alone); when the fixes are in several groups, that pair goes
 to every group where something was fixed. In Codex it is one sub-agent the same way.
+
+After each round the review writes its state - the round, the fixed places, the findings still open with your
+decisions, the reviewers that did not finish - to `.tmp/review/<run>/state.md`, and reads it after a compaction: a
+long review no longer depends on what the summary kept.
 
 When a round leaves nothing to fix, or you accept what is left, the work ends once with a simplification: Codex
 lists simplifications without changing anything while the agent goes through the diff itself - reuse, duplication
@@ -647,8 +661,8 @@ and writes none). The Claude Code plugin runs it on two events:
 
 | Event | What the script prints | Where it goes |
 |---|---|---|
-| `PreCompact` | a request to keep five things under their own headings (below), and the paths of the active plans and handoff files; a plan not changed for more than three days is named apart, without the promise that it comes back in full | into the instructions for the compaction summary |
-| `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it | into the context of the session |
+| `PreCompact` | a request to keep five things under their own headings (below), the paths of the active plans and handoff files, and the state files of the newest three reviews in progress; a plan not changed for more than three days is named apart, without the promise that it comes back in full | into the instructions for the compaction summary |
+| `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it. A review in progress - the newest three; its `.tmp/review/<run>/state.md` says `Status: active` at its top - is named with a request to read that file first. | into the context of the session |
 | `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work | into the context of the session |
 
 The Codex plugin runs it on `SessionStart` only, with the same output: Codex ignores what a `PreCompact` hook prints
@@ -780,7 +794,9 @@ duck-factory@duck-factory`.
 
 The skills are plain Markdown; after an edit bump the version and reinstall, or keep your own fork.
 
-- **Tier thresholds**: the table in `skills/review/SKILL.md`, step 1.
+- **Tier thresholds**: the table in `skills/review/SKILL.md`, step 1, and the same numbers in
+  `scripts/review_measure.py`: `LIGHT_LINES`, `LIGHT_FILES`, `ENHANCED_FILES`; the limits on call sites stand in
+  that table and in the last line the script prints.
 - **Codex model**: `model` and `model_reasoning_effort` in `~/.codex/config.toml`; the skills pass none.
 - **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.

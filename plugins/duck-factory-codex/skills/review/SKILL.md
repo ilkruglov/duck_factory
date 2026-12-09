@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies each finding, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 6500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 7000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
@@ -15,28 +15,41 @@ edit.
 
 ## 1. Measure the change and pick the tier
 
-The change is everything uncommitted: modified, staged and new files. Measure, do not estimate:
+The change is everything uncommitted: modified, staged and new files. Measure, do not estimate; what is arithmetic the
+plugin's script counts. It lies two folders above this file, in the plugin's `scripts/`:
 
 ```bash
-git status --short
-git diff HEAD --numstat                 # tracked files: added, deleted, path
-git diff HEAD -w --numstat              # the same without lines that only changed their indentation
-git ls-files -o --exclude-standard      # new files; count lines of the ones that belong to this change
+mkdir -p .tmp/review && mktemp -d .tmp/review/XXXXXX
+git status --short --untracked-files=all --ignored=matching | tee .tmp/review/<run>/status-before.txt
+python3 -I "<plugin root>/scripts/review_measure.py" --critical '<path>' --security '<path>'
 ```
 
-- **Code lines**: added plus deleted, without tests (`tests/`, `test_*`, `*_test.*`, `*.spec.*`), docs (`*.md`,
-  `docs/`) and data or config files (`*.json`, `*.yaml`, `*.toml`, `*.csv`, `*.lock`), and without assets: images
-  (`*.svg` too), fonts, audio and video, archives, PDF. An asset is not code even when the program loads it. Any
-  other binary file counts as a code file, with no lines: a `.wasm`, or a script git shows as binary because it is
-  saved in UTF-16 (`-` in `--numstat`; for a new file, in `git diff --no-index --numstat /dev/null <file>`). Take
-  the count from the `-w` run, so that wrapping a block in an `if` is two lines and not the whole block. A file that
-  shows changes in the plain run and none with `-w` is counted from the plain run: where indentation is syntax
-  (Python, YAML) a shifted line changes behaviour, and such a change must not come out as "no code lines".
-- **Text data the code reads is code.** A text data or config file that the project's code, tests or checks load - a
-  table the pipeline reads, a fixture, a schema, a prompt - counts line for line, and its bugs are bugs: a wrong
-  value there breaks the program like a wrong line of code. `git grep -n <file name>` shows whether anything reads
-  it.
-- **Files**: code files changed.
+Run them from the repository root, one after another. The first makes this review's folder and prints its path: put it
+in place of `.tmp/review/<run>` in the second command and below - two reviews in one worktree must not overwrite each
+other's files. The second shows the tree as it is before the review and saves it as `status-before.txt` in the review's
+folder: the last rule of this skill compares the tree with it, and a compaction loses what is only kept in the
+conversation. The script takes the project's critical and security paths from you, as "Critical paths" below says: one
+`--critical` for each path of the one list, one `--security` for each of the other, none where the project has no such
+list. It prints the base, the code lines of each code file, the number of groups, the critical and security paths the
+change touches, and the tier the size gives. git counts the lines and the script sorts the files by their names, so its
+list is yours to check: where it took a file wrongly - a new file of another task, a document the program loads by a
+path it builds, a file named only by chance - run it again with `--not-code <path>` or `--code <path>`, and it counts
+again; a file you take out neither counts nor touches a critical path. It counts as follows:
+
+- **Code lines**: added plus deleted, without the lines whose only change is whitespace - unless nothing else changed in
+  the file: where indentation is syntax (Python, YAML) a shifted line changes behaviour. A renamed file counts by its
+  edits when git sees the rename: it knows the new name (`git mv`, `git add`) and most of the content stayed; else it is
+  a deleted file and a new one. Tests, documents (`*.md`, `*.rst`, `*.txt`), data and config files and assets are not
+  code, whatever folder they lie in; an asset is not code even when the program loads it. Any other binary file is a
+  code file with no lines.
+- **Text data the code reads is code.** A text data or config file, or a document, that a code or test file names by
+  its whole name - a table the pipeline reads, a fixture, a schema, a prompt - counts line for line, and its bugs are
+  bugs: a wrong value there breaks the program like a wrong line of code.
+- **No commit yet.** In a repository before its first commit every file is new and the base is the empty tree: use the
+  base the script prints wherever a command below says `HEAD` or `<base>`, the script's own `--base` included.
+
+The rest needs judgement and stays with you; the higher tier wins:
+
 - **Call sites**: for each function, method or class whose behaviour or signature changed, the places that use
   it (`git grep -nw <name>`), summed. Count uses in code only, not in tests and not the definition itself. New
   code that nothing calls yet counts as 0.
@@ -44,24 +57,26 @@ git ls-files -o --exclude-standard      # new files; count lines of the ones tha
   data or files, a release or publication, an external API or webhook contract, the format of files already on
   disk. It is about what applying this change does to what already exists, not about what a new feature lets users
   do later: adding a delete command is reversible code.
-- **Critical paths**: the paths the project names under a `Critical paths` heading in its `AGENTS.md`, one
-  path or glob per line. A change that touches one of them is reviewed at the enhanced tier. No such list:
-  nothing is critical, and you do not make one up from how important the code looks.
+- **Critical paths**: the paths the project names under a `Critical paths` heading in its `AGENTS.md`. The list is
+  written for people - bullets, a table, a note after a path - so you read it: pass each path or glob to the script as
+  `--critical '<path>'`, in the order of the list and as the project wrote it; git reads them as the lines of a
+  `.gitignore`, and the script prints those the change touches. A change that touches one of them is reviewed at the
+  enhanced tier. No such list: nothing is critical, and you do not make one up from how important the code looks.
 - **Security paths**: the paths the project names under a `Security paths` heading in its `AGENTS.md` - sign-in,
-  permissions, payments, anything that takes input from outside - one path or glob per line. A change that touches
-  one makes the review offer the security pass (step 2). It does not change the tier. No such list: no security
-  paths, and you do not make one up from what the code handles.
+  permissions, payments, anything that takes input from outside; pass each to the script as `--security '<path>'` the
+  same way. A change that touches one makes the review offer the security pass (step 2). It does not change the tier. No
+  such list: no security paths, and you do not make one up from what the code handles.
 
 **Final review.** Before a pull request, a merge - a branch or a worktree merged back included - or a release, and
 when the user asks to review all of the work, the change is everything since the commit the work started from,
 committed or not. Run it in the worktree of the branch being merged, not in the receiving branch. The base is the
-commit named in the plan or the handoff file; else `git merge-base HEAD <the branch the work will be merged into>`
-- for a local merge, that local branch; for a pull request, its target as `origin/<target>` after `git
-fetch` - and never the branch's own upstream, which after a push is the last pushed commit. If
-the base comes out as `HEAD` while the work has commits, ask the user for it. Write the base as the commit hash,
-not the word `HEAD`, so that a commit between rounds does not move it. Measure the change with `git diff <base>`
-in place of `git diff HEAD`. Reviews of single steps do not replace it: a bug where two paths written in different
-steps meet shows only when both are in view.
+commit named in the plan or the handoff file; else `git merge-base HEAD <the branch the work will be merged into>` -
+for a local merge, that local branch; for a pull request, its target as `origin/<target>` after `git fetch` - and
+never the branch's own upstream, which after a push is the last pushed commit. If the base comes out as `HEAD` while
+the work has commits, ask the user for it. In a repository with no commit yet there is nothing to compare branches by:
+the base is the empty tree the script prints. Write the base as the commit hash, not the word `HEAD`, so that a commit
+between rounds does not move it. Measure it with the script's `--base <base>`. Reviews of single steps do not replace
+it: a bug where two paths written in different steps meet shows only when both are in view.
 
 | Tier | When | Review pass | Plan check |
 |---|---|---|---|
@@ -116,9 +131,9 @@ wait for all of them; if the tool refuses one for a limit on running sub-agents,
 Do not run `codex review` from inside the session: in the session's sandbox it fails to start.
 
 **The brief** - for the general and adversarial passes, word for word with the brackets filled. With several groups,
-run one pass per group, all started together; with one group, one pass whose files are all the changed files. In
-every brief below, `<path>` is the absolute path of the repository and `<base>` is the commit hash of `HEAD`, or in a
-final review the base from step 1.
+run one pass per group, all started together; with one group, one pass whose files are all the changed files. In every
+brief below, `<path>` is the absolute path of the repository and `<base>` is the base the script printed - the hash of
+`HEAD`, or of the empty tree where there is no commit yet - or in a final review the base from step 1.
 
 > Review the changes in the repository at `<path>` since `<base>` (`git diff <base>` shows them, uncommitted files
 > included; new files: `git ls-files -o --exclude-standard`). Your part is these files: `<files>`; read any other
@@ -131,9 +146,10 @@ final review the base from step 1.
 > against the contracts of the external APIs, operating-system calls and libraries it relies on, from their
 > documentation or source. `<At the enhanced tier: This change is reviewed at the enhanced tier because <the reason
 > from the tier line>: try to prove it is broken in these directions - <focus> - and reproduce each finding with a
-> script or command, without editing project files. For each finding name the test that should have caught
-> it.>` Report each bug separately: what breaks and on what input, file:line, and how you verified it. Number the
-> findings. Answer in <the user's language>.
+> script or command, without editing project files. For each finding name the test that should have caught it.>` If
+> you cannot do this as written - a file is missing, a command fails, a tool you need is not there - say so in the
+> first line of your answer. Report each bug separately: what breaks and on what input, file:line, and how you
+> verified it. Number the findings. Answer in <the user's language>.
 
 The brief without the bracketed sentence is the general pass; with it, at the enhanced tier, the adversarial pass.
 
@@ -161,18 +177,21 @@ with `fork_turns="none"` and the brief below, then verify its findings (step 3) 
 > or what the project counts as a finding, follow them. First say who can reach the changed code and what input
 > crosses a trust boundary, then check injection (SQL, command, path, template), authentication and authorization
 > bypasses, data of one user or tenant reaching another, secrets in code or logs, unsafe deserialization or eval,
-> cross-site scripting, server-side request forgery, and new or unpinned dependencies. Report only what is reachable:
-> for each finding the path from the input to the harm, file:line, how you verified it, and its level - critical,
-> high, medium or low. Number the findings. Answer in <the user's language>.
+> cross-site scripting, server-side request forgery, and new or unpinned dependencies. If you cannot do this as
+> written - a file is missing, a command fails, a tool you need is not there - say so in the first line of your
+> answer. Report only what is reachable: for each finding the path from the input to the harm, file:line, how you
+> verified it, and its level - critical, high, medium or low. Number the findings. Answer in <the user's language>.
 
 **Plan check** (normal and enhanced). The plan is the one written in this session by `grill`, or named in the
 handoff file, or given by the user. No such plan, or several and none named: skip the check and say so.
 
-> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with the
-> plan in `<plan path>`. Do not change any files. Report only: (a) what the plan asks for that is missing or partial;
-> (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that nothing in the diff or the tests
-> checks. Outside a final review, a criterion the plan says is met after the review is neither missing nor unchecked:
-> leave it out. Quote the plan line and cite file:line. If the change matches the plan, say so in one line.
+> Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with
+> the plan in `<plan path>`. Do not change any files. If you cannot do this as written - a file is missing, a command
+> fails, a tool you need is not there - say so in the first line of your answer. Report only: (a) what the plan asks
+> for that is missing or partial; (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that
+> nothing in the diff or the tests checks. Outside a final review, a criterion the plan says is met after the review
+> is neither missing nor unchecked: leave it out. Quote the plan line and cite file:line. If the change matches the
+> plan, say so in one line. Answer in <the user's language>.
 
 ### When sub-agents are not available
 
@@ -202,7 +221,8 @@ sections into one text, even where it differs from your usual style:
 1. **Bugs**: confirmed and unchecked ones, the most damaging first; a security finding is marked as such, with
    its level. Each: what breaks and on what input,
    `file:line` and the places where the same logic repeats, the mark from step 3.
-2. **Plan check**: missing, extra, unchecked criteria - or that it was skipped and why.
+2. **Plan check**: missing, extra, unchecked criteria - or that it was skipped and why. A part of the plan it found
+   missing is a finding like the others: fixed after the user's yes.
 3. **Quality notes**: briefly; the simplification step will take most of them.
 4. **Not confirmed**: one line each, so the user can disagree.
 
@@ -230,6 +250,14 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    groups (the light tier) all the places are one group, number 1. Drop findings the previous round already reported
    and the user already decided on - except one the fix was meant to remove: if it is still there, it is a bug again.
 
+**The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
+in the review's folder from step 1: a first line `Status: active`, then the round's number, the base and the groups, the
+fixed places, the findings still open with what the user decided on each, the reviewers that did not finish. Write it
+before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
+Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
+are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
+whenever you are not sure which round this is, read it first: the plugin's hook names the state files still active.
+
 In a repeat round the reviewers mark each new bug as ordinary use or a rare coincidence. A finding goes to the list of
 rare ones only when every reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its
 bug, not a test that does not fail without its fix - and it would not lose data, money or access. That list is not
@@ -244,21 +272,22 @@ steps, once for the whole work:
 4. Simplify the change: a sub-agent lists simplifications, and you go through the diff yourself meanwhile. The
    directions, for both: reuse - code that re-implements a helper the codebase already has; simplification -
    duplication, state that can be derived, abstractions with one user, dead code and leftovers of the fixes;
-   efficiency - repeated reads and computation; altitude - a special case where the general rule should change; in
-   the text of skills, prompts and docs, rules repeated or contradicting each other within the text, between mirrored
+   efficiency - repeated reads and computation; altitude - a special case where the general rule should change; in the
+   text of skills, prompts and docs, rules repeated or contradicting each other within the text, between mirrored
    versions and with the README, rules longer than an agent needs, and instructions that make an agent do needless
    calls and reads. Spawn one sub-agent with `fork_turns="none"` and this brief: "Find simplifications in the change
    in the repository at `<path>` since `<base>` (`git diff <base>`, uncommitted files included; new files: `git
    ls-files -o --exclude-standard`). Do not change any files. Do it yourself: do not start a skill or other agents.
-   Read the project's rules first - the instruction files for the changed files (`AGENTS.md`, `AGENTS.override.md`
-   and the like) not already in your context - and keep to them. Look for: `<the directions above>`. Report only
-   changes that keep behaviour and stay inside the change, each separately: file:line, what to change, why the
-   behaviour stays the same. Number them. Answer in <the user's language>." Wait for the sub-agent's list before you
-   edit: your edits would move its line numbers. From the sub-agent's list drop taste - a rewrite with no real gain,
-   such as savings on a path that rarely runs - and anything that changes behaviour or touches code the change did
-   not touch; check each remaining item against the code. Apply those and your own, your own under the same limits:
-   what keeps behaviour and stays inside the change. Without sub-agents, the step is yours alone. Keep the list of
-   the places this step changed, each with its text before and after, taken from your edits.
+   Read the project's rules first - the instruction files for the changed files (`AGENTS.md`, `AGENTS.override.md` and
+   the like) not already in your context - and keep to them. Look for: `<the directions above>`. If you cannot do this
+   as written - a file is missing, a command fails, a tool you need is not there - say so in the first line of your
+   answer. Report only changes that keep behaviour and stay inside the change, each separately: file:line, what to
+   change, why the behaviour stays the same. Number them. Answer in <the user's language>." Wait for the sub-agent's
+   list before you edit: your edits would move its line numbers. From the sub-agent's list drop taste - a rewrite with
+   no real gain, such as savings on a path that rarely runs - and anything that changes behaviour or touches code the
+   change did not touch; check each remaining item against the code. Apply those and your own, your own under the same
+   limits: what keeps behaviour and stays inside the change. Without sub-agents, the step is yours alone. Keep the
+   list of the places this step changed, each with its text before and after, taken from your edits.
 
 5. The project's tests, then one sub-agent with `fork_turns="none"` and the repeat brief for the places the
    simplification changed, with their text before and after and the bracketed check.
@@ -267,14 +296,15 @@ The repeat brief:
 
 > Check the fixes just made in the repository at `<path>`. The fixed places: `<file:line - what was fixed, one per
 > line>`. Do not change any files. Do the review yourself: do not start a review skill or other reviewers. Read the
-> project's rules first - the instruction files Codex would load for the fixed files (`AGENTS.md`, `AGENTS.override.md`
-> and the like) not already in your context, and the files they point to that cover them - and report a fix that breaks
-> them. For each fixed place read the fix, the code that calls it, the code it calls and its tests: check that the fix
-> removes the bug, that nothing that uses it breaks, and that its test would fail without it. `<After a simplification:
-> check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do not review the rest of the
-> change again. Report each bug separately: what breaks and on what input, file:line, and how you verified it. Mark each
-> new bug: it happens in ordinary use, or only in a rare coincidence - then say what has to coincide. Number the
-> findings. Answer in <the user's language>.
+> project's rules first - the instruction files Codex would load for the fixed files (`AGENTS.md`,
+> `AGENTS.override.md` and the like) not already in your context, and the files they point to that cover them - and
+> report a fix that breaks them. For each fixed place read the fix, the code that calls it, the code it calls and its
+> tests: check that the fix removes the bug, that nothing that uses it breaks, and that its test would fail without
+> it. `<After a simplification: check instead that the behaviour stayed the same and nothing that uses it breaks.>` Do
+> not review the rest of the change again. If you cannot do this as written - a file is missing, a command fails, a
+> tool you need is not there - say so in the first line of your answer. Report each bug separately: what breaks and on
+> what input, file:line, and how you verified it. Mark each new bug: it happens in ordinary use, or only in a rare
+> coincidence - then say what has to coincide. Number the findings. Answer in <the user's language>.
 
 If two rounds in a row find only edge cases in the same place, stop and ask the user: simplify the approach or accept
 the limits. After the third repeat round, stop and ask in any case: go on, simplify the approach, or accept what is
@@ -298,7 +328,8 @@ hold in full.
 
 - During the review change nothing but files in `.tmp/`.
 - The tools you run write into the project too: `uv run` leaves `uv.lock` and `.venv`, a test run leaves caches.
-  Before the report compare `git status --short` with the one from step 1, remove what the review itself created
-  outside `.tmp/`, and name it in the report. Leave alone everything that was there before.
+  Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
+  the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
+  Leave alone everything that was there before.
 - Commit and push only on the user's command; a clean review is not that command.
 - Do not lower the tier to save time, and do not raise it for a reason the table does not hold.
