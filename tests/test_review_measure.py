@@ -323,9 +323,12 @@ def test_what_a_file_is_follows_from_its_name_not_from_a_folder_called_docs(tmp_
 
 
 def test_a_reader_names_the_whole_file_name_in_any_alphabet(tmp_path: Path) -> None:
-    app = "open('README.ru.md')\nopen('data/tags.csv')\nopen('заметки.md')\n"
-    root = repo(tmp_path / "p", {"app.py": app, "ru.md": "x\n", "tags.csv": "a\n", "метки.md": "x\n"})
-    for name in ("ru.md", "tags.csv", "метки.md"):
+    # the Russian names are "zametki.md" and "metki.md" in Cyrillic: the second is the end of the first
+    app = "open('README.ru.md')\nopen('data/tags.csv')\nopen('\u0437\u0430\u043c\u0435\u0442\u043a\u0438.md')\n"
+    root = repo(
+        tmp_path / "p", {"app.py": app, "ru.md": "x\n", "tags.csv": "a\n", "\u043c\u0435\u0442\u043a\u0438.md": "x\n"}
+    )
+    for name in ("ru.md", "tags.csv", "\u043c\u0435\u0442\u043a\u0438.md"):
         write(root / name, "changed\n")
     counted = [e["path"] for e in measure(root)["entries"] if e["counted"]]
     assert counted == ["tags.csv"]  # the two others are the ends of longer names; a folder before the name is fine
