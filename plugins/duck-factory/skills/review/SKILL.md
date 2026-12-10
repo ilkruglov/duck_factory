@@ -83,7 +83,7 @@ it: a bug where two paths written in different steps meet shows only when both a
 |---|---|---|---|---|
 | none | no code file changed | - | - | - |
 | light | up to 50 code lines, 1 file, up to 5 call sites, no one-way door | `low` | the group brief | no |
-| normal | everything else | `medium`; `high` with more than one group | the group brief and adversarial, with a focus | yes |
+| normal | everything else | `medium` | the group brief and adversarial, with a focus | yes |
 | enhanced | a one-way door, or a critical path, or over 10 files, or over 20 call sites, or the user asked | `high` | the group brief and adversarial, with a focus | yes |
 | final | a final review (step 1): the tier the table gives for the whole change, at least normal | - (step 2) | per group (step 2), and adversarial since the base | yes |
 | repeat | after fixes from the previous round | - | the repeat brief, with a Claude subagent (step 5) | no |
@@ -104,9 +104,8 @@ For tier "none" say so in one line and stop; only the security pass may follow (
 
 ### Groups
 
-At the normal and enhanced tiers, and in a final review, split the change into groups: they set the level of the
-built-in review (the tier table), the reviewers of a final review (step 2) and those of a repeat round (step 5).
-Every changed file goes to a group: the code files by subsystem - the same directory or module together - and each
+At the normal and enhanced tiers, and in a final review, split the change into groups: they set the reviewers of a
+final review (step 2) and those of a repeat round (step 5). Every changed file goes to a group: the code files by subsystem - the same directory or module together - and each
 test with the code it tests, or with the nearest group. How many groups, counted by code lines and code
 files:
 
@@ -255,7 +254,7 @@ timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --promp
 A limit, no login, a model error or `[codex] Turn failed.`: do not retry and never switch the model. Say it in one line with the reason as Codex gave it, and for the rest of this session review
 with Claude only:
 
-- the built-in review goes one level up (`low` to `medium`, `medium` to `high`; `high` stays `high`);
+- at the light tier the built-in review goes one level up, `low` to `medium`; the other tiers keep theirs;
 - outside a final review, with more than one group, also one Claude subagent with a fresh context and the group brief
   for the whole change;
 - in a final review, only the Claude subagents review the groups;

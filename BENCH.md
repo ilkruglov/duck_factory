@@ -47,6 +47,26 @@ they stay for the final review only. The adversarial review alone is the weakest
 other reviewer did, in five minutes and without Claude tokens. With one Claude reviewer, effort `xhigh`, `high`
 and `medium` found the same important bugs; `medium` used half the tokens.
 
+The Claude reviewers were measured again on 9 and 10 December 2026, every run on Opus 5.5 (`evals/reviewers.py`;
+in November the TypeScript change was reviewed mostly by another model, so the two measurements are not one series).
+The reports were matched by hand against the same list of real bugs. It holds 24 important bugs now; the table above
+was counted when it held 22. One run is a review of both changes.
+
+| Claude reviewer | Runs | Important bugs found, per run | Distinct ones over its runs | Tokens per run |
+|---|---|---|---|---|
+| built-in `medium` | 3 | 6, 5, 4 | 8 | 4.9M |
+| built-in `high` | 3 | 5, 7, 5 | 7 | 11.4M |
+| the brief at effort `medium` | 1 | 3 | 3 | 15.4M |
+| the brief at effort `high` | 1 | 2 | 2 | 18.8M |
+| the brief at effort `low` | 1 | 0 | 0 | 1.7M |
+
+The built-in review found about as many important bugs at `high` as at `medium` - its own runs differ by more than
+the two levels do - for 2.3 times the tokens. One reviewer with the brief found fewer than the built-in review and
+cost more; at `low` it read a part of the files and found no important bug: that level is cheap because it
+reviews little. All the runs together found 8 of the 24. Four of them also reported a real bug the list lacks, which the
+project fixed later: the list is not complete. The bench's count by cited lines saw 1 of the 6 bugs one run found,
+which is why the reports were read.
+
 ## Final review
 
 Reviews of single steps miss what only shows when the whole work is in view. In one real session about twenty

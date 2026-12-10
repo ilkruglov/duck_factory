@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evals"))
 spec = importlib.util.spec_from_file_location("reviewers", ROOT / "evals" / "reviewers.py")
@@ -190,6 +192,43 @@ def test_a_run_that_breaks_is_reported_and_does_not_stop_the_others(tmp_path: Pa
     reviewers.run_all(tmp_path, ["brief-high", "brief-medium"], runs=1, parallel=1, timeout=10, model="opus")
     printed = capsys.readouterr().out
     assert "brief-high #1: BROKE, OSError: Directory not empty" in printed and "brief-medium #1: ok" in printed
+
+
+def test_a_repeat_continues_the_numbers_and_the_low_effort_is_a_variant(tmp_path: Path, monkeypatch, capsys) -> None:
+    # 09.12, the re-measure on Opus 5.5: `brief-low` had never been measured, and a repeat of a variant must not take
+    # the folder of its first run
+    assert "brief-low" in reviewers.VARIANTS
+    low = reviewers.variant_command("brief-low", tmp_path, "BRIEF", tmp_path, model="opus")
+    assert low[low.index("--effort") + 1] == "low"
+    seen = []
+
+    def run_one(case: Path, variant: str, number: int, timeout: int, parallel_groups: bool, model: str) -> dict:
+        seen.append((variant, number))
+        return {"ok": True, "found": [], "findings": 0, "tokens": 0, "cost": 0.0, "seconds": 1}
+
+    monkeypatch.setattr(reviewers, "run_one", run_one)
+    reviewers.run_all(tmp_path, ["brief-low"], runs=2, parallel=1, timeout=10, model="opus", first=2)
+    assert seen == [("brief-low", 2), ("brief-low", 3)] and "brief-low #3: ok" in capsys.readouterr().out
+    reviewers.run_all(tmp_path, ["brief-low"], runs=1, parallel=1, timeout=10, model="opus")
+    assert seen[-1] == ("brief-low", 1)  # the number the run's folder gets, not only the one printed
+
+
+def test_a_run_never_replaces_a_saved_one_and_the_summary_keeps_the_order_of_the_numbers(tmp_path: Path) -> None:
+    # the review of 10.12: a number that exists removed that run's report before the new reviewer started, and run 10
+    # came before run 9 in the summary, which lists what each run found without its number
+    saved = tmp_path / "runs" / "brief-low-2"
+    saved.mkdir(parents=True)
+    (saved / "report.md").write_text("the report of the run", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="brief-low-2"):
+        reviewers.run_one(tmp_path, "brief-low", 2, timeout=10, parallel_groups=False, model="opus")
+    assert (saved / "report.md").read_text(encoding="utf-8") == "the report of the run"
+    for number in (9, 10, 11):
+        folder = tmp_path / "runs" / f"brief-low-{number}"
+        folder.mkdir()
+        (folder / "report.md").write_text("1. nothing cited", encoding="utf-8")
+        result = {"ok": False, "variant": "brief-low", "number": number}
+        (folder / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    assert [run["number"] for run in reviewers.rescore(tmp_path, [])] == [9, 10, 11]
 
 
 def test_the_adversarial_review_of_codex_runs_as_the_skill_runs_it(tmp_path: Path, monkeypatch) -> None:

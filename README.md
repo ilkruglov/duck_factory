@@ -243,7 +243,7 @@ with no commit yet the base is the empty tree, so a new project can be reviewed 
 |---|---|---|---|---|
 | none | no code file changed | - | - | - |
 | light | up to 50 code lines, 1 file, up to 5 call sites, reversible | `low` | the brief | no |
-| normal | everything else | `medium`; `high` with more than one group | the brief and adversarial, with a focus | yes |
+| normal | everything else | `medium` | the brief and adversarial, with a focus | yes |
 | enhanced | a one-way door, a critical path, over 10 files, over 20 call sites, or you asked | `high` | the brief and adversarial, with a focus | yes |
 | final | a final review (below): the tier of the whole change, at least normal | - | per group, and adversarial since the base | yes |
 | repeat | after fixes | - | a short brief on the fixes only, Codex and a Claude subagent at `medium` (below) | no |
@@ -287,8 +287,8 @@ different steps, that disagree ([Final review](BENCH.md#final-review)).
   the tier table, at least normal, and always runs in groups.
 - **Groups.** At the normal and enhanced tiers every changed file goes to a group: code by subsystem, each test with
   the code it tests. One group under 100 code lines or for 1-2 files, two under 500 lines, then one per three files
-  rounded up, from two to four. Outside a final review the groups only set the level of the built-in review
-  (`high` with more than one group) and the pairs of a repeat round; Codex gets the brief for the whole change. In a
+  rounded up, from two to four. Outside a final review the groups set the pairs of a repeat round and,
+  without Codex, one more reviewer; Codex gets the brief for the whole change. In a
   final review each group gets Codex (a `task` with the brief below) and a fresh Claude subagent with the same brief,
   all in parallel, plus Codex's adversarial review with `--base`, which sees the commits only (before the first
   commit, with `--scope working-tree`); the built-in
@@ -410,7 +410,7 @@ after you have seen them and said yes.
 ### Without Codex
 
 A limit, no login or a model error: the skill does not retry and does not switch the model. (A Codex reviewer
-that has given nothing in its time limit - 15 minutes, 30 for the brief on the whole change - is only stopped and reported as not finished.) It says so in one line, raises the built-in review one level (`low` to `medium`, `medium` to `high`; `high` stays),
+that has given nothing in its time limit - 15 minutes, 30 for the brief on the whole change - is only stopped and reported as not finished.) It says so in one line, raises the built-in review of the light tier one level (`low` to `medium`),
 outside a final review adds one Claude subagent with the brief for the whole change when it has more than one group, gives the plan check
 to a subagent with a fresh context, and does not call Codex again in that session unless
 you say it is back.
@@ -749,7 +749,7 @@ What differs from the Claude Code version:
 | light | `low` + Codex with the brief | one general pass |
 | normal | `medium` + Codex with the brief + adversarial Codex + plan check | one general pass + plan check |
 | enhanced | `high` + Codex with the brief + adversarial Codex + plan check | one adversarial pass instead of the general one + plan check |
-| Large change | `high` + Codex with the brief + adversarial Codex, each on the whole change | one sub-agent per group of files |
+| Large change | the reviewers of its tier, each on the whole change | one sub-agent per group of files |
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
 | Simplification at the end | Codex lists, the agent filters the list and adds its own | a fresh sub-agent lists, the agent filters the list and adds its own |
 | `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |

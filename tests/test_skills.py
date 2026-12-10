@@ -976,10 +976,12 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
         if row.startswith("| ") and row.split("|")[1].strip() in ("light", "normal", "enhanced", "final", "repeat")
     }
     assert rows["light"][:2] == ["`low`", "the group brief"]
-    assert rows["normal"][:2] == [
-        "`medium`; `high` with more than one group",
-        "the group brief and adversarial, with a focus",
-    ]
+    # 10.12, three runs of each on Opus 5.5: `high` found 5, 7 and 5 important bugs of 24, `medium` 6, 5 and 4, for
+    # 2.3 times the tokens; the owner kept `high` for the enhanced tier only
+    assert rows["normal"][:2] == ["`medium`", "the group brief and adversarial, with a focus"]
+    groups = between(text, "### Groups", "| Change | Groups |")
+    assert "they set the reviewers of a final review (step 2) and those of a repeat round (step 5)" in groups
+    assert "the level of the built-in review" not in text
     assert rows["enhanced"][:2] == ["`high`", "the group brief and adversarial, with a focus"]
     assert "adversarial since the base" in rows["final"][1]
     assert 'codex-companion.mjs" review' not in text  # Codex's own review found 10 of 22 important bugs, our brief 15
@@ -1002,11 +1004,74 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
     assert "its own brief" not in description(CLAUDE / "review" / "SKILL.md")  # read as Codex's own review
     assert "every tier, outside a final review" in text  # a final review gives Codex a brief per group instead
     assert "Outside a final review both cover every uncommitted file" in text  # --base sees the commits only
-    assert "`high` stays `high`" in without
+    # 10.12, the owner: without Codex the normal tier stays at `medium` too; only the light tier goes up
+    assert (
+        "at the light tier the built-in review goes one level up, `low` to `medium`; the other tiers keep theirs"
+        in without
+    )
+    assert "`medium` to `high`" not in text
     assert "outside a final review, with more than one group, also one Claude subagent" in without
     assert "With more than one group the built-in review runs at `high`" not in text  # said once, in the table
     for readme in ("README.md", "README.ru.md"):
-        assert "review_model" not in (ROOT / readme).read_text(encoding="utf-8"), readme  # no native review runs
+        flat = words(ROOT / readme)
+        assert "review_model" not in flat, readme  # no native review runs
+        assert (
+            "with more than one group)" not in flat
+            and "\u043f\u0440\u0438 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u0438\u0445 \u0433\u0440\u0443\u043f\u043f\u0430\u0445)"
+            not in flat
+        ), readme
+        row = (
+            "| normal | everything else | `medium` |"
+            if readme == "README.md"
+            else "| \u043e\u0431\u044b\u0447\u043d\u0430\u044f | \u0432\u0441\u0451 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u043e\u0435 | `medium` |"
+        )
+        assert row in flat, readme
+        english = readme == "README.md"
+
+        def says(en: str, ru: str, where: str = flat, english: bool = english) -> bool:
+            return (en if english else ru) in where
+
+        # the table of differences from the Codex version names the levels once more
+        assert says(
+            "| Large change | the reviewers of its tier, each on the whole change |",
+            "| \u0411\u043e\u043b\u044c\u0448\u043e\u0435 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 | \u0440\u0435\u0432\u044c\u044e\u0435\u0440\u044b \u0441\u0432\u043e\u0435\u0439 \u0441\u0442\u0443\u043f\u0435\u043d\u0438, \u043a\u0430\u0436\u0434\u044b\u0439 \u043d\u0430 \u0432\u0441\u0451 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 |",
+        ), readme
+        # that row sends the reader to the two rows above it: they hold the reviewers
+        assert says(
+            "| normal | `medium` + Codex with the brief + adversarial Codex + plan check |",
+            "| \u043e\u0431\u044b\u0447\u043d\u0430\u044f | `medium` + Codex \u0441 \u0437\u0430\u0434\u0430\u043d\u0438\u0435\u043c + Codex \u00ab\u0430\u0434\u0432\u043e\u043a\u0430\u0442\u043e\u043c\u00bb + \u0441\u0432\u0435\u0440\u043a\u0430 \u0441 \u043f\u043b\u0430\u043d\u043e\u043c |",
+        ), readme
+        assert says(
+            "| enhanced | `high` + Codex with the brief + adversarial Codex + plan check |",
+            "| \u0443\u0441\u0438\u043b\u0435\u043d\u043d\u0430\u044f | `high` + Codex \u0441 \u0437\u0430\u0434\u0430\u043d\u0438\u0435\u043c + Codex \u00ab\u0430\u0434\u0432\u043e\u043a\u0430\u0442\u043e\u043c\u00bb + \u0441\u0432\u0435\u0440\u043a\u0430 \u0441 \u043f\u043b\u0430\u043d\u043e\u043c |",
+        ), readme
+        assert "`medium` to `high`" not in flat and "`medium` \u0434\u043e `high`" not in flat, readme
+        assert says(
+            "raises the built-in review of the light tier one level (`low` to `medium`)",
+            "\u043f\u043e\u0434\u043d\u0438\u043c\u0430\u0435\u0442 \u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u043e\u0435 \u0440\u0435\u0432\u044c\u044e \u043b\u0451\u0433\u043a\u043e\u0439 \u0441\u0442\u0443\u043f\u0435\u043d\u0438 \u043d\u0430 \u0443\u0440\u043e\u0432\u0435\u043d\u044c (`low` \u0434\u043e `medium`)",
+        ), readme
+        # without Codex a change in several groups also gets a Claude subagent in the first round
+        assert says(
+            "the groups set the pairs of a repeat round and, without Codex, one more reviewer",
+            "\u0433\u0440\u0443\u043f\u043f\u044b \u0437\u0430\u0434\u0430\u044e\u0442 \u043f\u0430\u0440\u044b \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e\u0433\u043e \u043a\u0440\u0443\u0433\u0430 \u0438, \u0431\u0435\u0437 Codex, \u0435\u0449\u0451 \u043e\u0434\u043d\u043e\u0433\u043e \u0440\u0435\u0432\u044c\u044e\u0435\u0440\u0430",
+        ), readme
+        log = words(ROOT / readme.replace("README", "CHANGELOG"))
+        assert says(
+            "`high`, at 2.3 times the tokens of `medium`, found",
+            "`high`, \u043f\u043e\u0442\u0440\u0430\u0442\u0438\u0432 \u0432 2,3 \u0440\u0430\u0437\u0430 \u0431\u043e\u043b\u044c\u0448\u0435 \u0442\u043e\u043a\u0435\u043d\u043e\u0432, \u0447\u0435\u043c `medium`, \u043d\u0430\u0448\u0451\u043b",
+            log,
+        ), readme
+        assert says(
+            "Without Codex the normal tier stays at `medium` too",
+            "\u0411\u0435\u0437 Codex \u043e\u0431\u044b\u0447\u043d\u0430\u044f \u0441\u0442\u0443\u043f\u0435\u043d\u044c \u0442\u043e\u0436\u0435 \u043e\u0441\u0442\u0430\u0451\u0442\u0441\u044f \u043d\u0430 `medium`",
+            log,
+        ), readme
+        bench = words(ROOT / readme.replace("README", "BENCH"))
+        assert (
+            "not a cheaper reviewer" not in bench
+            and "\u043d\u0435 \u0431\u043e\u043b\u0435\u0435 \u0434\u0435\u0448\u0451\u0432\u044b\u0439 \u0440\u0435\u0432\u044c\u044e\u0435\u0440"
+            not in bench
+        ), readme
     rules = between(text, "## Rules", "never go to")
     assert "without the `model` parameter" in rules  # a subagent then runs on the session's model
 

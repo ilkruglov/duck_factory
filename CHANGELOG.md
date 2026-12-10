@@ -5,6 +5,13 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.5 - 2026-12-10
+
+- `review`, the normal tier: the built-in review runs at `medium` whatever the number of groups; `high` stays for the
+  enhanced tier. Without Codex the normal tier stays at `medium` too: only the light tier goes one level up. Measured
+  again on Opus 5.5, three runs of each on two real changes: `high`, at 2.3 times the tokens of `medium`, found 5, 7
+  and 5 of 24 important bugs, and `medium` found 6, 5 and 4 ([BENCH.md](BENCH.md#reviewers)).
+
 ## 0.6.4 - 2026-12-09
 
 - `review` measures a change with a script, `scripts/review_measure.py`: code lines, files, groups, the critical and

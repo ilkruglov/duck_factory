@@ -5,10 +5,11 @@ base) and the change under review uncommitted on top - and `seeds.json` - the kn
 report may cite it at. Every run reviews its own copy of `repo/`.
 
     python3 evals/reviewers.py run <case folder> --model opus --variants brief-xhigh builtin-high --runs 3
+    python3 evals/reviewers.py run <case folder> --model opus --variants brief-medium --runs 2 --first 2   # repeats
     python3 evals/reviewers.py summary <case folder>
 
 Variants: the group brief of the review skill given to one Claude Code reviewer at an effort level (brief-xhigh,
-brief-high, brief-medium) or to one Claude Code reviewer per group of files (groups-xhigh, groups-medium); the built-in /code-review
+brief-high, brief-medium, brief-low) or to one Claude Code reviewer per group of files (groups-xhigh, groups-medium); the built-in /code-review
 (builtin-medium, builtin-high, at the session's own effort); Codex with the group brief (codex-brief), Codex's own
 review (codex-review) and its adversarial review as the skill runs it (codex-adversarial). Claude Code reports its tokens and cost; codex exec prints its own token count.
 """
@@ -36,6 +37,7 @@ VARIANTS = (
     "brief-xhigh",
     "brief-high",
     "brief-medium",
+    "brief-low",
     "builtin-medium",
     "builtin-high",
     "codex-brief",
@@ -261,8 +263,8 @@ def collect(root: Path, out: Path) -> None:
 def run_one(case: Path, variant: str, number: int, timeout: int, parallel_groups: bool, model: str) -> dict:
     """Copy the case, run the variant on the copy, then move the copy next to the result, score it and save both."""
     out = case / "runs" / f"{variant}-{number}"
-    if out.exists():
-        shutil.rmtree(out)
+    if out.exists():  # a saved run is never replaced: its report may be the only copy
+        raise FileExistsError(f"{out} holds a run already: remove it, or number this run with --first")
     out.mkdir(parents=True)
     root = copy_case(case)
     env = dict(os.environ, CARGO_TARGET_DIR=str(root.parent / "target"))  # builds stay out of the reviewed tree
@@ -283,7 +285,12 @@ def run_one(case: Path, variant: str, number: int, timeout: int, parallel_groups
 def rescore(case: Path, seeds: list[dict]) -> list[dict]:
     """Every run of the case scored again from its saved report and copy: a change of the scoring needs no new runs."""
     runs = []
-    for path in sorted((case / "runs").glob("*/result.json")):
+
+    def by_number(path: Path) -> tuple[str, int]:
+        variant, _, number = path.parent.name.rpartition("-")
+        return variant, int(number) if number.isdigit() else 0
+
+    for path in sorted((case / "runs").glob("*/result.json"), key=by_number):  # run 9 before run 10
         result = json.loads(path.read_text(encoding="utf-8"))
         report = (path.parent / "report.md").read_text(encoding="utf-8")
         found = score(seeds, path.parent / "repo", report) if result["ok"] else []
@@ -328,9 +335,11 @@ def adds(runs: list[dict], extra: str, base: str) -> list[str]:
     return sorted({title for r in runs if r["variant"] == extra and r["ok"] for title in r["found"]} - seen)
 
 
-def run_all(case: Path, variants: list[str], runs: int, parallel: int, timeout: int, model: str) -> None:
-    """Every variant `runs` times, `parallel` at once. A run that breaks is reported and the others go on: its
-    reviewer's answer stays in its folder."""
+def run_all(
+    case: Path, variants: list[str], runs: int, parallel: int, timeout: int, model: str, first: int = 1
+) -> None:
+    """Every variant `runs` times, numbered from `first`, `parallel` at once. A run that breaks is reported and the
+    others go on: its reviewer's answer stays in its folder."""
     lock = threading.Lock()
 
     def job(item: tuple[str, int]) -> None:
@@ -348,7 +357,7 @@ def run_all(case: Path, variants: list[str], runs: int, parallel: int, timeout: 
             print(line, flush=True)
 
     with ThreadPoolExecutor(max_workers=parallel) as pool:
-        list(pool.map(job, [(variant, n) for n in range(1, runs + 1) for variant in variants]))
+        list(pool.map(job, [(variant, n) for n in range(first, first + runs) for variant in variants]))
 
 
 def main() -> None:
@@ -358,6 +367,7 @@ def main() -> None:
     running.add_argument("case", type=Path)
     running.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS))
     running.add_argument("--runs", type=int, default=3)
+    running.add_argument("--first", type=int, default=1, help="the number of the first run; a number in use is refused")
     running.add_argument("--parallel", type=int, default=3, help="runs at once; 1 for a case whose tests share state")
     running.add_argument("--timeout", type=int, default=2700, help="seconds per reviewer")
     running.add_argument("--model", required=True, help="the Claude model of every claude -p run, such as opus")
@@ -366,7 +376,7 @@ def main() -> None:
     args = parser.parse_args()
     case = args.case.resolve()
     if args.action == "run":
-        run_all(case, args.variants, args.runs, args.parallel, args.timeout, args.model)
+        run_all(case, args.variants, args.runs, args.parallel, args.timeout, args.model, args.first)
     seeds = json.loads((case / "seeds.json").read_text(encoding="utf-8"))
     runs = rescore(case, seeds)
     for row in summary(runs, len(seeds)):
