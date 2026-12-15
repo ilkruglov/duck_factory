@@ -40,6 +40,29 @@ Code plugin only. The commit messages hold the measurements and the reasons in f
   request about `CLAUDE.md` alone starts no other document. The part says what the file holds and how it is checked:
   commands checked against the project's files and CI, `Critical paths` and `Security paths` only for lists you
   confirmed, no secrets, personal preferences or local paths.
+- `review` in Codex got the same rule of rounds, and more: after the first fixes another round runs only for the fixes
+  of a confirmed bug of ordinary use, a failed fix, a security risk, broken core behaviour or a risk to data, money or
+  access, and only for those fixes and their groups; a clean round closes the review without a vote. The list of rare
+  cases is one numbered question - which to verify and fix: all, some or none. A request for a report only gets the
+  report with no question, offer, fix or simplification, and the simplification and its check run only when there is
+  something to simplify. Pending questions are written to `state.md` before they are asked and matched with your latest
+  messages after a compaction or a resume.
+- In Codex, outside Plan mode, `grill` and `review` wait for your answer in the same turn where the session takes
+  replies mid-turn: a receipt or a timeout is not an answer, a question still waiting is not sent again, and where
+  waiting is not possible the full report stays in the final message with only the unresolved questions under it.
+  `grill` no longer opens with a note about Plan mode, keeps the whole scope of a proposal you accepted, sums up a list
+  approved wholesale without a question, and never asks twice for the same approval.
+- The `docs` skill of Codex got a part on the project's instructions. The file is the first present of
+  `AGENTS.override.md`, `AGENTS.md` and the names in `project_doc_fallback_filenames`, and a standard file is never
+  created over an active fallback. In a new code project a short `AGENTS.md` is written after the plan is approved and
+  before the first test, from what the plan settled, and set right by the code before the review; in a project with code
+  the agent shows a draft or a diff and writes nothing before your approval. In a new project the review checks these
+  instructions too, and the lists of critical and security paths are read from the same files, nested ones with
+  `--critical-in` and `--security-in`.
+- Before a commit you ordered, Codex stages only the intended changes, pins the staged tree with `git write-tree`, runs
+  the project's checks on that tree - in a separate checkout when other work lies in the working tree - and checks the
+  commit's tree against the tested one. The reminder of `review_state.py` names at most three reviews of each kind, the
+  newest first, shows the age of old records without closing them and skips a review folder reached through a symlink.
 - The new rules were checked on Opus with short scenarios on a prepared review state, three fresh sessions on the old
   and on the new text each. A clean third repeat round: 1 of 3 stopped and asked before, none after. A fixed rare case:
   3 of 3 started a new round before, none after. A fixed bug of ordinary use starts a new round, and a fix that did not
