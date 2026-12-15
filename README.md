@@ -825,7 +825,7 @@ path in `state.md` and reports a skipped check if the choice remains ambiguous.
 In each project directory the Codex sync hook pairs `CLAUDE.md` with `AGENTS.override.md` when present,
 otherwise with `AGENTS.md`. In the personal profile, blank overrides are skipped.
 
-In Codex, `review` counts callers in untracked files too. For nested lists pass the directory relative to the repository
+Both plugins count callers in untracked files. For nested lists pass the directory relative to the repository
 root and the original pattern. `--critical-in api '/auth.py'` matches `api/auth.py`. `--security-in api '*.sql'`
 matches SQL files at any depth under `api/`. Use `--critical` and `--security` at the root. A nested pattern
 like `--secret.py` keeps its scope. If a name looks like an option or an abbreviation, use `./` before a directory or
@@ -845,7 +845,7 @@ for those items.
 commits or parallel work it uses an isolated checkout with a matching index. It preserves other changes
 and verifies the final commit against the tested tree before sharing the hash.
 
-On resume Codex prioritizes active reviews over incomplete closures. Each handler returns at most
+On resume both plugins prioritize active reviews over incomplete closures. Each handler returns at most
 three paths, newest first within each group. After compaction separate handlers list active and incorrectly
 closed reviews. They show the age of older records without closing them and skip symlinks in the review
 path. A blank line before `Review state: 1` does not hide unfinished work under `Status: done`.
