@@ -316,15 +316,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--code", action="append", default=[], metavar="PATH", help="count this file as code")
     parser.add_argument("--not-code", action="append", default=[], metavar="PATH", help="do not count this file")
     parser.add_argument("--json", action="store_true")
-    # Older argparse versions mistake dash-prefixed operands for options. Protect literal
-    # directory names with ./ and escape a leading dash in the Git pattern.
+
+    # Python versions disagree about option-like operands of nargs=2. Protect literal
+    # names without consuming a real option when a directory or pattern was omitted.
+    def is_option(token: str) -> bool:
+        if token == "--":
+            return True
+        if not token.startswith("--"):
+            return False
+        name, equals, _ = token.partition("=")
+        # Keep argparse's exact names and unique long-option abbreviations. A flag
+        # without an operand cannot take "=value", so --json=old.txt is a filename.
+        options = parser._option_string_actions
+        matches = [name] if name in options else [key for key in options if key.startswith(name)]
+        return len(matches) == 1 and (not equals or options[matches[0]].nargs != 0)
+
     tokens = list(sys.argv[1:] if argv is None else argv)
-    for i, option in enumerate(tokens[:-2]):
-        if option in ("--critical-in", "--security-in"):
-            if tokens[i + 1].startswith("-") and not tokens[i + 1].startswith("--"):
-                tokens[i + 1] = "./" + tokens[i + 1]
-            if tokens[i + 2].startswith("-") and not tokens[i + 2].startswith("--"):
-                tokens[i + 2] = "\\" + tokens[i + 2]
+    for i, option in enumerate(tokens):
+        if option not in ("--critical-in", "--security-in"):
+            continue
+        operands = tokens[i + 1 : i + 3]
+        if len(operands) != 2 or any(is_option(arg) for arg in operands):
+            parser.error(f"argument {option}: expected 2 arguments")
+        directory, pattern = operands
+        if directory.startswith("-"):
+            tokens[i + 1] = "./" + directory
+        if pattern.startswith("-"):
+            tokens[i + 2] = "\\" + pattern
     args = parser.parse_args(tokens)
     code, top, _ = run(args.root, "rev-parse", "--show-toplevel") if args.root.is_dir() else (1, "", "")
     if code:

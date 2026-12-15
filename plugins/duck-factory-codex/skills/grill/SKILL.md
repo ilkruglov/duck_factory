@@ -21,12 +21,19 @@ language - the next search for earlier decisions looks for them.
 `git status`. If the working tree holds the work of another task that the user has accepted but not committed - its
 plan says `Status: done`, or the user said so - first ask whether to commit it: otherwise the review of the new task
 reads both. Commit only on the user's command; in a plan mode that forbids changes, commit after leaving it.
+For an authorized commit of accepted work, follow the commit checks in the Codex `review` skill.
+Do not repeat a completed review of unchanged work.
 
 **Settle what to do before how.** Start from what the user already authorized. Tasks named one by one are settled.
 When the user accepts a concrete proposal, keep the whole agreed scope, even if the proposal was yours.
 “Do all of it” about a single, explicit list settles every item. Do not offer to drop one or ask whether
 to do it at all. This lets you prepare the plan. It does not approve an unseen full plan, unrelated work,
 a commit or a release.
+
+For a list accepted wholesale, before the first design question (or before the plan if none remain),
+give one short summary without asking for approval again. Name what you took, the size of each task
+in files or components and which one you would postpone, if any. Keep it in scope unless the user
+changes the list. A partial selection settles just the named items.
 
 If a wholesale “do everything” could refer to different lists, or you inferred work the user has not accepted,
 ask only about the unresolved scope before discussing implementation. Give the benefit and how large it

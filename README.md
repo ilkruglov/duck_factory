@@ -58,6 +58,8 @@ Lines for your `AGENTS.override.md` or `AGENTS.md`, so the skills run by themsel
   unclear goal): first the `grill` skill, then code.
 - After your own finished code change, before the report and a commit: the `review` skill, once. When you were
   started as the reviewer of someone else's diff, the skill is not needed: just review.
+- When asked to commit work already reviewed, use the `review` commit checks even in a new session.
+  Do not repeat the review of unchanged work.
 - A change that touches what a project document describes, or an edit of `AGENTS.md`, a rule or `docs/`: the
   `docs` skill, in the same change.
 ```
@@ -359,6 +361,7 @@ you can also ask for it at any review, and then it runs without a question. It i
 again in a repeat round. In Claude Code the question comes right after the other checks start, so the pass runs
 alongside them. In Codex and in headless Claude Code, the agent offers the pass at the end of the report
 and asks separately about fixes. If you approve both, the security pass runs first.
+For a report-only request in Codex, the agent skips the offer and includes a security pass only if requested.
 
 The pass is one more reviewer - a Codex task, or a fresh Claude subagent without Codex - with its own brief. It
 reads the project's rules and its `SECURITY.md` files, if any (the nearest to the changed file wins), and follows
@@ -762,13 +765,14 @@ What differs from the Claude Code version:
 | The boundary of the work in the plan | a `Not touching` section | a `Scope` section: what the work covers (the Codex model does not write what stays unchanged) |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
 | Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |
-| The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, asked about at the end of the report |
+| The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, offered at the end of the report unless you asked for a report only |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the active file in each directory, chosen from `AGENTS.override.md`, `AGENTS.md` and `project_doc_fallback_filenames` in that order |
 | Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
 
-When you accept a concrete proposal in full, `grill` asks only about remaining decisions. Approving
-scope allows the agent to prepare a plan. Code changes still require approval of the full plan itself.
+When you approve a whole list, `grill` summarizes the tasks, their size and what it would postpone before
+asking about the design. It keeps the agreed scope without another vote. Code changes still require your
+approval of the full plan.
 
 ### Project instructions in Codex
 
@@ -796,20 +800,33 @@ On resume, `review` checks the change against the plan that `grill` matched to t
 path in `state.md` and reports a skipped check if the choice remains ambiguous.
 
 In each project directory the Codex sync hook pairs `CLAUDE.md` with `AGENTS.override.md` when present,
-otherwise with `AGENTS.md`. In the personal profile, blank overrides are skipped. For nested lists, pass
-the repository-relative directory and original pattern to the measurement script. For example,
-`--critical-in api '/auth.py'` matches `api/auth.py` and `--security-in api '*.sql'` matches SQL files
-at any depth under `api/`. Root rules still use `--critical` and `--security`.
+otherwise with `AGENTS.md`. In the personal profile, blank overrides are skipped.
 
-In Codex, `review` counts callers in untracked files too. One repeat checks approved fixes. Another
-independent pass is reserved for a substantial regression. Failed fixes stay open. Rare cases with no
-material consequences are listed in the final report without a separate question. Security risks and
-broken core behavior are checked regardless of frequency. Fixing findings still requires your approval.
+In Codex, `review` counts callers in untracked files too. For nested lists pass the directory relative to the repository
+root and the original pattern. `--critical-in api '/auth.py'` matches `api/auth.py`. `--security-in api '*.sql'`
+matches SQL files at any depth under `api/`. Use `--critical` and `--security` at the root. A nested pattern
+like `--secret.py` keeps its scope. If a name looks like an option or an abbreviation, use `./` before a directory or
+escape the first dash in a pattern, as in `--critical-in api '\--json'`.
 
-On resume, `SessionStart` reminds the agent of active reviews. On resume and after compaction it also
-flags `Status: done` if the `Review state: 1` header in `.tmp/review/<run>/state.md` is incomplete or
-indicates unfinished work. This read-only check returns up to three paths without report text. Older
-records use only the status.
+Codex checks the first approved fixes. Later rounds cover only repairs of confirmed ordinary bugs,
+failed fixes, security risks, broken core behavior or risks to data, money or access. Choose all, some
+or none of the rare cases in one question. The choice authorizes verification and repair of confirmed
+items unless you request verification alone. Rare cases and test-only gaps get local checks and the
+full suite without another independent round.
+
+**Report only.** Codex lists findings and open choices without asking questions or queuing repairs.
+Once required checks finish it closes the review. A later request to fix selected findings reopens it
+for those items.
+
+**Before an authorized commit**, the agent checks the exact staged tree, including new files. For partial
+commits or parallel work it uses an isolated checkout with a matching index. It preserves other changes
+and verifies the final commit against the tested tree before sharing the hash.
+
+On resume Codex prioritizes active reviews over incomplete closures. Each handler returns at most
+three paths, newest first within each group. After compaction separate handlers list active and incorrectly
+closed reviews. They show the age of older records without closing them and skip symlinks in the review
+path. A blank line before `Review state: 1` does not hide unfinished work under `Status: done`.
+The hooks leave `.tmp/review/<run>/state.md` untouched and never include report text.
 
 With `codex-skill-restore` installed, waiting for an answer keeps the skill active. After compaction
 `docs` reopens the guide for the current mode if its text is missing from context.

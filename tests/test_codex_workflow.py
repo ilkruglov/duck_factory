@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -39,12 +40,54 @@ def test_review_can_finish_without_a_question() -> None:
     text = instructions("review")
     assert "stop and ask in any case" not in text
     assert "A clean round never needs a closing vote" in text
-    assert "only for a substantial regression" in text
+    assert "only for a substantial regression" not in text
+    stop = text.split("**When to stop.**")[1].split("**The state of the review**")[0]
+    assert "a confirmed bug of ordinary use" in stop and "a failed fix" in stop
+    assert "Repeat only for those fixes" in stop
+    assert "Rare cases and test-only gaps do not trigger another round" in stop
     assert "Only if step 4 changed files" in text
-    assert "without asking the user to accept them" in text
+    assert "without asking the user to accept them" not in text
+    rare = text.split("In a repeat round the reviewers mark")[1].split("When a round leaves")[0]
+    assert "one numbered question" in rare and "all, selected items or none" in rare
+    assert "which to verify and fix if confirmed" in rare
+    assert "Record one pending decision until the user chooses" in rare
+    assert "unless the user has limited consent to verification" in rare
+    assert "Verify each selected item before fixing it" in rare
+    assert "Never infer acceptance from report-only mode" in rare
     assert "every pass was made by the same model" not in text
     assert "actual model and reasoning effort" in text
     assert "`AGENTS.override.md`" in text.split("**Critical paths**")[1].split("**Final review.**")[0]
+
+
+def test_report_only_finishes_without_queuing_repairs_or_questions() -> None:
+    text = instructions("review")
+    security = text.split("**Security pass - only after the user says yes.**")[1].split("> Look for security")[0]
+    assert "skip the offer" in security and "explicitly requested" in security
+    report = text.split("## 4. Report")[1].split("## 5.")[0]
+    assert "Report only" in report and "ask no questions" in report and "unresolved choices" in report
+    state = text.split("Count unanswered required questions")[1].split("In a repeat round")[0]
+    assert "no pending decisions or fixes" in state and "Simplification: skipped" in state
+    assert "Keep incomplete required checks pending" in state
+    assert "write `Status: done` before returning the report" in state
+    assert "reopen the review" in state and "only for the authorized findings" in state
+
+
+def test_commit_checks_use_the_intended_index() -> None:
+    rules = instructions("review").split("## Rules")[1]
+    assert "only on the user's command" in rules
+    assert "git diff --cached --check" in rules and "git write-tree" in rules
+    assert "isolated checkout" in rules and "matching index" in rules
+    assert "Recheck the tree" in rules and "preserve unrelated staged and unstaged changes" in rules
+    assert "provisional" in rules and "amend" in rules
+    assert "Verify the resulting commit's tree against the tested tree" in rules
+    description = instructions("review").split("---")[1]
+    assert "already reviewed" in description and "commit" in description
+    entry = instructions("review").split("## 1.")[0]
+    assert "verify the reviewed scope against the intended changes" in entry
+    assert "If it matches, use only the commit checks" in entry
+    assert "Review any new changes first" in entry
+    first = instructions("grill").split("**Finished work first.**")[1].split("**Settle what")[0]
+    assert "commit checks" in first and "`review`" in first
 
 
 def test_review_preserves_open_decisions() -> None:
@@ -59,6 +102,10 @@ def test_review_preserves_open_decisions() -> None:
 def test_grill_honors_a_concrete_yes_and_keeps_approval_boundaries() -> None:
     text = instructions("grill")
     assert "accepts a concrete proposal" in text
+    accepted = text.split("**Settle what to do before how.**")[1].split("If a wholesale")[0]
+    assert "before the first design question" in accepted
+    assert "size of each task" in accepted and "would postpone" in accepted
+    assert "without asking for approval again" in accepted
     assert "ask only about the unresolved scope" in text
     assert "Until the user approves a full plan" in text
     assert "say once, as the interview starts" not in text
@@ -83,6 +130,12 @@ Simplification: done
 """
 
 
+def project_root(root: Path) -> None:
+    """Stop hook discovery before reaching the surrounding checkout when TMPDIR is in the project."""
+    (root / ".git").mkdir(parents=True, exist_ok=True)
+    (root / ".git/HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+
+
 def put_state(root: Path, name: str, content: str) -> Path:
     path = root / ".tmp" / "review" / name / "state.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,17 +143,18 @@ def put_state(root: Path, name: str, content: str) -> Path:
     return path
 
 
-def reminder(cwd: Path, source: str = "resume", event: str = "SessionStart") -> str:
+def reminder(cwd: Path, source: str = "resume", event: str = "SessionStart", *, script: Path = SCRIPT) -> str:
     proc = subprocess.run(
-        [sys.executable, "-I", "-B", str(SCRIPT)],
+        [sys.executable, "-I", "-B", str(script)],
         cwd=cwd,
         input=json.dumps({"hook_event_name": event, "source": source, "cwd": str(cwd)}),
-        text=True,
+        encoding="utf-8",
         capture_output=True,
         check=True,
     )
     assert proc.stderr == ""
-    assert len(proc.stdout.encode()) <= 4096
+    limit = 4096 if script == SCRIPT else 19000
+    assert len(proc.stdout.encode()) <= limit
     return proc.stdout
 
 
@@ -120,6 +174,7 @@ def test_codex_review_state_handler_is_registered() -> None:
     "open_field", ["Pending decisions: 1", "Open fixes: 2", "Pending checks: 1", "Simplification: pending"]
 )
 def test_review_state_conflicts(tmp_path: Path, source: str, open_field: str) -> None:
+    project_root(tmp_path)
     key = open_field.split(":")[0]
     content = re.sub(rf"(?m)^{key}: .*", open_field, HEADER) + "\nPRIVATE details"
     path = put_state(tmp_path, "X12", content)
@@ -130,6 +185,7 @@ def test_review_state_conflicts(tmp_path: Path, source: str, open_field: str) ->
 
 
 def test_resume_only_for_active_including_legacy(tmp_path: Path) -> None:
+    project_root(tmp_path)
     put_state(tmp_path, "legacy", "# review\n\n**Status:** active\nRound: 2\n")
     put_state(tmp_path, "current", HEADER.replace("Status: done", "Status: active"))
     put_state(tmp_path, "closed", "Status: done\nRound: 3\nPending decisions: 2\n")
@@ -143,6 +199,7 @@ def test_resume_only_for_active_including_legacy(tmp_path: Path) -> None:
 
 
 def test_review_state_untrusted_body_and_paths(tmp_path: Path) -> None:
+    project_root(tmp_path)
     put_state(tmp_path, "incomplete", "Status: done\nReview state: 1\nRound: 2\n")
     put_state(tmp_path, "malformed", HEADER.replace("Open fixes: 0", "Open fixes: SECRET"))
     put_state(tmp_path, "ignored", HEADER + "\nStatus: active\n")
@@ -175,18 +232,21 @@ def test_review_state_nearest_repo_and_limit(tmp_path: Path) -> None:
     assert all(f"recent{i}/state.md" in text for i in (4, 3, 2))
 
 
-@pytest.mark.parametrize("suffix", ["", "\n", "\n\n", "\nFirst round results"])
+@pytest.mark.parametrize("suffix", ["", "\n", "\n\n", "\nFirst round results", " \t\n", "\t ", " \t\r\n"])
 def test_completed_review_can_end_at_header(tmp_path: Path, suffix: str) -> None:
+    project_root(tmp_path)
     put_state(tmp_path, "complete", HEADER + suffix)
     assert reminder(tmp_path) == ""
 
 
 def test_duplicate_pending_field_is_not_a_clean_close(tmp_path: Path) -> None:
+    project_root(tmp_path)
     put_state(tmp_path, "repeated", HEADER + "Pending decisions: 1\n")
     assert "repeated/state.md" in reminder(tmp_path, "compact")
 
 
 def test_review_template_round_trip(tmp_path: Path) -> None:
+    project_root(tmp_path)
     skill = (SKILLS / "review/SKILL.md").read_text(encoding="utf-8")
     template = skill.split("```text\n", 1)[1].split("```", 1)[0]
     path = put_state(tmp_path, "fromSkill", template)
@@ -293,11 +353,19 @@ def test_scoped_paths_must_be_repo_relative(tmp_path: Path, folder: str) -> None
         ("api", ["*.py", "!#generated.py"], {"api/dir/x.py", "api/sub/dir/x.py", "api/sub/-secret.py"}),
         ("api", ["-secret.py"], {"api/sub/-secret.py"}),
         ("-api", ["*.py"], {"-api/auth.py"}),
+        ("api", ["--secret.py"], {"api/sub/--secret.py"}),
+        ("--api", ["--*.py"], {"--api/--auth.py"}),
+        ("api", ["--json=old.txt"], {"api/sub/--json=old.txt"}),
+        ("api", [r"\--json"], {"api/sub/--json"}),
     ],
 )
 def test_nested_patterns_match_git(tmp_path: Path, folder: str, patterns: list[str], expected: set[str]) -> None:
     """Use a real nested .gitignore as the oracle without hiding files from the measurement."""
     names = ["api/dir/x.py", "api/sub/dir/x.py", "api/sub/#generated.py", "api/sub/-secret.py", "-api/auth.py"]
+    if folder.startswith("--") or patterns[0].startswith("--"):
+        names.extend(["api/sub/--secret.py", "--api/--auth.py", "web/--secret.py"])
+    if "=" in patterns[0] or patterns[0].startswith("\\--"):
+        names.extend(["api/sub/--json", "api/sub/--json=old.txt", "web/--json=old.txt"])
     reference = tmp_path / "oracle"
     repo = tmp_path / "change"
     for root in (reference, repo):
@@ -335,3 +403,95 @@ def test_sync_section_covers_personal_override(name: str) -> None:
     section = " ".join(guide.split(heading)[1].split("###", 1)[0].split())
     assert "`$CODEX_HOME/AGENTS.override.md`" in section
     assert stale_claim not in section
+
+
+@pytest.mark.parametrize("source", ["resume", "compact"])
+def test_old_reviews_remain_visible_with_age(tmp_path: Path, source: str) -> None:
+    project_root(tmp_path)
+    for name, status in (("active", "active"), ("unfinished", "done")):
+        path = put_state(
+            tmp_path,
+            name,
+            HEADER.replace("Status: done", f"Status: {status}").replace("Open fixes: 0", "Open fixes: 1"),
+        )
+        old = time.time() - 180 * 86400
+        os.utime(path, (old, old))
+    put_state(tmp_path, "recent", "Status: active\n")
+    out = reminder(tmp_path, source) + "\n" + reminder(tmp_path, source, script=SCRIPT.with_name("context_hooks.py"))
+    out = out.replace("\\", "/")
+    for name in ("active", "unfinished", "recent"):
+        (line,) = [s for s in out.splitlines() if f"/{name}/state.md" in s]
+        assert ("days ago" in line) == (name != "recent")
+
+
+def test_active_review_precedes_newer_inconsistent_closures(tmp_path: Path) -> None:
+    project_root(tmp_path)
+    for n in range(4):
+        text = "Status: active" if n == 0 else HEADER.replace("Pending checks: 0", "Pending checks: 1")
+        f = put_state(tmp_path, f"r{n}", text)
+        os.utime(f, (1700000000 + n, 1700000000 + n))
+    out = reminder(tmp_path)
+    assert re.findall(r"(r\d)/state.md", out) == ["r0", "r3", "r2"]
+    assert re.findall(r"(r\d)/state.md", reminder(tmp_path, "compact")) == ["r3", "r2", "r1"]
+
+
+@pytest.mark.parametrize("gap", ["\n", " \t\n\n"])
+def test_blank_lines_before_review_header(tmp_path: Path, gap: str) -> None:
+    project_root(tmp_path)
+    text = HEADER.replace("Review state:", gap + "Review state:")
+    put_state(tmp_path, "ok", text + " \t\nThe report follows.")
+    put_state(tmp_path, "pending", text.replace("Open fixes: 0", "Open fixes: 1"))
+    put_state(tmp_path, "old", "Status: done\n\nHistory:\nReview state: 1\nOpen fixes: 1")
+    for source in ("resume", "compact"):
+        out = reminder(tmp_path, source)
+        assert "pending/state.md" in out and "ok/state.md" not in out and "old/state.md" not in out
+
+
+@pytest.mark.parametrize("component", [".tmp", ".tmp/review", ".tmp/review/run", ".tmp/review/run/state.md"])
+def test_review_hooks_skip_linked_paths(tmp_path: Path, component: str) -> None:
+    project = tmp_path / "project"
+    project_root(project)
+    put_state(tmp_path / "target", "run", "Status: active\n")
+    link = project / component
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        link.symlink_to(tmp_path / "target" / component, target_is_directory=link.name != "state.md")
+    except OSError as exc:
+        pytest.skip(str(exc))
+    assert reminder(project) == ""
+    hooks = SCRIPT.with_name("context_hooks.py")
+    assert reminder(project, "compact", script=hooks) == ""
+    summary = reminder(project, "compact", "PreCompact", script=hooks)
+    assert "run/state.md" not in summary.replace("\\", "/")
+
+
+@pytest.mark.parametrize("flag", ["--json", "--security-in", "--critical", "--base", "--js", "--cod=api/auth.py"])
+def test_incomplete_nested_option_does_not_consume_flags(tmp_path: Path, flag: str) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        measure_scoped(tmp_path, "--critical-in", "api", flag)
+    assert error.value.returncode == 2 and b"expected 2 arguments" in error.value.stderr
+
+
+def test_review_order_preserves_nanoseconds(tmp_path: Path) -> None:
+    project_root(tmp_path)
+    for index, name in enumerate("dcba"):
+        path = put_state(tmp_path, name, "Status: active")
+        stamp = 1700000000000000000 + index
+        os.utime(path, ns=(stamp, stamp))
+        if path.stat().st_mtime_ns != stamp:
+            pytest.skip("This filesystem rounds nanosecond timestamps")
+    for output in (reminder(tmp_path), reminder(tmp_path, "compact", script=SCRIPT.with_name("context_hooks.py"))):
+        assert re.findall(r"/([a-d])/state.md", output.replace("\\", "/")) == ["a", "b", "c"]
+
+
+def test_compaction_preserves_legacy_review_folders(tmp_path: Path) -> None:
+    project_root(tmp_path)
+    names = ("run.1", "two words", "\u0442\u0435\u0441\u0442")
+    for name in names:
+        put_state(tmp_path, name, "Status: active")
+    for event in ("PreCompact", "SessionStart"):
+        shown = reminder(tmp_path, "compact", event, script=SCRIPT.with_name("context_hooks.py"))
+        for name in names:
+            assert f"/{name}/state.md" in shown.replace("\\", "/")
+    assert reminder(tmp_path) == ""  # resume still accepts only generated run names

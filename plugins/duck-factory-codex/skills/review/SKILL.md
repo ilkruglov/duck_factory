@@ -1,18 +1,22 @@
 ---
 name: review
-description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies findings by impact, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
+description: Use after finishing a code change, before the report and before a commit - the one code review to run. Also use for commit requests on already reviewed work, including in a new session. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies findings by impact, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 9000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 9500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
 One review for a finished change. It finds problems and proves them; it changes no files. Write everything the
 user reads in the user's language, the tier names, marks and section titles below included.
 
+For a commit request on already reviewed work, verify the reviewed scope against the intended changes.
+If it matches, use only the commit checks under Rules, even in a new session. Review any new changes first.
+
 Run it once, when the change is finished: before the report and before a commit, not after every intermediate
 edit. Start the state file in step 5 as soon as the tier is known, even before a first report. On resumption
-read that file and continue the unfinished step. A report-only request authorizes no changes to the reviewed files.
+read that file and continue the unfinished step. For a report-only request,
+apply the exception in step 4 throughout, including to security offers and closing the state file.
 
 ## 1. Measure the change and pick the tier
 
@@ -96,7 +100,7 @@ it: a bug where two paths written in different steps meet shows only when both a
 | normal | everything else | general | yes |
 | enhanced | a one-way door, or a critical path, or over 10 files, or over 20 call sites, or the user asked | adversarial, instead of general | yes |
 | final | a final review (step 1): the tier the table gives for the whole change, at least normal | general or adversarial, per group | yes |
-| repeat | after fixes from the previous round | the repeat brief (step 5) | no |
+| repeat | after the first fixes and qualifying later fixes (step 5) | the repeat brief (step 5) | no |
 
 A one-way door outweighs every other sign. In doubt between two tiers, take the higher.
 
@@ -191,7 +195,9 @@ On measured diffs the adversarial pass found the same bugs as the general one an
 times longer; what it adds is a reproduction for every finding and the gaps in the tests. That is what a one-way
 door needs, and why it is not run on everything.
 
-**Security pass - only after the user says yes.** Offer it in a final review and when the change touches a security
+**Security pass - only after the user says yes.** For report-only requests skip the offer. Include an
+explicitly requested security pass even in report-only mode. Use a completed pass for this scope once.
+Otherwise offer it in a final review and when the change touches a security
 path (step 1), once per piece of work: not again in a repeat round, whatever the answer was. Run it without a
 question when the user asked for it. Offer it at the end of the report (step 4): why it is offered (a final review,
 or the security paths the change touches, by name) and that it is one more sub-agent. On yes, spawn one sub-agent
@@ -266,11 +272,16 @@ State what was not covered, including tests and platforms. Give the actual model
 each pass when visible. Label requested settings separately when execution details are unknown. Mention
 shared blind spots if all passes used one model. Respect the user's model restrictions in every pass.
 
+**Report only.** Report the findings, risks and unresolved choices as observations and ask no questions.
+Skip offers, repairs and simplification. Leave reviewed files untouched. Include requested checks and
+disclose gaps. Update the state and finish as soon as the required checks are complete (step 5).
+This overrides the normal questions below, including those about rare cases. If necessary input is
+missing, describe the blocker and keep the check open.
+
 End with the open questions only when a decision is needed. Keep them numbered so one yes cannot answer two.
 Ask about the security pass, when it is offered (step 2). Group the confirmed fixes and the one simplification
 step into one approval. Each real trade-off gets its own question, asked in plain words as the end of step 5 says.
 With a yes to the security pass and the fixes, the pass runs first. Do not reopen settled choices.
-If the user requested a report only, leave the findings as a report without asking to start repairs.
 
 For any required decision, including the base, use the session's question tool when available. Give the
 user the relevant findings before asking for approval. Save the pending decision first (step 5).
@@ -293,7 +304,7 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    places the report named for it; the same bug anywhere else goes to the user first. Keep the list of the fixed
    places: file:line and what was fixed.
 2. The project's full test suite once, after all the fixes of the round.
-3. A **repeat** review of the fixes with the repeat brief below, once for the first set of approved fixes:
+3. A **repeat** review of the fixes with the repeat brief below, for the first set of approved fixes and later as below:
    one sub-agent with `fork_turns="none"` and
    `reasoning_effort="medium"` for each group where something was fixed (step 1, "Groups"), with that group's places -
    all of them when they are in one group. A fixed place outside the change goes with the group of the code it belongs
@@ -301,11 +312,12 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    previous round already reported and the user already decided on - except one the fix was meant to remove: if it is
    still there, it is a bug again.
 
-**When to stop.** A clean round never needs a closing vote, regardless of its number. If no decisions or
-required work remain, report and finish. After the first repeat, review fixes again only for a substantial
-regression introduced by a fix (broken core behavior, security risk, loss of data, money or access).
-Limit that pass to the regression after an approved repair. Never restart the whole review. If it persists,
-stop with evidence and ask for a decision on the unresolved risk. Do not fix in circles.
+**When to stop.** A clean round never needs a closing vote, regardless of its number. After each
+repeat, another independent pass follows approved repairs of a confirmed bug of ordinary use,
+a failed fix, a security risk, broken core behavior or a risk to data, money or access.
+Repeat only for those fixes and affected groups, even in a mixed round. Never restart the whole review.
+Rare cases and test-only gaps do not trigger another round. Check their fixes with steps 1 and 2.
+When no work or decisions remain, finish the closing steps once and report.
 
 A failed fix or ineffective regression test is still open. Show the evidence and obtain consent for another
 attempt. Check the original reproducer, the regression test and the project suite directly after the fix.
@@ -336,7 +348,12 @@ Simplification: pending
 ```
 
 Count unanswered required questions, unresolved fixes and unfinished required checks (including reviewers).
-In a report-only review, findings are observations, not queued fixes. Record declined work and accepted risks
+For report only, record no pending decisions or fixes for the findings. Set `Simplification: skipped`.
+Keep incomplete required checks pending. Otherwise write `Status: done` before returning the report.
+A later request to fix them means reopen the review as active only for the authorized findings and
+resume step 5. Keep the previous scope and check results unless the change invalidated them.
+
+Record declined work and accepted risks
 in the narrative and remove them from the counts. Keep `Status: active` while any count is positive
 or simplification is pending. Use `skipped` when declined
 or unnecessary and `done` once completed. Reconcile the header with evidence and the latest user response
@@ -347,11 +364,14 @@ Only run `done` for skill recovery once the review ends. Never mark a skill fini
 In a repeat round the reviewers mark each new bug. A finding goes to the list of rare ones only when every
 reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its bug, not a test
 that does not fail without its fix - and it would not lose data, money or access.
-Never put a security risk or broken core behavior on the rare list, even if all reviewers marked it rare. Verify it and keep a confirmed issue open until
-fixed or explicitly accepted. That list is not verified by default. Report it together in the
-final report, a line each - what has to coincide and what happens then - as not checked, without asking the
-user to accept them. Rare observations alone add no pending decision or fix. If the user selects one later,
-verify it before fixing it. Every other finding is verified and reported as steps 3 and 4 say and fixed after
+Never put a security risk or broken core behavior on the rare list, even if all reviewers marked it rare.
+That list is not verified by default. Report it together, a line each - what has to coincide and what
+happens then - as not checked. Never infer acceptance from report-only mode.
+In a normal workflow ask one numbered question for the list, explicitly asking which to verify and fix if confirmed
+(all, selected items or none). Record one pending decision until the user chooses. Selection authorizes both
+steps for those items unless the user has limited consent to verification. Verify each selected item before fixing it.
+Record only declined items as accepted limits. Do not reopen settled choices.
+Every other finding is verified and reported as steps 3 and 4 say and fixed after
 the user's yes.
 
 When a round leaves nothing left to fix, or the user accepts what is left as limits, the work ends with these two
@@ -397,7 +417,7 @@ The repeat brief:
 > what input, file:line, and how you verified it. Mark each new bug: it happens in ordinary use, or only in a rare
 > coincidence - then say what has to coincide. Number the findings. Answer in <the user's language>.
 
-Ask a decision question only when the user must choose between materially different outcomes.
+For trade-offs, ask a decision question only when the user must choose between materially different outcomes.
 If no issue remains after the closing check, mark the review done immediately. A new minor observation belongs
 in the report. Do not start another simplification or request another round by default.
 
@@ -422,5 +442,12 @@ hold in full.
   Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
   the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
   Leave alone everything that was there before.
-- Commit and push only on the user's command; a clean review is not that command.
+- Commit and push only on the user's command. Before an authorized commit, stage only its intended
+  changes and preserve unrelated staged and unstaged changes. Use a separate index if needed.
+  Inspect the staged diff, run `git diff --cached --check` and pin the exact staged tree with
+  `git write-tree`. Run the project checks on that tree with a matching index, including new files.
+  With partial staging or concurrent work, use an isolated checkout of that tree so uncommitted
+  edits cannot mask a failure. Recheck the tree and base before committing. If either changed,
+  reconcile and retest the new snapshot. Verify the resulting commit's tree against the tested tree.
+  Treat a hash as provisional while an amend is pending. Share the verified final hash.
 - Do not lower the tier to save time, and do not raise it for a reason the table does not hold.

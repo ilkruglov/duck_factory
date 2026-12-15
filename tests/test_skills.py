@@ -2026,8 +2026,8 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
             assert "one the user picks is verified (step 3) before it is fixed" in rare
             assert "If two rounds in a row find only edge cases" in text and "is part of it." in rare
         else:
-            assert "If the user selects one later, verify it before fixing it" in rare
-            assert "Rare observations alone add no pending decision or fix" in rare
+            assert "Verify each selected item before fixing it" in rare
+            assert "all, selected items or none" in rare
         assert "then say what has to coincide" in brief, skills
         for part in (
             # one definition of the list: with "rare ones are not verified, except..." next to a list of what is

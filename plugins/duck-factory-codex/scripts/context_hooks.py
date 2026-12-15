@@ -31,6 +31,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 # The Status line as the grill and handoff skills write it, plain or in bold. Only the first line of text under the
@@ -80,6 +81,7 @@ any long pass (a reading, a migration, a batch) has got.
 with how many times each had to be repeated."""
 
 Found = tuple[Path, float]  # an active plan or handoff file, and the time of its last change
+Review = tuple[Path, int]  # review path and st_mtime_ns, to distinguish writes in the same microsecond
 
 
 def is_repository(folder: Path) -> bool:
@@ -202,26 +204,46 @@ def handoffs_by_name(handoffs: list[Found], after_compaction: bool) -> str:
     return "\n".join(out) + "\n"
 
 
-def reviews(folders: list[Path]) -> list[Path]:
-    """The state files of the reviews still going on, the newest first: the review skill keeps one per review, with
-    `Status: active` at its top until the review ends. The first Status line among the first five lines decides."""
-    found = []
+def review_files(folders: list[Path]) -> Iterator[Path]:
+    """Skip symlinks on both paths. Compaction also carries legacy run names."""
     for folder in folders:
-        for path in folder.glob("*/state.md"):
+        if folder.parent.is_symlink() or folder.is_symlink():
+            continue
+        for run in folder.glob("*"):
             try:
-                with path.open(encoding="utf-8-sig", errors="replace") as file:
-                    head = [file.readline() for _ in range(5)]
-                changed = path.stat().st_mtime
+                if run.is_symlink() or not run.name.isprintable():
+                    continue
+                path = run / "state.md"
+                if not path.is_symlink() and path.is_file():
+                    yield path
             except OSError:
                 continue
-            first = next((line.strip() for line in head if re.match(r"[*_]*Status:", line.strip(), re.IGNORECASE)), "")
-            said = STATUS.fullmatch(first)  # the first Status line decides, by its whole value: not `active/paused`
-            if said and said["value"].lower() == "active":
-                found.append((changed, path))
-    return [path for _, path in sorted(found, reverse=True)[:MAX_FILES]]
 
 
-def for_summary(plans: list[Found], handoffs: list[Found], states: list[Path]) -> str:
+def review_age(changed_ns: int) -> str:
+    """An old review can still be waiting for the user's answer."""
+    changed = changed_ns / 1_000_000_000
+    return f" ({when(changed)})" if age(changed)[1] > LEFT_AFTER else ""
+
+
+def reviews(folders: list[Path]) -> list[Review]:
+    """Active reviews, newest first. Only the first Status line in the first five lines counts."""
+    found = []
+    for path in review_files(folders):
+        try:
+            with path.open(encoding="utf-8-sig", errors="replace") as file:
+                head = [file.readline() for _ in range(5)]
+            changed = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        first = next((line.strip() for line in head if re.match(r"[*_]*Status:", line.strip(), re.IGNORECASE)), "")
+        said = STATUS.fullmatch(first)
+        if said and said["value"].lower() == "active":
+            found.append((path, changed))
+    return sorted(found, key=lambda item: (item[1], item[0]), reverse=True)[:MAX_FILES]
+
+
+def for_summary(plans: list[Found], handoffs: list[Found], states: list[Review]) -> str:
     out = [SUMMARY]
     recent, left = split(plans)
     if recent:
@@ -240,7 +262,7 @@ def for_summary(plans: list[Found], handoffs: list[Found], states: list[Path]) -
         paths = ", ".join(str(path) for path, _ in handoffs)
         out.append(f"- Active handoff file: {paths}. Name the path if this session works from it.")
     if states:
-        paths = ", ".join(str(path) for path in states)
+        paths = ", ".join(f"{path}{review_age(changed)}" for path, changed in states)
         out.append(
             f"- Review in progress: {paths}. Name the path: the round, the fixed places and what the user decided are"
             " read from this file after the compaction."
@@ -396,7 +418,10 @@ def main() -> None:
             return
         recent, left = split(plans)
         states = reviews(dirs(cwd, ".tmp/review"))
-        going = "\n".join(f"A review was in progress here: read {path} before you go on with it." for path in states)
+        going = "\n".join(
+            f"A review was in progress here: read {path} before you go on with it{review_age(changed)}."
+            for path, changed in states
+        )
         tail = "\n".join(part for part in (left_by_name(left) if left else "", named, going) if part)
         out = in_full(recent, tail) if recent else tail
         # The skills come last, in the room the rest leaves: a plan never gives way to them. 2: the line break before.
