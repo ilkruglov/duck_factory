@@ -46,8 +46,10 @@ codex plugin add duck-factory@duck-factory
 Then open `/hooks` in Codex and trust every hook of the plugin: Codex does not run them before that, and asks again
 when an update changes a script.
 
-`grill` asks through a dialog that waits for the answers only in Plan mode (Shift+Tab switches to it): outside it,
-in Codex 0.172, the questions come in text or in a dialog that does not wait.
+When Codex can receive a reply during a turn, `grill` and `review` wait for it and continue in that turn.
+While you decide, the agent can do only authorized work independent of the answer. If the session cannot
+wait, the final message lists the questions still open. A timeout never grants approval. After compaction
+or resume, the agent checks pending decisions against your latest replies.
 
 Lines for your `AGENTS.override.md` or `AGENTS.md`, so the skills run by themselves:
 
@@ -63,9 +65,12 @@ Lines for your `AGENTS.override.md` or `AGENTS.md`, so the skills run by themsel
 The second sentence matters when another tool calls Codex as a reviewer: without it a plain review request could
 start the whole skill.
 
-On a project that already has documents, run `/duck-factory:docs audit` once; on a new one, `/duck-factory:docs
+In Claude Code, for a project with documents, run `/duck-factory:docs audit` once; on a new one, `/duck-factory:docs
 setup`. A project that `grill` plans from scratch has its documents in the plan and gets them when the review is
 finished; the command is not needed.
+
+In Codex, once you approve the plan for a new project, `grill` and `docs` use the project's existing
+instructions or create `AGENTS.md` before the first code edit. See [Project instructions in Codex](#project-instructions-in-codex).
 
 What else the plugin needs is under [Requirements](#requirements).
 
@@ -117,7 +122,7 @@ How a session goes:
    again. After your answer the next explanation starts with one line - which topic is settled and roughly how many
    decisions are left; the word "enough" settles the rest by the agent's recommendations, and the answers you gave
    stand. A decision that comes up during the work, or a finding of a review that is a decision, is asked by the same
-   rules. Without a dialog that waits, the topics that do not hang on your answers come in one message, each question
+   rules. With text-only delivery, the topics that do not hang on your answers come in one message, each question
    under its explanation, numbered and worded so that "yes" accepts the recommendation.
 4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work
    without code it shows the short record itself, and your yes starts the work.
@@ -352,9 +357,8 @@ not meant. A separate security pass looks for that, and it runs only after you s
 final review and when the change touches a security path (see above), even when the change there has no code lines;
 you can also ask for it at any review, and then it runs without a question. It is offered once per piece of work, not
 again in a repeat round. In Claude Code the question comes right after the other checks start, so the pass runs
-alongside them. Without the question dialog (a headless run, and always in Codex) it comes at the end of the report,
-numbered apart from the question about fixes, and the pass starts only after your answer; with a yes to both, it runs
-first.
+alongside them. In Codex and in headless Claude Code, the agent offers the pass at the end of the report
+and asks separately about fixes. If you approve both, the security pass runs first.
 
 The pass is one more reviewer - a Codex task, or a fresh Claude subagent without Codex - with its own brief. It
 reads the project's rules and its `SECURITY.md` files, if any (the nearest to the changed file wins), and follows
@@ -514,9 +518,9 @@ read it; a folder of records may be named as a whole.
 ### What each agent reads
 
 Claude Code loads `CLAUDE.md` and the memory index at the start of a session, and a rule from `.claude/rules/` when
-it touches a file the rule's `paths:` cover. Codex loads only `AGENTS.md` (`AGENTS.override.md` in its place where
-there is one) from the repository root down to its folder, up to 32 KiB, and never the rules. So `AGENTS.md` carries
-a table that sends Codex to each rule:
+it touches a file the rule's `paths:` cover. From the repository root down to its working directory, Codex
+loads up to one instructions file per directory, up to 32 KiB in total by default. It does not automatically
+load the area rules. The project instructions include a table that points Codex to each rule.
 
 ```markdown
 | Before working in | Read |
@@ -754,17 +758,39 @@ What differs from the Claude Code version:
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
 | Simplification at the end | Codex lists, the agent filters the list and adds its own | once if approved and useful, with a separate check only if files changed |
 | `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |
-| Questions in `grill` | the question dialog, one topic per call under its explanation | by mode: in Plan mode `request_user_input` (up to 3 questions, 2-3 options); outside it, `request_user_input_async` or `send_message_to_user_async` and always written out in the final message, else text |
+| Questions in `grill` | the question dialog, one topic per call under its explanation | in Plan mode, `request_user_input`. Otherwise, `request_user_input_async` or `send_message_to_user_async` when allowed for questions. Use an interruptible wait such as `clock.sleep` for replies in this turn, or text if waiting is unavailable |
 | The boundary of the work in the plan | a `Not touching` section | a `Scope` section: what the work covers (the Codex model does not write what stays unchanged) |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
 | Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, asked about at the end of the report |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
-| `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the applicable `AGENTS.override.md` or `AGENTS.md` |
+| `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the active file in each directory, chosen from `AGENTS.override.md`, `AGENTS.md` and `project_doc_fallback_filenames` in that order |
 | Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
 
 When you accept a concrete proposal in full, `grill` asks only about remaining decisions. Approving
 scope allows the agent to prepare a plan. Code changes still require approval of the full plan itself.
+
+### Project instructions in Codex
+
+In each directory the skills look for `AGENTS.override.md`, then `AGENTS.md`, then the names in
+`project_doc_fallback_filenames` in order. If a fallback file is active, the agent keeps it and checks it
+manually. The docs checker and sync hook recognize only the two standard names.
+
+**New project.** Once you approve the plan, `docs` uses the active root file. If none exists, it creates
+`AGENTS.md` with the purpose, stack, constraints and acceptance checks. The agent reads it before writing tests or code and checks
+commands and paths against the implementation before review. `review` verifies the instructions. The
+remaining documents are completed after review. No separate skill invocation is needed.
+
+**Existing codebase.** Ask `$duck-factory:docs setup` for just the Codex project instructions. You get
+a draft `AGENTS.md` only if no instructions file is active. If Codex already uses a file such as
+`TEAM_GUIDE.md`, both `setup` and `$duck-factory:docs audit` propose edits to that file.
+Files stay untouched until you agree. Both modes redact secrets in the proposed edits, including removed and unchanged lines.
+
+The [Codex example](plugins/duck-factory-codex/skills/docs/setup.md) shows verifiable commands, an area
+map and approved `Critical paths` and `Security paths`. Personal settings, secrets and local paths stay out
+of project files. Recurring mistakes can prompt a proposed rule.
+
+### Review and resumption
 
 On resume, `review` checks the change against the plan that `grill` matched to the task. It records the
 path in `state.md` and reports a skipped check if the choice remains ambiguous.
@@ -831,7 +857,7 @@ The skills are plain Markdown; after an edit bump the version and reinstall, or 
   level of the configuration in Claude Code, and in Codex the level Codex's configuration gives sub-agents.
 - **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.
-- **Critical paths** of a project: a `Critical paths` heading in its `CLAUDE.md` (`AGENTS.override.md` or `AGENTS.md` for Codex).
+- **Critical paths** go under `Critical paths` in `CLAUDE.md` for Claude Code. For Codex use the active `AGENTS.override.md`, `AGENTS.md` or a file selected through `project_doc_fallback_filenames`.
 - **Security paths** of a project: a `Security paths` heading in the same file; what counts as a security
   finding there: its `SECURITY.md`.
 

@@ -3,7 +3,7 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 6000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 6500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -82,7 +82,7 @@ you haven't heard yet waits. Take the frontier one topic at a time, the most con
 not understand. A topic is one thing to explain, with the decision that hangs on it - or the two, when both follow
 from the same explanation. Write the explanation of one topic in text and ask right after it, in the same turn, the
 questions of that topic only: the explanation then stands on the screen directly above the question it belongs to.
-Where the answers come only in the user's next message, the topics of the frontier go one after another in one
+For text-only delivery, the topics of the frontier go one after another in one
 message, each with its questions right under its explanation. Questions the user can answer without an explanation -
 which of their tasks to do, in the scope round - need none and go together in one call.
 
@@ -147,22 +147,28 @@ changes your recommendation, and only then ask the same question again.
 
 **How to ask.** Elapsed time is not an answer. Leave dependent work pending until the user decides.
 Use the available tool below. Explain Plan mode only if the user asks or a tool limitation affects their choice.
-While waiting for an answer or plan approval, keep this interview active. If skill recovery is enabled,
+While waiting for an answer or plan approval, keep this interview active. Preserve open questions and
+settled decisions in the conversation summary when possible. If skill recovery is enabled,
 do not run `done` just because the turn ends. After a compaction or resume, reconcile the latest answer with
 the pending questions and continue from the first unresolved decision.
 
 | Tool | When | Per call, and how the answers arrive |
 |---|---|---|
 | `request_user_input` | in Plan mode, the only mode that has it: Codex itself asks for it there | at most 3 questions, 2-3 options each; each question one sentence with a header of up to 12 characters, the consequence of each choice in the option descriptions; the call waits for the answers |
-| `request_user_input_async` | outside Plan mode, if the session has it | up to 4 questions, 2-4 options each; the call returns at once and the answers come in the user's next message |
-| `send_message_to_user_async` | outside Plan mode, when there is no `request_user_input_async` | numbered questions in text; the answers come in the user's next message |
-| none, or the tool fails | | numbered questions in the final message; say plainly that these are questions waiting for the user's answers, not decisions you made |
+| `request_user_input_async` | outside Plan mode, if available | up to 4 questions, 2-4 options each. The call returns at once. Wait for the user's message. |
+| `send_message_to_user_async` | outside Plan mode, if the question tool is unavailable and this tool allows questions | ask in numbered text and wait for the user's message |
+| no permitted tool or delivery failed | text only | ask in the final message |
 
-Outside Plan mode, whatever tool you use, end the turn with the open questions written out in your final message:
-that message is what the user always sees. The answers come in the user's next message there, so one message
-carries the whole frontier: each topic's questions right after its explanation, numbered and worded so that "yes"
-accepts your recommendation; a tool call repeats as many of them as its limit allows. A question tool not in this
-table follows its own description of how the answers arrive; the questions stay required.
+After a successful asynchronous send, if the session supports mid-turn replies, wait in this turn.
+Do only authorized independent work. When idle, use an interruptible wait such as `clock.sleep`.
+A receipt or timeout is not an answer. Check for new input on wake and wait again if still pending.
+Respect stops and changes of scope. Apply the user's reply and continue in the same turn. Keep unanswered
+items pending and do not resend a question still awaiting a reply.
+If waiting is unavailable or delivery fails, include only unresolved questions in the final message
+and stop dependent work. Never infer approval from silence.
+For text-only delivery, one message carries the whole frontier. Put each topic's questions right after its
+explanation, numbered and worded so that "yes" accepts your recommendation. Follow the session's delivery
+rules for tools not listed here.
 
 For every question: put your recommendation first and end its label with "(Recommended)"; the user can always add
 their own answer.
@@ -197,9 +203,19 @@ and write the file once the user has left Plan mode.
 favour the user has to ask for. Load the `docs` skill before you write the plan: the part "A new project" of its
 `setup.md` names the documents, and what that file asks first - which agents work on the project, whether other people
 use it, the language of the documents - is settled in this interview or taken as a default. Show the documents to the
-user as a default like any other and name them in an acceptance criterion, saying there that they are written when the
-review is finished, before the final report: they then describe what was built, and a check of the plan during the
-review does not count them as missing.
+user as a default like any other. In a Codex session include project instructions by default unless the
+user chose otherwise. Use separate acceptance criteria for the two deadlines.
+
+- For Codex, after plan approval use the `docs` skill's `setup.md` to identify the effective root file,
+  including a configured fallback. Preserve existing instructions and user edits. Only if none applies,
+  create the initial root `AGENTS.md` before the first test or implementation edit.
+  Read the instructions back and apply them in this session.
+  Check and update the file against the implementation before review.
+- Complete the remaining planned documents after review and before the final report. Check the links from
+  the project instructions then. Do not postpone the instructions themselves.
+
+Only use this sequence for a new code project. An existing project without instructions needs the proposal
+in `docs setup`. An empty folder for research or a document alone needs no project scaffolding.
 
 **With code**, after the confirmation write the full plan, one page at most:
 
@@ -286,6 +302,8 @@ describes.
   it is the source of truth. The plan for the current task is the one in `docs/plans/` with `Status: active`
   matching its goal. With several active plans, use the source and the current request to identify the right
   one. Ask only if it remains ambiguous.
+- For a new Codex project, apply the two deadlines in "A new project" even when resuming an approved
+  plan. Check for existing instructions first. Preserve user changes and continue from the current stage.
 - A decision that turns out wrong during the work is not yours to change silently: stop, say what you found, ask.
   When the user changes a decision during the work, update the plan so that it keeps saying what was decided: the
   decision under `Decisions:` (a default from `Taken by default` that the user changed moves there; in a short

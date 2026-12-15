@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies findings by impact, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 8500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 9000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
@@ -60,7 +60,8 @@ The rest needs judgement and stays with you; the higher tier wins:
   disk. It is about what applying this change does to what already exists, not about what a new feature lets users
   do later: adding a delete command is reversible code.
 - **Critical paths**: the paths the project names under a `Critical paths` heading in its effective instructions.
-  Use the applicable `AGENTS.override.md` before `AGENTS.md` in each directory, for both path lists. The list is
+  For both path lists use the first file present in each directory: `AGENTS.override.md`, `AGENTS.md`,
+  then names from `project_doc_fallback_filenames` in configured order. The list is
   written for people - bullets, a table, a note after a path - so you read it: pass each path or glob to the script as
   `--critical '<path>'`, in the order of the list for repository-root rules. For nested lists use the
   directory flags below. In both cases git reads them as the lines of a `.gitignore`. The script prints
@@ -149,12 +150,27 @@ run one pass per group, all started together; with one group, one pass whose fil
 brief below, `<path>` is the absolute path of the repository and `<base>` is the base the script printed - the hash of
 `HEAD`, or of the empty tree where there is no commit yet - or in a final review the base from step 1.
 
+On every code tier, fill `<project context>` with whether this task creates a Codex project or changes
+its guidance, the agreed and effective instructions paths (including any fallback) and any explicit
+exclusions. Give only the relevant project facts, even on a light pass without a plan check. Include
+the plan path when known.
+For both the code and plan briefs, set `<review phase>` to ordinary or final from the request, regardless
+of the base commit. In `<document deadlines>` list agreed files and when they are due, or say none specified.
+
 > Review the changes in the repository at `<path>` since `<base>` (`git diff <base>` shows them, uncommitted files
 > included; new files: `git ls-files -o --exclude-standard`). Your part is these files: `<files>`; read any other
 > file you need. Do not change any files. Do the review yourself: do not start a review skill or other reviewers.
 > Read the project's rules first - the instruction files Codex would load for your files (`AGENTS.md`,
 > `AGENTS.override.md` and the like) not already in your context, and the files they point to that cover your files -
-> and report a change that breaks them as a finding. Read each of your files in full, not only the changed lines. For
+> and report a change that breaks them as a finding. Project context: <project context>.
+> Review phase: <review phase>. Document deadlines: <document deadlines>.
+> Check the effective project instructions for a new Codex project or a change affecting its guidance.
+> Unless excluded, initial instructions and their update against the code are already due at review
+> for a new project. An active `AGENTS.override.md` or configured fallback satisfies the `AGENTS.md`
+> requirement. Report a missing required file. Check commands, scope,
+> success criteria, rule links, agreed path lists and personal or sensitive content without repeating secrets.
+> Other documents expressly due after review can wait until then. At final review check them too.
+> Read each of your files in full, not only the changed lines. For
 > every new or changed type, value, message or command that crosses a function or module boundary, find the code that
 > consumes it - often outside the change - and check that it handles it rather than dropping it. Check the code
 > against the contracts of the external APIs, operating-system calls and libraries it relies on, from their
@@ -203,11 +219,14 @@ reopen it after compaction or resume. Other active plans do not invalidate a cle
 matches or the choice stays ambiguous, skip the check and explain why.
 
 > Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with
-> the plan in `<plan path>`. Do not change any files. If you cannot do this as written - a file is missing, a command
+> the plan in `<plan path>`. Review phase: <review phase>. Document deadlines: <document deadlines>.
+> Do not change any files. If you cannot do this as written - a file is missing, a command
 > fails, a tool you need is not there - say so in the first line of your answer. Report only: (a) what the plan asks
 > for that is missing or partial; (b) behaviour in the diff the plan did not ask for; (c) acceptance criteria that
 > nothing in the diff or the tests checks. Outside a final review, a criterion the plan says is met after the review
-> is neither missing nor unchecked: leave it out. Quote the plan line and cite file:line. If the change matches the
+> is neither missing nor unchecked: leave it out. For a new Codex project, do not defer the approved
+> `AGENTS.md` check. Accept the effective override or configured fallback in its place.
+> Quote the plan line and cite file:line. If the change matches the
 > plan, say so in one line. Answer in <the user's language>.
 
 ### When sub-agents are not available
@@ -253,6 +272,17 @@ step into one approval. Each real trade-off gets its own question, asked in plai
 With a yes to the security pass and the fixes, the pass runs first. Do not reopen settled choices.
 If the user requested a report only, leave the findings as a report without asking to start repairs.
 
+For any required decision, including the base, use the session's question tool when available. Give the
+user the relevant findings before asking for approval. Save the pending decision first (step 5).
+After a successful asynchronous send, if the session supports mid-turn replies, wait in this turn.
+Do only authorized independent work. When idle, use an interruptible wait such as `clock.sleep`.
+A receipt or timeout is not an answer. Check for new input on wake and wait again if still pending.
+Respect stops and changes of scope. Apply the user's reply and continue in the same turn. Keep unanswered
+items pending and do not resend a question still awaiting a reply.
+If waiting is unavailable or delivery fails, stop dependent work. When reporting a round, keep the full
+report in the final message and append only unresolved questions. If a decision blocks the review itself, ask for it without inventing a report.
+Never infer approval from silence.
+
 ## 5. After the user agrees
 
 A yes covers the findings the user has seen and the steps below; findings that come later, such as those of the
@@ -285,8 +315,9 @@ missing required check is not a clean pass. Retry the missing check if possible 
 **The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
 in the review's folder from step 1: a first line `Status: active`, then the header below. Include
 the round's number, the base and the groups, the fixed places, the findings still open with what the user decided
-on each, the reviewers that did not finish. Write it
-before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
+on each, the reviewers that did not finish. Write it before you send the report of each round. Record
+each pending question before asking and update the file after each reply. After compaction or resume,
+match the latest user messages to these questions before continuing or asking again.
 Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
 are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
 whenever you are not sure which round this is, read it first: the plugin's hook names the state files still active.

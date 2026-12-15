@@ -1,9 +1,9 @@
 ---
 name: docs
-description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan; when a plan creates a new project. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
+description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan; when a plan creates a new project. Create, update or audit project AGENTS.md instructions for Codex. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
 ---
 
-Read this whole file before you act - about 2000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the rules for decisions and memory are at its end, and after compaction or resume, reopen the active mode’s `audit.md` or `setup.md` if it is missing from context.
+Read this whole file before you act - about 2500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the rules for decisions and memory are at its end, and after compaction or resume, reopen the active mode’s `audit.md` or `setup.md` if it is missing from context.
 
 # Docs
 
@@ -15,6 +15,18 @@ choice: never edit `.gitignore` for it.
 On request: for an **audit** read `audit.md` next to this file and follow it; for **setup** read `setup.md`.
 A new project whose plan names its documents: read `setup.md` - its part "A new project" says what to create, and what
 it asks first the plan has settled.
+
+## Project instructions for Codex
+
+For a request about `AGENTS.md`, read "Project instructions for Codex" in `setup.md`. Apply it at the
+start of an approved new project and again before review. For an existing project, offer a draft or a
+focused update first. A request limited to project instructions does not authorize a wider docs setup.
+Use the effective file, including any fallback selected through `project_doc_fallback_filenames`.
+Reopen the guide after compaction if needed.
+
+Keep the effective file current when commands, boundaries or area rules change. If a recurring mistake
+reveals a missing project rule, propose a short prevention rule with evidence. Ask before adding a new
+constraint or designating a critical or security path. Keep personal preferences out of project files.
 
 ## Where each kind of fact lives
 
@@ -43,7 +55,7 @@ to say: an empty architecture file is noise.
   and a rule from `.claude/rules/` when it touches a file its `paths:` cover. `CLAUDE.md` points to `docs/README.md`,
   the decisions and the glossary; it needs no list of rules. With no `CLAUDE.md` and no `CLAUDE.local.md` in the
   working folder or above it, Claude Code by default loads the project's `AGENTS.md` in their place.
-- **Codex** loads `AGENTS.md` from the repository root down to its working folder (`AGENTS.override.md` in place of
+- **Codex** by default loads `AGENTS.md` from the repository root down to its working folder (`AGENTS.override.md` in place of
   it where there is one) and the personal one, at most 32 KiB by default, and nothing else. `AGENTS.md` points to
   the same documents and has a table "area of the code -> rule to read before working there" covering every rule;
   without it Codex never sees the rules.

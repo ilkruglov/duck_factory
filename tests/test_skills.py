@@ -33,14 +33,30 @@ def test_handoff_is_the_same_skill_in_both_harnesses() -> None:
     assert codex.replace(first + "\n\n", "", 1) == claude
 
 
-def test_docs_is_the_same_skill_in_both_harnesses() -> None:
+def test_docs_shared_instructions_stay_in_sync() -> None:
     claude, codex = body(CLAUDE / "docs" / "SKILL.md"), body(CODEX / "docs" / "SKILL.md")
     first = codex.lstrip("\n").split("\n", 1)[0]
-    assert codex.replace(first + "\n\n", "", 1) == claude
-    for mode in ("audit.md", "setup.md"):
-        assert (CODEX / "docs" / mode).read_bytes() == (CLAUDE / "docs" / mode).read_bytes(), mode
-    assert "argument-hint" not in (CODEX / "docs" / "SKILL.md").read_text(encoding="utf-8")  # a Claude Code key
-    assert description(CODEX / "docs" / "SKILL.md") == description(CLAUDE / "docs" / "SKILL.md")  # how it is picked
+    start = codex.index("## Project instructions for Codex")
+    shared = codex[:start] + codex[codex.index("## Where each kind", start) :]
+    shared = shared.replace("**Codex** by default loads", "**Codex** loads", 1)
+    assert shared.replace(first + "\n\n", "", 1) == claude
+
+    audit = (CODEX / "docs/audit.md").read_text(encoding="utf-8")
+    start = audit.index("For Codex, also check")
+    shared_audit = audit[:start] + audit[audit.index("## 1. Run the script", start) :]
+    assert shared_audit == (CLAUDE / "docs/audit.md").read_text(encoding="utf-8")
+
+    def inventory(folder: Path) -> str:
+        text = (folder / "docs/setup.md").read_text(encoding="utf-8")
+        return text[text.index("## A project with code already") : text.index("Old records stay where they are")]
+
+    assert inventory(CODEX) == inventory(CLAUDE)
+    assert "argument-hint" not in (CODEX / "docs" / "SKILL.md").read_text(encoding="utf-8")
+    extra = " Create, update or audit project AGENTS.md instructions for Codex."
+    codex_description = description(CODEX / "docs" / "SKILL.md")
+    assert extra in codex_description and codex_description.replace(extra, "") == description(
+        CLAUDE / "docs" / "SKILL.md"
+    )
 
 
 def test_docs_says_where_each_kind_lives_and_when_to_update_it() -> None:
@@ -1359,7 +1375,7 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
 def test_codex_grill_has_a_rule_for_each_question_tool() -> None:
     rows = tool_rows(CODEX / "grill" / "SKILL.md")
     assert {"`request_user_input`", "`request_user_input_async`", "`send_message_to_user_async`"} <= set(rows)
-    assert "next message" in rows["`request_user_input_async`"]
+    assert "returns at once" in rows["`request_user_input_async`"]
     flat = words(CODEX / "grill" / "SKILL.md")
     assert "elapsed time is not an answer" in flat.lower()
     assert "Not touching" not in flat  # the model writes what the work covers, not what stays unchanged
@@ -1566,13 +1582,57 @@ def test_review_fixes_from_the_first_review_in_groups() -> None:
     assert "at `max` on the whole change" in claude
 
 
-def test_codex_grill_always_repeats_open_questions_in_the_final_message() -> None:
-    assert "final message" in words(CODEX / "grill" / "SKILL.md")
+def test_codex_waits_for_a_decision_in_the_active_turn_when_possible() -> None:
+    grill = words(CODEX / "grill" / "SKILL.md")
+    review = words(CODEX / "review" / "SKILL.md")
+    for text, start, end in (
+        (grill, "**How to ask.**", "**The way out.**"),
+        (review, "## 4. Report", "## 5."),
+    ):
+        ask = between(text, start, end)
+        assert "if the session supports mid-turn replies, wait in this turn" in ask
+        assert "use an interruptible wait such as `clock.sleep`" in ask
+        assert "only authorized independent work" in ask
+        assert "A receipt or timeout is not an answer" in ask
+        assert "continue in the same turn" in ask and "do not resend" in ask
+        assert "wait again if still pending" in ask
+        fallback = ask.split("If waiting is unavailable or delivery fails,", 1)[1]
+        assert "only unresolved questions" in fallback and "stop dependent work" in fallback
+        if text == review:
+            assert "keep the full report in the final message" in fallback
+            assert "append only unresolved questions" in fallback
+        else:
+            assert "include only unresolved questions in the final message" in fallback
+    assert "whatever tool you use, end the turn" not in grill
+    assert "the turn ends with the report" not in review
+    state = between(review, "**The state of the review**", "Use this exact English header")
+    assert "before asking" in state and "after each reply" in state
+    assert "After compaction or resume, match the latest user messages to these questions" in state
+    assert "After a compaction or resume, reconcile the latest answer with the pending questions" in grill
+    assert "continue from the first unresolved decision" in grill
+
+
+def test_codex_readmes_describe_waiting_and_the_text_fallback() -> None:
     for readme in ("README.md", "README.ru.md"):
         lines = (ROOT / readme).read_text(encoding="utf-8").splitlines()
         row = next(line for line in lines if "`grill`" in line and "request_user_input" in line)
         assert "`request_user_input_async`" in row and "Plan mode" in row, readme
-        assert readme.endswith(".ru.md") or "final message" in row, readme
+        assert "`clock.sleep`" in row, readme
+        intro = between(" ".join(lines), "codex plugin add duck-factory@duck-factory", "`AGENTS.override.md`")
+        assert "`grill`" in intro and "`review`" in intro, readme
+        if readme == "README.md":
+            assert "the final message lists the questions still open" in intro
+            assert "text if waiting is unavailable" in row
+        else:
+            # Russian equivalents of "in the final message" and "questions arrive as text".
+            assert (
+                "\u0432 \u0438\u0442\u043e\u0433\u043e\u0432\u043e\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0438"
+                in intro
+            )
+            assert (
+                "\u0432\u043e\u043f\u0440\u043e\u0441\u044b \u043f\u0440\u0438\u0445\u043e\u0434\u044f\u0442 \u0442\u0435\u043a\u0441\u0442\u043e\u043c"
+                in row
+            )
 
 
 def test_second_round_fixes_in_the_skills() -> None:
@@ -1596,12 +1656,12 @@ def test_codex_grill_asks_by_mode() -> None:
     rows = tool_rows(CODEX / "grill" / "SKILL.md")
     assert "in Plan mode, the only mode" in rows["`request_user_input`"]
     assert "not for these questions" not in rows["`request_user_input`"]
-    # Outside Plan mode Codex 0.172 refuses it, or with a feature on tells the model not to wait for the answers.
+    # Availability depends on the session. Do not assume that an experimental flag is enabled.
     assert "default_mode_request_user_input" not in rows["`request_user_input`"]
     assert "outside Plan mode" in rows["`request_user_input_async`"]
     assert "outside Plan mode" in rows["`send_message_to_user_async`"]
     text = words(CODEX / "grill" / "SKILL.md")
-    assert "end the turn with the open questions written out in your final message" in text
+    assert "the call waits for the answers" in rows["`request_user_input`"]
     hint = between(text, "**How to ask.**", "| Tool |")  # how the user gets a dialog that waits
     assert "Explain Plan mode only if" in hint and "as the interview starts" not in hint
     assert "in Plan mode, give the plan or the record in your final answer" in text
@@ -1626,14 +1686,16 @@ def test_reviewers_read_the_project_rules_and_tests_fail_for_the_right_reason() 
 
 # Paragraphs both versions must say alike: the Claude text becomes the Codex text after these replacements.
 MIRRORED = (
-    ("review", "> Review the changes in the repository", "Answer in"),
+    # The Codex-only project check sits between these shared parts of the review brief.
+    ("review", "> Review the changes in the repository", "report a change that breaks them as a finding."),
+    ("review", "Read each of your files in full", "Answer in"),
     ("review", "> Look for security vulnerabilities", "language>."),
     ("review", "A yes covers", "In this order:"),
     ("review", "> Check the fixes just made", "Answer in"),
     ("review", "1. Each confirmed bug", "3. A **repeat**"),
     # Codex stops on evidence. Both versions keep the same safeguards on rare findings.
     ("review", "A finding goes to the list of rare ones", "and it would not lose data, money or access"),
-    ("grill", "**A new project.**", "count them as missing."),
+    ("grill", "**A new project.**", "as a default like any other"),
     ("review", "For each confirmed bug, check the places", "whether the bug is there too."),
     ("review", "When a round leaves nothing left to fix", "once for the whole work:"),
     ("grill", "**Finished work first.**", "commit after leaving it."),
@@ -1648,6 +1710,7 @@ MIRRORED = (
     ("review", "Ask it in plain words", "they hold in full."),
 )
 TO_CODEX = (
+    ("Where the answers come only in the user's next message", "For text-only delivery"),
     ("Claude Code would load", "Codex would load"),
     ("(`CLAUDE.md`, `AGENTS.md`, `.claude/rules/` and the like)", "(`AGENTS.md`, `AGENTS.override.md` and the like)"),
     (
@@ -1773,7 +1836,7 @@ def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
                 "task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/security.md",
             ),
         ),
-        (CODEX, ('fork_turns="none"', "end of the report")),  # Codex does not stop mid-run to ask
+        (CODEX, ('fork_turns="none"', "end of the report")),  # Offer it with the findings, before any repair.
     ):
         text = words(skills / "review" / "SKILL.md")
         part = between(text, "**Security pass - only after the user says yes.**", "**Plan check**")
@@ -1887,11 +1950,17 @@ def test_a_new_project_gets_its_documents_with_the_plan() -> None:
             "which agents work on the project, whether other people use it, the language of the documents",
             "is settled in this interview or taken as a default",
             "Show the documents to the user as a default like any other",
-            # the term stands in the criterion itself: said elsewhere, the plan check reports the documents as missing
-            "name them in an acceptance criterion, saying there that they are written when the review is finished",
-            "a check of the plan during the review does not count them as missing",
         ):
             assert part in rule, (skills, part)
+        if skills == CLAUDE:
+            assert (
+                "name them in an acceptance criterion, saying there that they are written when the review is finished"
+                in rule
+            )
+            assert "a check of the plan during the review does not count them as missing" in rule
+        else:
+            assert "initial root `AGENTS.md`" in rule
+            assert "remaining planned documents after review" in rule
         assert "`CLAUDE.md`" not in rule and "has no `README.md`" not in rule, skills  # no guessing from file names
         check = between(
             words(skills / "review" / "SKILL.md"), "> Compare the uncommitted changes", "say so in one line"
@@ -1901,7 +1970,9 @@ def test_a_new_project_gets_its_documents_with_the_plan() -> None:
         lines = (skills / "review" / "SKILL.md").read_text(encoding="utf-8").splitlines()
         assert all(line.startswith("> ") for line in lines if "Outside a final review, a criterion" in line), skills
         docs = skills / "docs" / "SKILL.md"
-        assert "when a plan creates a new project. Also on request" in description(docs), skills
+        assert "when a plan creates a new project." in description(docs) and "Also on request" in description(docs), (
+            skills
+        )
         assert "no documents yet" not in words(docs), skills
         assert "A new project whose plan names its documents: read `setup.md`" in words(docs), skills
         setup = (skills / "docs" / "setup.md").read_text(encoding="utf-8")
@@ -2053,8 +2124,10 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
             "Change the line to `Status: done` when no step of the review is left, and not before",
             "the closing steps 4 and 5 below are part of it",
             "a report that leaves nothing to fix, to simplify or to ask ends it at once",
-            # the turn ends with the report, and the user's answer comes after it
-            "before you send the report of each round - the turn ends with the report - and again after the user's answer",
+            "before you send the report of each round",
+            "the turn ends with the report - and again after the user's answer"
+            if skills == CLAUDE
+            else "after each reply",
             "in the review's folder from step 1",
         ):
             assert part in state, (skills, part)
@@ -2452,7 +2525,10 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
         assert "After an answer, start the next explanation with one short line: which topic is settled" in question
         assert "named, not retold" in question, skills  # replays retold the answer the owner had just given
         # without a dialog that waits the topics come together, each still under its explanation
-        assert "Where the answers come only in the user's next message" in rule, skills
+        delivery = (
+            "Where the answers come only in the user's next message" if skills == CLAUDE else "For text-only delivery"
+        )
+        assert delivery in rule, skills
         assert text.index("The **frontier** is") < text.index("**One topic at a time"), skills  # defined before use
         assert "they did not follow, explain again in other words and with another example" in rule, skills
         assert "ask the same question again" in rule and "is never a choice" in rule, skills
@@ -2474,7 +2550,7 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
     assert "the whole frontier in one message" in words(CLAUDE / "grill" / "SKILL.md")
     codex = words(CODEX / "grill" / "SKILL.md")
     assert "one message carries the whole frontier" in codex
-    assert "a tool call repeats as many of them as its limit allows" in codex  # the message, not the call, is the round
+    assert "For text-only delivery" in codex and "a tool call repeats" not in codex
     # in Plan mode nobody has checked that the text before the dialog stays on the screen
     assert "in Plan mode, also in the final message" in between(codex, "Defaults are not hidden", "**")
     for readme in ("README.md", "README.ru.md"):

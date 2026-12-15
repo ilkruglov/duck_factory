@@ -3,6 +3,12 @@
 Check a project's documentation against `SKILL.md` and propose fixes, file by file. Read only until the user says
 yes; then fix what they accepted.
 
+For Codex, also check the effective file against "Project instructions for Codex" in `setup.md`.
+For an instructions-only audit, limit the inventory and findings to that file and the evidence it needs.
+Skip unrelated memory, repository-wide checks and hook installation. Report a missing file with a proposed
+draft, or stale instructions with a focused diff. Make no edits until approved.
+Redact secrets throughout the report, including removed lines and context lines in any diff.
+
 ## 1. Run the script
 
 The script lies two folders above this file, in the plugin's `scripts/`:
