@@ -11,7 +11,7 @@ compaction; others remind the agent of the documents a change leaves behind.
 
 | Skill | When it runs | What it does |
 |---|---|---|
-| `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | When you approved a list wholesale or the task was the agent's idea, asks first which of it to do at all; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `docs/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
+| `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | After you approved a list wholesale, sums up what it took and how large each task is, with no question; asks which of it to do at all about whatever you have not plainly agreed to; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `docs/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
 | `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, and reports. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. It only finds; fixes come after you agree. |
 | `docs` | by itself, when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`, a rule or `docs/`, when a plan closes, when a plan creates a new project; or `/duck-factory:docs audit`, `/duck-factory:docs setup` | Says which document holds which kind of fact - twelve kinds, each with its path - and what to update when something changes. `audit` runs a check script and proposes fixes file by file; `setup` creates the layers of documentation from the code, in a project with or without docs. Fixes after you agree. |
 | `handoff` | only on `/duck-factory:handoff` | Writes `.tmp/handoff/<slug>.md` so a fresh session can continue: goal, constraints, decisions, what is done and how it was checked, what is in flight, the next step, rollback. The file starts by telling the next session to check it against reality. |
@@ -68,8 +68,8 @@ The second sentence matters when another tool calls Codex as a reviewer: without
 start the whole skill.
 
 In Claude Code, for a project with documents, run `/duck-factory:docs audit` once; on a new one, `/duck-factory:docs
-setup`. A project that `grill` plans from scratch has its documents in the plan and gets them when the review is
-finished; the command is not needed.
+setup`. A project that `grill` plans from scratch has its documents in the plan: it gets its `CLAUDE.md` before the code
+and the other documents when the review is finished; the command is not needed.
 
 In Codex, once you approve the plan for a new project, `grill` and `docs` use the project's existing
 instructions or create `AGENTS.md` before the first code edit. See [Project instructions in Codex](#project-instructions-in-codex).
@@ -101,10 +101,13 @@ the ordinary review of the new task reads only the new change (in a plan mode th
 
 How a session goes:
 
-0. **What to do, before how.** When you approved a set of tasks wholesale ("do everything" about a backlog, a
-   list of suggestions, someone else's plan), or the task was the agent's own idea, the first round asks only
-   which of it to do at all, with the size of each task. Design questions come after you have said to do a task.
-   Tasks you named yourself in the request are not asked about.
+0. **What to do, before how.** Tasks you named yourself - in the request, or in your answer to a list ("do the first
+   and the third") - are taken as they are, and so is a list you approved wholesale ("do everything" about a backlog,
+   a list of suggestions, someone else's plan): for such a list the agent sums up, before the first design question,
+   what it took, the size of each task and the one it would postpone, and you can object in a word. For whatever you
+   have not plainly agreed to, the first round asks which of it to do at all: when it is unclear which list your
+   approval meant, or when the tasks are the agent's own and you have not approved them. Design questions come after
+   that.
 1. **Skills for the area.** If the task touches something another installed skill covers (a framework, a kind
    of system, the project's design rules), that skill is loaded first: it changes which questions are worth
    asking.
@@ -131,8 +134,9 @@ How a session goes:
 5. **The plan** in `docs/plans/<slug>.md`. Whether that folder is in git is your project's choice: leave it tracked
    and the other participants get the plans with the work, or add `docs/plans/` to `.gitignore` before the first plan
    is committed and they stay local (in a public repository, say). When work that changes program code creates a
-   project, the plan takes the project's documents as a default and names them in an acceptance criterion; they are
-   written when the review is finished, before the final report. When the work changes program code - a hook, a
+   project, the plan takes the project's documents as a default and names them in an acceptance criterion; a short
+   `CLAUDE.md` is written before the code and has a criterion of its own, the other documents are written when the
+   review is finished, before the final report. When the work changes program code - a hook, a
    service, a script in the repository, CI, a config, prompt or data file the code reads - a full plan of one page:
 
 ```markdown
@@ -235,16 +239,19 @@ with no commit yet the base is the empty tree, so a new project can be reviewed 
   load counts line for line. A wrong value there breaks the program like a wrong line of code.
 - **Files**: code files changed.
 - **Call sites**: places in code (not tests) that use a function, method or class whose behaviour or signature
-  changed.
+  changed. Files git does not track yet are searched too.
 - **One-way door**: something that cannot simply be reverted - a data migration, deleting data or files, a
   release, an external API contract, the format of files already on disk. It is about what applying the change does
   to what already exists, not what a new feature lets users do later: adding a delete command is reversible code.
-- **Security paths**: the paths you list under a `Security paths` heading in the project's `CLAUDE.md` (or
-  `AGENTS.md` when it has no `CLAUDE.md`) - sign-in, permissions, payments, input from outside. They do not change
+- **Security paths**: the paths you list under a `Security paths` heading in the same files as the critical paths below
+  (a `CLAUDE.md`, or the `AGENTS.md` Claude Code loads in its place) - sign-in, permissions, payments, input from outside. They do not change
   the tier; the review offers a security pass for them (see "Security" below). Without the list there are none.
-- **Critical paths**: the paths you list under a `Critical paths` heading in the project's `CLAUDE.md` (or
-  `AGENTS.md` when it has no `CLAUDE.md`), each a path or a glob as in a `.gitignore`: `billing/`, `*.sql`,
-  `src/**/auth.py`. A change that touches one goes to the enhanced tier. Without the list nothing is critical.
+- **Critical paths**: the paths you list under a `Critical paths` heading in the project's instruction files, the
+  ones Claude Code loads: a `CLAUDE.md` with whatever it takes in with `@`, or an `AGENTS.md` where no `CLAUDE.md` and
+  no `CLAUDE.local.md` lies in its folder or above it. Each is a path or a glob as in a `.gitignore`: `billing/`,
+  `*.sql`, `src/**/auth.py`. A change that touches one goes to the enhanced tier. Without the list nothing is
+  critical. A list in a `CLAUDE.md` or an `AGENTS.md` below the root holds for that file's folder - `/auth.py` in
+  `api/CLAUDE.md` means `api/auth.py` - and one in a file taken in with `@` belongs to the file that takes it in.
 
 | Tier | When | Built-in review | Codex | Plan check |
 |---|---|---|---|---|
@@ -386,7 +393,9 @@ to every group where something was fixed. In Codex it is one sub-agent the same 
 
 After each round the review writes its state - the round, the fixed places, the findings still open with your
 decisions, the reviewers that did not finish - to `.tmp/review/<run>/state.md`, and reads it after a compaction: a
-long review no longer depends on what the summary kept.
+long review no longer depends on what the summary kept. The file starts with a short header - the round, and how many
+decisions, fixes and checks are still open - and names the plan the change is checked against; on a resume and after a
+compaction a hook names a review marked done with work left, and on a resume a review in progress.
 
 When a round leaves nothing to fix, or you accept what is left, the work ends once with a simplification: Codex
 lists simplifications without changing anything while the agent goes through the diff itself - reuse, duplication
@@ -394,7 +403,7 @@ and dead code, repeated work, special cases where a general rule should change, 
 rules repeated or contradicting each other (also between the two versions and the README), rules longer than an
 agent needs and needless calls. The agent drops from Codex's list what is only taste and what changes behaviour or
 touches code outside the change, and applies the rest with its own; then the tests and one repeat review of what the
-simplification changed, checking that the behaviour stayed the same. In Codex the list comes from a fresh sub-agent.
+simplification changed, checking that the behaviour stayed the same - skipped when the simplification changed nothing. In Codex the list comes from a fresh sub-agent.
 This pair and not `/simplify`: on a bench the pair found more real simplifications, Codex without Claude tokens,
 while `/simplify` took more Claude tokens than the agent and once changed behaviour
 ([Simplification](BENCH.md#simplification)).
@@ -403,10 +412,12 @@ Findings the previous round already reported and you already decided on are drop
 remove and that is still there. In a repeat round the reviewers mark each new bug - it happens in ordinary use, or
 only in a rare coincidence; the first kind is verified and reported as usual, and the rare ones come to you as a list,
 a line each and not verified, for you to pick what to fix; one you pick is verified before it is fixed. A finding that
-would lose data, money or access is verified whatever its mark. If two rounds in a row find only edge cases in the
-same place, the skill stops and asks you whether to simplify the approach or accept the limits. After the third repeat
-round it stops and asks in any case: go on, simplify the approach or accept what is left, with how many real bugs each
-round brought. It asks in plain words: what keeps going wrong, with an example, whether it happens on your setup
+would lose data, money or access, is a security risk or breaks what the change is for is verified whatever its mark.
+In Claude Code the next repeat round runs only when the last one confirmed a bug of ordinary use, a fix that did not remove
+its bug, or one of that serious kind: the fixes of rare cases and of tests are checked by the tests alone, and a round that leaves nothing to
+fix or to decide ends the review without a question, whatever its number. When a third repeat round still confirms a
+bug in Claude Code, that skill stops and asks: go on, simplify the approach or accept what is left, with how many real bugs each round
+brought. It asks in plain words: what keeps going wrong, with an example, whether it happens on your setup
 today, what it proposes and what that costs you, and for each other option what you get and what you give up. A
 finding that is a decision, not a bug, is asked the same way; if it could not tell whether the problem happens on your
 setup, it says so.
@@ -416,8 +427,8 @@ after you have seen them and said yes.
 
 ### Without Codex
 
-A limit, no login or a model error: the skill does not retry and does not switch the model. (A Codex reviewer
-that has given nothing in its time limit - 15 minutes, 30 for the brief on the whole change - is only stopped and reported as not finished.) It says so in one line, raises the built-in review of the light tier one level (`low` to `medium`),
+A limit, no login, a model error or a failed turn (`[codex] Turn failed.`): the skill does not retry and does not switch the model. (A reviewer that gave no result for another reason - it died, or gave nothing in its time limit, 15 minutes, 30 for the
+brief on the whole change - is started once more; if it gives nothing again, the gap is named in the report and the review goes on.) It says so in one line, raises the built-in review of the light tier one level (`low` to `medium`),
 outside a final review adds one Claude subagent with the brief for the whole change when it has more than one group, gives the plan check
 to a subagent with a fresh context, and does not call Codex again in that session unless
 you say it is back.
@@ -652,11 +663,24 @@ In a project with code:
    workflows; the architecture from the code and its imports; behaviour from the code, the tests and the texts the
    user sees; traps from memory entries about the project and from commits that fix something; decisions from closed
    plans and commit messages. Each fact is checked against the code right before it is written down.
-4. It shows the list of files to create or change, one line each, and writes nothing before your yes.
+4. It shows the list of files to create or change, one line each - for `CLAUDE.md` the draft or the diff itself - and
+   writes nothing before your yes.
 5. It writes one kind at a time and shows each; the entry files come last, pointing to what now exists.
 
 In a new project it creates only `README.md`, the entry files of the agents in use, `docs/README.md` and an empty
 `docs/decisions.md`; everything else appears together with what it describes.
+
+**The project's `CLAUDE.md`.** In a new project, once you approve the plan, the agent writes a short `CLAUDE.md` before
+the first test or line of code - only what the plan has settled: the purpose, the stack, which part is responsible for
+what, the limits, how to tell that it works - works by it, and before the review sets it right by the tree and the
+commands as they are. In a project with code, asked to set up `CLAUDE.md` or bring it up to date, it reads the code,
+the build files, the CI and the tests, shows a draft or a diff of only what has to change, and writes nothing before
+your yes. A request about `CLAUDE.md` alone starts no other document. Commands are checked against the project's
+files and CI and come with the folder to run them from and what success looks like; `Critical paths` and `Security
+paths` hold only lists you confirmed; secrets, user names and local paths are redacted in what it shows. Where the
+project has only an `AGENTS.md`, which Claude Code then reads, it asks before creating `CLAUDE.md` beside it - Claude
+Code would stop reading that `AGENTS.md` - and proposes a `CLAUDE.md` that keeps those instructions. The built-in `/init` drafts
+a `CLAUDE.md` from the code; this part says what the file holds, when it is written and how it is checked.
 
 The hooks that remind of a rule left behind and of the decisions of a closed plan are described under
 [Documents a change leaves behind](#documents-a-change-leaves-behind).
@@ -670,7 +694,7 @@ and writes none). The Claude Code plugin runs it on two events:
 |---|---|---|
 | `PreCompact` | a request to keep five things under their own headings (below), the paths of the active plans and handoff files, and the state files of the newest three reviews in progress; a plan not changed for more than three days is named apart, without the promise that it comes back in full | into the instructions for the compaction summary |
 | `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it. A review in progress - the newest three; its `.tmp/review/<run>/state.md` says `Status: active` at its top - is named with a request to read that file first. The skills loaded last, up to five, are listed with the path of their current file - the installed version - and a request to read in full the file of the skill the work goes on with: after a compaction Claude Code brings a skill's text back cut, from an older version or not at all, and which it does cannot be told in advance. | into the context of the session |
-| `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work | into the context of the session |
+| `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work; on a resume, also the newest three reviews in progress or marked done with work left, active first and newest within each group (those marked done after a compaction too) | into the context of the session |
 
 The Codex plugin runs it on `SessionStart` only, with the same output, the list of skills aside: a Codex session log holds no skills loaded by Claude Code; Codex ignores what a `PreCompact` hook prints
 (see [Codex](#codex)).
@@ -713,12 +737,11 @@ After an edit, `scripts/instructions_sync.py` reminds the agent about the paired
 `PostToolUse` hook runs on `Edit` and `Write` in Claude Code and `apply_patch` in Codex. Enable it in
 `/hooks` in Codex.
 
-- In Claude Code the pair is `CLAUDE.md` and `AGENTS.md` in the same folder. In Codex, if
-  `AGENTS.override.md` exists, it pairs with `CLAUDE.md` and edits to the ordinary `AGENTS.md` trigger
-  no reminder. A project's `.claude/CLAUDE.md` is outside the pair.
-- For personal `~/.claude/CLAUDE.md`, the Claude Code hook uses `AGENTS.md` in the Codex profile
-  (`$CODEX_HOME`, normally `~/.codex`). The Codex hook checks `$CODEX_HOME/AGENTS.override.md`
-  for nonblank text. It uses that file if present and nonblank, otherwise `AGENTS.md`.
+- In both hosts the pair of `CLAUDE.md` is, in the same folder, `AGENTS.override.md` when it exists - edits to the
+  ordinary `AGENTS.md` then trigger no reminder - and `AGENTS.md` otherwise. A project's `.claude/CLAUDE.md` is outside
+  the pair.
+- For personal `~/.claude/CLAUDE.md` the pair lies in the Codex profile (`$CODEX_HOME`, normally `~/.codex`):
+  `$CODEX_HOME/AGENTS.override.md` if it is present and nonblank, otherwise `AGENTS.md`.
 - For an edited rule under `.claude/rules/` at any depth, check the pointer in the nearest
   `AGENTS.override.md` or `AGENTS.md` up to the repository root. For `~/.claude/rules/` the same
   personal file selection applies as for the pair. The pointer tells Codex when to read the rule.

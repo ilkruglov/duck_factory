@@ -3,6 +3,11 @@
 Check a project's documentation against `SKILL.md` and propose fixes, file by file. Read only until the user says
 yes; then fix what they accepted.
 
+For Claude Code, also check `CLAUDE.md` against "The project's `CLAUDE.md`" in `setup.md`. For an audit of `CLAUDE.md`
+alone, keep the inventory and the findings to that file and the evidence it needs: of the steps below do only what
+concerns it - not the script, the memory or the commit check. A missing file is a draft to propose, stale instructions
+a diff of only what has to change, redacted as `setup.md` says.
+
 ## 1. Run the script
 
 The script lies two folders above this file, in the plugin's `scripts/`:

@@ -39,12 +39,16 @@ def test_docs_shared_instructions_stay_in_sync() -> None:
     start = codex.index("## Project instructions for Codex")
     shared = codex[:start] + codex[codex.index("## Where each kind", start) :]
     shared = shared.replace("**Codex** by default loads", "**Codex** loads", 1)
+    own = claude.index("## The project's `CLAUDE.md`")  # the part of each version on its own entry file
+    claude = claude[:own] + claude[claude.index("## Where each kind", own) :]
     assert shared.replace(first + "\n\n", "", 1) == claude
 
     audit = (CODEX / "docs/audit.md").read_text(encoding="utf-8")
     start = audit.index("For Codex, also check")
     shared_audit = audit[:start] + audit[audit.index("## 1. Run the script", start) :]
-    assert shared_audit == (CLAUDE / "docs/audit.md").read_text(encoding="utf-8")
+    ours = (CLAUDE / "docs/audit.md").read_text(encoding="utf-8")
+    start = ours.index("For Claude Code, also check")
+    assert shared_audit == ours[:start] + ours[ours.index("## 1. Run the script", start) :]
 
     def inventory(folder: Path) -> str:
         text = (folder / "docs/setup.md").read_text(encoding="utf-8")
@@ -1155,12 +1159,11 @@ def test_hooks_are_registered() -> None:
     hooks = json.loads((ROOT / "plugins" / "duck-factory" / "hooks" / "hooks.json").read_text(encoding="utf-8"))[
         "hooks"
     ]
-    (starting,) = hooks["SessionStart"]
+    starting, _review_state = hooks["SessionStart"]  # the second: tests/test_claude_workflow.py
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     assert [group.get("matcher") for group in hooks["PreCompact"]] == [None]  # manual and automatic alike
-    for event in ("SessionStart", "PreCompact"):
-        for group in hooks[event]:
-            assert all("scripts/context_hooks.py" in hook["command"] for hook in group["hooks"])
+    for group in (starting, *hooks["PreCompact"]):
+        assert all("scripts/context_hooks.py" in hook["command"] for hook in group["hooks"])
     # PreToolUse, PostToolUse and Stop: instructions_sync.py and docs_hooks.py, tested with them
     assert set(hooks) == {"SessionStart", "PreCompact", "PreToolUse", "PostToolUse", "Stop"}
 
@@ -1981,7 +1984,7 @@ def test_a_new_project_gets_its_documents_with_the_plan() -> None:
         text = words(ROOT / name)
         assert "no documents yet" not in text and "with the plan, without" not in text, name
     readme = words(ROOT / "README.md")
-    assert "has its documents in the plan and gets them when the review is finished" in readme
+    assert "has its documents in the plan" in readme and "the other documents when the review is finished" in readme
     assert "When work that changes program code creates a project, the plan takes the project's documents" in readme
     assert (
         "\u043a\u043e\u0433\u0434\u0430 \u0440\u0435\u0432\u044c\u044e \u0437\u0430\u043a\u043e\u043d\u0447\u0435\u043d\u043e"
@@ -2024,7 +2027,7 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
         if skills == CLAUDE:
             assert "the user picks which to fix" in rare
             assert "one the user picks is verified (step 3) before it is fixed" in rare
-            assert "If two rounds in a row find only edge cases" in text and "is part of it." in rare
+            assert "If two rounds in a row" not in text  # a round runs on a confirmed bug: test_claude_workflow.py
         else:
             assert "Verify each selected item before fixing it" in rare
             assert "all, selected items or none" in rare
@@ -2047,7 +2050,9 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
             assert dropped not in between(text, "## 5.", "## Rules"), (skills, dropped)
     readme = words(ROOT / "README.md")
     assert "the reviewers mark each new bug" in readme and "one you pick is verified before it is fixed" in readme
-    assert "A finding that would lose data, money or access is verified whatever its mark" in readme
+    assert (
+        "A finding that would lose data, money or access, is a security risk or breaks what the change is for" in readme
+    )
     assert (
         "\u043f\u043e\u043c\u0435\u0447\u0430\u044e\u0442 \u043a\u0430\u0436\u0434\u0443\u044e \u043d\u043e\u0432\u0443\u044e \u043e\u0448\u0438\u0431\u043a\u0443"
         in words(ROOT / "README.ru.md")

@@ -1,13 +1,13 @@
 """After an edit of one agent's instructions, remind the agent of the other one's.
 
-Claude Code reads `CLAUDE.md`, Codex reads `AGENTS.md`. People keep the two differently, so one cannot be copied into
+Claude Code reads `CLAUDE.md`, Codex prefers `AGENTS.override.md` over `AGENTS.md`. People keep the two differently, so one cannot be copied into
 the other, but a rule added to one should not be lost for the other agent. After an edit (PostToolUse) the hook tells
 the agent: carry the meaning into the other file in its own style, or say why it is not needed there. The hook edits
 nothing and blocks nothing.
 
-Pairs, by names and paths only - the hook reads no file:
-- `CLAUDE.md` and `AGENTS.md` in one folder;
-- the personal pair `~/.claude/CLAUDE.md` and `AGENTS.md` of the Codex profile (`$CODEX_HOME`, `~/.codex` by default).
+Pair the effective Codex file with the corresponding Claude instructions:
+- `CLAUDE.md` and `AGENTS.override.md` or `AGENTS.md` in one folder;
+- the personal pair `~/.claude/CLAUDE.md` and the first nonempty file of the Codex profile (`$CODEX_HOME`, `~/.codex` by default).
 A `CLAUDE.md` in a project's `.claude/` folder is not paired.
 Silent when the other file is missing or both names are one file (a link). Whether `CLAUDE.md` includes the edited
 `AGENTS.md` with an `@` line is left to the agent, and the note says so: parsing `@` in the hook kept producing new
@@ -15,7 +15,7 @@ edge cases in review.
 
 Codex never loads Claude Code rules (`.claude/rules/**/*.md`) by itself: for an edited rule the hook asks for a pointer
 in the nearest `AGENTS.override.md` or `AGENTS.md` up to the repository root (for personal `~/.claude/rules/`, in the
-Codex profile's `AGENTS.md`). The rule's text is not copied.
+Codex profile's effective file). The rule's text is not copied.
 
 Edited files: `file_path` from Claude Code (Edit, Write), the patch text from Codex (`apply_patch`).
 Standard library only. On any error it exits 0 and prints nothing.
@@ -65,18 +65,30 @@ def same(a: Path, b: Path) -> bool:
     return os.path.realpath(a) == os.path.realpath(b)
 
 
+def agents_file(folder: Path, *, personal: bool = False) -> Path:
+    """Only personal instructions fall through to AGENTS.md when an override is blank."""
+    override = folder / "AGENTS.override.md"
+    if override.is_file():
+        if not personal:
+            return override
+        with override.open(encoding="utf-8", errors="replace") as stream:
+            if any(line.strip() for line in stream):
+                return override
+    return folder / "AGENTS.md"
+
+
 def counterpart(path: Path, home: Path, codex_home: Path) -> Path | None:
-    """The other file of the pair: in the same folder, or for the personal pair in the Codex profile folder."""
-    personal_claude, personal_agents = home / ".claude" / "CLAUDE.md", codex_home / "AGENTS.md"
+    """Pair only the active instructions. Preserve linked personal files and custom profiles."""
+    personal_claude = home / ".claude" / "CLAUDE.md"
     if same(path, personal_claude):
-        return personal_agents
-    if same(path, personal_agents):
-        return personal_claude
-    if path.parent.name == ".claude":  # .claude/CLAUDE.md of a project is not paired
+        return agents_file(codex_home, personal=True)
+    if same(path, codex_home / "AGENTS.md") or same(path, codex_home / "AGENTS.override.md"):
+        return personal_claude if same(path, agents_file(codex_home, personal=True)) else None
+    if path.parent.name == ".claude":
         return None
     if path.name == "CLAUDE.md":
-        return path.with_name("AGENTS.md")
-    if path.name == "AGENTS.md":
+        return agents_file(path.parent)
+    if path.name in ("AGENTS.md", "AGENTS.override.md") and path == agents_file(path.parent):
         return path.with_name("CLAUDE.md")
     return None
 
@@ -107,9 +119,9 @@ def nearest_agents(start: Path) -> Path | None:
     `AGENTS.override.md` where there is one, since Codex then reads it in place of `AGENTS.md`."""
     in_repository = any((folder / ".git").exists() for folder in [start, *start.parents])
     for folder in [start, *start.parents]:
-        for name in ("AGENTS.override.md", "AGENTS.md"):
-            if (folder / name).is_file():
-                return folder / name
+        agents = agents_file(folder)
+        if agents.is_file():
+            return agents
         if not in_repository or (folder / ".git").exists():
             return None
     return None
@@ -125,7 +137,7 @@ def rule_note(path: Path, rules: Path, home: Path, codex_home: Path) -> str | No
         return None
     claude_dir = rules.parent
     if same(claude_dir, home / ".claude"):
-        agents: Path | None = codex_home / "AGENTS.md"
+        agents: Path | None = agents_file(codex_home, personal=True)
         shown = "~/.claude/" + path.relative_to(claude_dir).as_posix()
     else:
         agents = nearest_agents(claude_dir.parent)

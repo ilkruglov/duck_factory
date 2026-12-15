@@ -15,6 +15,16 @@ On request: for an **audit** read `audit.md` next to this file and follow it; fo
 A new project whose plan names its documents: read `setup.md` - its part "A new project" says what to create, and what
 it asks first the plan has settled.
 
+## The project's `CLAUDE.md`
+
+For a request about `CLAUDE.md`, read "The project's `CLAUDE.md`" in `setup.md`: follow it at the start of an approved
+new project and again before its review; for a project with code, show a draft or a diff first. A request about that
+file alone starts no wider setup. After a compaction read that part again when it is not in your context.
+
+Keep the file true when a command, a limit or the map of the code changes. When the same mistake comes back and a
+rule of the project would have prevented it, propose a short rule with the evidence. Ask before you add a limit or
+name a critical or a security path. Personal preferences stay out of project files.
+
 ## Where each kind of fact lives
 
 | Kind | What it holds | Where |

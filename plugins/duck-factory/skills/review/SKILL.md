@@ -51,22 +51,32 @@ again; a file you take out neither counts nor touches a critical path. It counts
 The rest needs judgement and stays with you; the higher tier wins:
 
 - **Call sites**: for each function, method or class whose behaviour or signature changed, the places that use
-  it (LSP find-references; else `git grep -nw <name>`), summed. Count uses in code only, not in tests and not
-  the definition itself. New code that nothing calls yet counts as 0.
+  it (LSP find-references; else, from the repository root, `git grep --untracked --no-color -nw -F -e <name>`, which
+  reads new files too), summed. Count uses in code only, not in tests, and not the definition itself, an import alone,
+  a comment or another thing of the same name. A search that failed - an error, not the exit code 1 of no match - is
+  not zero call sites. New code that nothing calls yet counts as 0.
 - **One-way door**: the change does something that cannot simply be reverted - a data migration, deleting
   data or files, a release or publication, an external API or webhook contract, the format of files already on
   disk. It is about what applying this change does to what already exists, not about what a new feature lets users
   do later: adding a delete command is reversible code.
-- **Critical paths**: the paths the project names under a `Critical paths` heading in its `CLAUDE.md` (its `AGENTS.md`
-  when it has no `CLAUDE.md`: Claude Code then loads that one). The list is written for people - bullets, a table, a
-  note after a path - so you read it: pass each path or glob to the script as `--critical '<path>'`, in the order of the
+- **Critical paths**: the paths the project names under a `Critical paths` heading in its instruction files, the ones
+  Claude Code loads: a `CLAUDE.md` with whatever it takes in with `@`, or an `AGENTS.md` where no `CLAUDE.md` and no
+  `CLAUDE.local.md` lies in its folder or above it. The list is written for people - bullets, a table, a note after a
+  path - so you read it: pass each path or glob to the script as `--critical '<path>'`, in the order of the
   list and as the project wrote it; git reads them as the lines of a `.gitignore`, and the script prints those the
   change touches. A change that touches one of them is reviewed at the enhanced tier. No such list: nothing is critical,
   and you do not make one up from how important the code looks.
-- **Security paths**: the paths the project names under a `Security paths` heading in the same file - sign-in,
+- **Security paths**: the paths the project names under a `Security paths` heading in the same files - sign-in,
   permissions, payments, anything that takes input from outside; pass each to the script as `--security '<path>'` the
   same way. A change that touches one makes the review offer the security pass (step 2). It does not change the tier. No
   such list: no security paths, and you do not make one up from what the code handles.
+- **A list in a `CLAUDE.md` or an `AGENTS.md` below the root** holds for that file's folder; a list in a file taken in
+  with `@` belongs to the file that takes it in. Pass the folder, relative to the repository root, and the path as the
+  project wrote it: `--critical-in api '/auth.py'` for `/auth.py` under `Critical paths` in `api/CLAUDE.md` - it touches
+  `api/auth.py`, not `web/auth.py` - and `--security-in` the same way. Pass each list once, a parent's before its
+  children's, in its own order: a line with `!` takes a path out again where a `.gitignore` would - not a file under a
+  folder that a parent's list names whole. `.claude/CLAUDE.md` is the root's own file: its lists go with `--critical`
+  and `--security`, and with it there the root has a `CLAUDE.md`.
 
 **Final review.** Before a pull request, a merge - a branch or a worktree merged back included - or a release, and
 when the user asks to review all of the work, the change is everything since the commit the work started from,
@@ -86,7 +96,7 @@ it: a bug where two paths written in different steps meet shows only when both a
 | normal | everything else | `medium` | the group brief and adversarial, with a focus | yes |
 | enhanced | a one-way door, or a critical path, or over 10 files, or over 20 call sites, or the user asked | `high` | the group brief and adversarial, with a focus | yes |
 | final | a final review (step 1): the tier the table gives for the whole change, at least normal | - (step 2) | per group (step 2), and adversarial since the base | yes |
-| repeat | after fixes from the previous round | - | the repeat brief, with a Claude subagent (step 5) | no |
+| repeat | after the fixes of the first round, and of a repeat round that confirmed a bug (step 5) | - | the repeat brief, with a Claude subagent (step 5) | no |
 
 A one-way door outweighs every other sign. In doubt between two tiers, take the higher. `max` only when the user
 asks for it by name.
@@ -140,8 +150,8 @@ It prints the plugin's path. Shell variables do not survive between Bash calls: 
 `<CODEX_ROOT>` into every command below. Every Codex command runs under `timeout 900` (15 minutes; `gtimeout` from
 coreutils on macOS), and the task with the brief for the whole change under `timeout 1800`: on a large change it
 takes longer than 15 minutes. When it ends by the timeout, the Codex job may still run behind the helper: find it with
-`codex-companion.mjs status` and stop it with `codex-companion.mjs cancel <job-id>`, then report that reviewer as
-not finished.
+`codex-companion.mjs status` and stop it with `codex-companion.mjs cancel <job-id>`: it is then a reviewer that gave
+no result ("When Codex is not available" says what follows).
 
 From the repository root, in the background (`run_in_background: true`):
 
@@ -170,9 +180,10 @@ yours: say so when such files are in `git status`.
 background call: each is started with `&` and writes its output and then its exit code into a file of its own in
 `.tmp/review/<run>/`, with a `wait` as the last command, which returns 0 whatever the tasks did - in the form shown
 below. That call ends when all of them have: read each task's file, and treat one whose code is not 0 as that reviewer
-not finished or, when its output says so, as Codex not available. Its notice is for those Codex tasks only; a Claude
-subagent reports by its own notice. Write the briefs before the call. Never wait in a loop over `pgrep`, `ps` or a
-file: such a loop matches its own command line and never ends, and nobody learns that the reviewers are done.
+not finished or, when its output says so, as Codex not available. A file that ends with code 0 and holds no result is a
+reviewer that gave no result as well. The call's notice is for those Codex tasks only; a Claude subagent reports by its
+own notice. Write the briefs before the call. Never wait in a loop over `pgrep`, `ps` or a file: such a loop matches its
+own command line and never ends, and nobody learns that the reviewers are done.
 
 ```bash
 (timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
@@ -236,8 +247,10 @@ timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effor
 > how you verified it, and its level - critical, high, medium or low. Number the findings. Answer in <the user's
 > language>.
 
-**Plan check** (normal and enhanced). The plan is the one written in this session by `grill`, or named in the
-handoff file, or passed as an argument. No such plan, or several and none named: skip the check and say so.
+**Plan check** (normal and enhanced). The plan is the one the user named for this task; else the one written in this
+session by `grill`, or named in the handoff file or in the review's `state.md`, or passed as an argument. Write its
+path into `state.md` (step 5); after a compaction or a resume take it from there, and of two plans that fit never pick
+one by its date. No such plan, or several and none named: skip the check and say so.
 
 Write this brief to `.tmp/review/<run>/plan-check.md` and run in the background:
 
@@ -265,8 +278,12 @@ with Claude only:
 - the plan check and the security pass are done by a subagent with a fresh context and the same brief;
 - do not call Codex again in this session unless the user says it is back.
 
-If the Codex plugin is not enabled in this project, that is the same case. A Codex reviewer that has given nothing
-in its time limit is stopped and reported as not finished; that alone does not make Codex unavailable.
+If the Codex plugin is not enabled in this project, that is the same case.
+
+**A reviewer that gave no result** for another reason than those above - it died, or gave nothing in its time limit and
+was stopped - has checked nothing: that is not a clean pass, and alone it does not make Codex unavailable. Start it once
+more. If it gives no result again, go on without it and name the gap in the report, under what was not covered: the gap
+is not a question to the user and does not keep the review open.
 
 ## 3. Verify the findings
 
@@ -295,7 +312,11 @@ In this order, and nothing before it but the tier line and, with several groups,
 3. **Quality notes**: briefly; the simplification step will take most of them.
 4. **Not confirmed**: one line each, so the user can disagree.
 
-Then what was not covered: tests not run, platforms not checked, Codex unavailable, the security pass skipped.
+Then what was not covered: tests not run, platforms not checked, Codex unavailable, a reviewer that gave no result,
+the security pass skipped.
+
+Ask only where the user has something to decide: a report that leaves nothing to fix, to simplify or to ask ends
+without a question.
 
 End with the open questions, numbered, so that one yes cannot answer two: the security pass, when it is offered in
 text (step 2); fix the confirmed bugs and simplify, when there is anything to fix or simplify; each finding that is a
@@ -326,21 +347,51 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    Without Codex, the subagent alone. Drop findings the previous round already reported and the user already decided
    on - except one the fix was meant to remove: if it is still there, it is a bug again.
 
+**Which fixes get a repeat round.** The fixes of the first round always do. After a repeat round the next one runs only
+when that round confirmed (step 3) a bug of ordinary use, a fix that did not remove its bug, or one that - however
+rare - would lose data, money or access, is a security risk or breaks what the change is for; it covers the fixes of
+those bugs. The fixes of rare ones the user picked, and of tests that did not fail without their fix, start no round:
+their own tests (step 1) and the full suite (step 2) check them. A round that leaves no finding, no decision and no work
+ends the review without a question, whatever its number; the closing steps 4 and 5 below still run. The user can ask for
+one more round at any time.
+
 **The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
-in the review's folder from step 1: a first line `Status: active`, then the round's number, the base and the groups, the
-fixed places, the findings still open with what the user decided on each, the reviewers that did not finish. Write it
-before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
-Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
-are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
-whenever you are not sure which round this is, read it first: the plugin's hook names the state files still active.
+in the review's folder from step 1: the header below - a first line `Status: active` and six lines under it, no second
+`Status` line - and under it, after a blank line, in free words: the round's number, the base and the groups, the fixed
+places, the findings still open with what the user decided on each, the reviewers that did not finish, and the path of
+the plan the change is checked against. Write it before you send the report of each round - the turn ends with the
+report - and again after the user's answer to it. Change the line to `Status: done` when no step of the review is left,
+and not before: the closing steps 4 and 5 below are part of it; a report that leaves nothing to fix, to simplify or to
+ask ends it at once. After a compaction, and whenever you are not sure which round this is, read it first: the plugin's
+hook names the state files still active, and on a resume or after a compaction one that says `done` with work left.
+
+The header, in English and in exactly this form, changed in place:
+
+```text
+Status: active
+Review state: 1
+Round: 1
+Pending decisions: 0
+Open fixes: 0
+Pending checks: 1
+Simplification: pending
+```
+
+`Round` counts from 1, the first review included. The three counts are the questions to the user not yet answered, the
+agreed fixes not yet made and the required checks not yet finished, the reviewers still running included; what the user
+declined or accepted as a limit leaves the counts. `Simplification` is `pending`; `done` once step 4 has run, also when
+it changed nothing; or `skipped` when it does not run: the user declined it or wanted only the report, or the first
+report left nothing to fix and nothing to simplify. `Status: done` needs every count at 0 and the simplification `done`
+or `skipped`. After a compaction or a resume set the header right by the reports and the user's last answer before you
+go on.
 
 In a repeat round the reviewers mark each new bug as ordinary use or a rare coincidence. A finding goes to the list of
 rare ones only when every reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its
-bug, not a test that does not fail without its fix - and it would not lose data, money or access. That list is not
-verified: the report gives it apart from the bugs, a line each - what has to coincide and what happens then - as not
-checked, and the user picks which to fix; one the user picks is verified (step 3) before it is fixed, the others are
-named as accepted limits. Every other finding is verified and reported as steps 3 and 4 say and fixed after the user's
-yes. When the rule of two rounds below asks its question, the list of rare ones is part of it.
+bug, not a test that does not fail without its fix - and it would not lose data, money or access, is not a security
+risk and does not break what the change is for. That list is not verified: the report gives it apart from the bugs, a
+line each - what has to coincide and what happens then - as not checked, and the user picks which to fix; one the user
+picks is verified (step 3) before it is fixed, the others are named as accepted limits. Every other finding is
+verified and reported as steps 3 and 4 say and fixed after the user's yes.
 
 When a round leaves nothing left to fix, or the user accepts what is left as limits, the work ends with these two
 steps, once for the whole work:
@@ -371,8 +422,9 @@ steps, once for the whole work:
    alone. Keep the list of the places this step changed, each with its text before and after, taken from your edits.
 
 5. The project's tests, then one Codex task (without Codex, a Claude subagent with a fresh context) with the repeat
-   brief for the places the simplification changed, with their text before and after and the bracketed check. Write
-   the Codex brief to `.tmp/review/<run>/simplify.md` and run it in the background:
+   brief for the places the simplification changed, with their text before and after and the bracketed check; when step
+   4 changed nothing, skip this step. Write the Codex brief to `.tmp/review/<run>/simplify.md` and run it in the
+   background:
 
    ```bash
    timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify.md
@@ -392,9 +444,8 @@ The repeat brief:
 > input, file:line, and how you verified it. Mark each new bug: it happens in ordinary use, or only in a rare
 > coincidence - then say what has to coincide. Number the findings. Answer in <the user's language>.
 
-If two rounds in a row find only edge cases in the same place, stop and ask the user: simplify the approach or accept
-the limits. After the third repeat round, stop and ask in any case: go on, simplify the approach, or accept what is
-left; say how many real bugs each round brought. Do not fix in circles.
+After the third repeat round, when it too confirmed a bug, stop and ask before any more fixes: go on, simplify the
+approach, or accept what is left; say how many real bugs each round brought. Do not fix in circles.
 
 Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in five or six
 sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after

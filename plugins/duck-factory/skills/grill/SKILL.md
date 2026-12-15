@@ -25,23 +25,29 @@ You may have started this on your own. If the task is already clear - goal, what
 the result are all known - say so in one line and skip the interview; still write the record that "The plan" gives it and confirm it as below.
 If only one thing is unclear, ask that one question instead of a full interview.
 
-**Settle what to do before how.** The first round asks only about scope - whether to do it at all, and for
-several tasks which of them - when either is true:
+**Settle what to do before how.** What the user has plainly agreed to is settled: the tasks they named one by one - in
+the request itself ("add export and a search command"), or in their answer to a list ("do the first and the third":
+the rest of that list is dropped, not asked about) - and a list they have seen and approved wholesale: "do
+everything", "all of it", "yes to all" about one list of yours, a backlog or someone else's plan. Do not ask whether
+to do them. For a list approved wholesale, give before the first question about how a short summary, with no question
+in it: the tasks taken; for each, what the user gets and how large it is in what it touches - how many files or parts,
+new code or an edit, whether a review follows - not in hours or days: your sense of time is a person's, and the work
+takes you a fraction of it; and the one you would postpone. The user can object in a word.
 
-- the user approved a set of tasks wholesale: "do everything", "all of it", "yes to all" about a backlog, a list
-  of your suggestions or someone else's plan;
-- the wording of the task is yours: you proposed it, or derived it from your own analysis.
+The first round asks only about scope - whether to do it at all, and for several tasks which of them - for every task
+the user has not plainly agreed to. Two cases are easy to miss:
 
-Tasks the user named one by one in the request itself ("add export and a search command") are settled: do not
-ask whether to do them.
+- the approval does not say which list it means: several lists stand in the conversation, or the words fit more than
+  one of them;
+- the wording of the tasks is yours and the user has not approved it: you derived them from your own analysis of a
+  request that did not name them, or they saw your list and answered without saying which of it to do.
 
-List the tasks as the options of one multi-select question and say in it that picking none means doing none of them;
-with more than four tasks, group the small ones or add a second scope question to the same round. A single task gets
-the options do it, postpone it, drop it. For every task say what the user gets and how large it is in what it
-touches - how many files or parts, new code or an edit, whether a review follows - not in hours or days: your sense
-of time is a person's, and the work takes you a fraction of it. Say which one you would postpone. No design question
-goes into that round, however consequential: how to build a task is asked only after the user has said to build it.
-Twenty questions about work nobody wanted is the most expensive mistake this skill makes.
+Then list the tasks as the options of one multi-select question and say in it that picking none means doing none of
+them; with more than four tasks, group the small ones or add a second scope question to the same round. A single task
+gets the options do it, postpone it, drop it. Say of every task what the summary above says of it, and which one you
+would postpone. No design question goes into that round, however consequential: how to build a task is asked only
+after the user has said to build it. Twenty questions about work nobody wanted is the most expensive mistake this
+skill makes.
 
 ## Load the skills for the area
 
@@ -191,7 +197,9 @@ favour the user has to ask for. Load the `docs` skill before you write the plan:
 use it, the language of the documents - is settled in this interview or taken as a default. Show the documents to the
 user as a default like any other and name them in an acceptance criterion, saying there that they are written when the
 review is finished, before the final report: they then describe what was built, and a check of the plan during the
-review does not count them as missing.
+review does not count them as missing. The entry file of Claude Code is the exception: the `docs` skill writes a short
+one before the first test or line of code, from what the plan has settled, and sets it right before the review. Give it
+a criterion of its own: the file is there and true to the code.
 
 **With code**, after the confirmation write the full plan, one page at most:
 

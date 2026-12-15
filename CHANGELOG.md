@@ -5,6 +5,48 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.8 - 2026-12-16
+
+- `review` in Claude Code runs a repeat round only while the rounds find bugs. The fixes of the first round are always
+  reviewed again; after a repeat round the next one runs only when that round confirmed a bug of ordinary use, a fix
+  that did not remove its bug, or one that would lose data, money or access, is a security risk or breaks what the
+  change is for - such a finding no longer goes to the list of rare ones. The fixes of rare cases and of tests are
+  checked by the tests alone, and a round that leaves nothing to fix or to decide ends the review without a question,
+  whatever its number: the question after the third repeat round is asked only when that round too confirmed a bug, and
+  the rule of two rounds with edge cases is gone. In the review of 0.6.7 four repeat rounds found no bug of ordinary
+  use, and the question after the third had nothing to decide. The list of rare cases is still shown for you to pick
+  from.
+- A reviewer that gave no result - it died, or ran out of its time - is started once more, unless Codex itself is
+  unavailable (a limit, no login, a failed turn); if it gives nothing again, the gap is named in the report and the
+  review goes on. When the simplification changed nothing, its check is skipped.
+- `grill` in Claude Code no longer asks which tasks to do after you approved one list wholesale: it sums up what it
+  took, the size of each task and the one it would postpone, and goes on to the questions about how. It still asks about
+  whatever you have not plainly agreed to: when it is unclear which list you meant, or when the tasks are the agent's
+  own and you have not approved them.
+- The review's `state.md` starts with a header - the round, the counts of decisions, fixes and checks still open, the
+  state of the simplification - and names the plan the change is checked against. A new hook script, `review_state.py`,
+  names on a resume a review in progress, and on a resume and after a compaction a review marked done with work left.
+- In Claude Code call sites are searched in files git does not track yet (`git grep --untracked`), and the `Critical
+  paths` and `Security paths` lists are read from the instruction files Claude Code loads - a `CLAUDE.md` with whatever
+  it takes in with `@`, or an `AGENTS.md` where no `CLAUDE.md` and no `CLAUDE.local.md` lies in its folder or above it -
+  a list in a `CLAUDE.md` or an `AGENTS.md` below the root holding for that file's folder, and one in a file taken in
+  with `@` belonging to the file that takes it in (`--critical-in`, `--security-in` of `review_measure.py`).
+  `review_measure.py`, `instructions_sync.py` and `review_state.py` of the two plugins are byte copies again.
+- The `docs` skill of Claude Code got a part on the project's `CLAUDE.md`, after the part on `AGENTS.md` the Codex
+  plugin has. In a new project, once you approve the plan, the agent writes a short `CLAUDE.md` before the first test or
+  line of code - only what the plan has settled - works by it, and sets it right by the tree and the commands before the
+  review; the other documents are still written after the review. In a project with code, asked to set up `CLAUDE.md` or
+  bring it up to date, it shows a draft or a diff of only what has to change and writes nothing before your yes; a
+  request about `CLAUDE.md` alone starts no other document. The part says what the file holds and how it is checked:
+  commands checked against the project's files and CI, `Critical paths` and `Security paths` only for lists you
+  confirmed, no secrets, personal preferences or local paths.
+- The new rules were checked on Opus with short scenarios on a prepared review state, three fresh sessions on the old
+  and on the new text each. A clean third repeat round: 1 of 3 stopped and asked before, none after. A fixed rare case:
+  3 of 3 started a new round before, none after. A fixed bug of ordinary use starts a new round, and a fix that did not
+  remove its bug keeps the review open, 3 of 3 before and after. A reviewer with no result was started again by 0 of 3
+  before and 3 of 3 after. `grill` after "do everything" about one list asked about scope 3 of 3 times before and gave
+  the summary 3 of 3 times after; with two lists, and with tasks of its own, it asked 3 of 3 times before and after.
+
 ## 0.6.7 - 2026-12-15
 
 - After a compaction the hook lists the skills loaded last. Claude Code brings back the text of a skill from the folder
