@@ -3,7 +3,7 @@ name: docs
 description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan; when a plan creates a new project. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
 ---
 
-Read this whole file before you act - about 2000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the rules for decisions and memory are at its end, and the two modes are in `audit.md` and `setup.md`.
+Read this whole file before you act - about 2000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the rules for decisions and memory are at its end, and after compaction or resume, reopen the active mode’s `audit.md` or `setup.md` if it is missing from context.
 
 # Docs
 

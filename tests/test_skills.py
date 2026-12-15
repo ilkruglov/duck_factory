@@ -799,7 +799,8 @@ def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -
     hooks = json.loads((codex / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     assert "PreCompact" not in hooks  # Codex ignores what a PreCompact hook prints
     assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "Stop"}  # the other scripts, tested with them
-    (starting,) = hooks["SessionStart"]
+    starting, review_state = hooks["SessionStart"]
+    assert "review_state.py" in review_state["hooks"][0]["command"]
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     (hook,) = starting["hooks"]
     assert hook["type"] == "command"  # Codex skips any other kind of handler here
@@ -1246,7 +1247,7 @@ def test_codex_grill_asks_by_mode() -> None:
     text = words(CODEX / "grill" / "SKILL.md")
     assert "end the turn with the open questions written out in your final message" in text
     hint = between(text, "**How to ask.**", "| Tool |")  # how the user gets a dialog that waits
-    assert "only in Plan mode (Shift+Tab switches to it)" in hint and "a dialog that does not wait" in hint
+    assert "Explain Plan mode only if" in hint and "as the interview starts" not in hint
     assert "in Plan mode, give the plan or the record in your final answer" in text
 
 
@@ -1274,8 +1275,8 @@ MIRRORED = (
     ("review", "A yes covers", "In this order:"),
     ("review", "> Check the fixes just made", "Answer in"),
     ("review", "1. Each confirmed bug", "3. A **repeat**"),
-    ("review", "If two rounds in a row find only edge cases", "Do not fix in circles."),
-    ("review", "In a repeat round the reviewers mark", "is part of it."),
+    # Codex stops on evidence. Both versions keep the same safeguards on rare findings.
+    ("review", "A finding goes to the list of rare ones", "and it would not lose data, money or access"),
     ("grill", "**A new project.**", "count them as missing."),
     ("review", "For each confirmed bug, check the places", "whether the bug is there too."),
     ("review", "When a round leaves nothing left to fix", "once for the whole work:"),
@@ -1592,7 +1593,14 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
         text = words(skills / "review" / "SKILL.md")
         brief = mirrored(skills, "review", "> Check the fixes just made", "Answer in")
         assert "Mark each new bug: it happens in ordinary use, or only in a rare coincidence" in brief, skills
-        rare = between(text, "In a repeat round the reviewers mark", "is part of it.")
+        rare = between(text, "In a repeat round the reviewers mark", "When a round leaves")
+        if skills == CLAUDE:
+            assert "the user picks which to fix" in rare
+            assert "one the user picks is verified (step 3) before it is fixed" in rare
+            assert "If two rounds in a row find only edge cases" in text and "is part of it." in rare
+        else:
+            assert "If the user selects one later, verify it before fixing it" in rare
+            assert "Rare observations alone add no pending decision or fix" in rare
         assert "then say what has to coincide" in brief, skills
         for part in (
             # one definition of the list: with "rare ones are not verified, except..." next to a list of what is
@@ -1602,8 +1610,6 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
             "and it would not lose data, money or access",
             "That list is not verified",
             "a line each - what has to coincide and what happens then - as not checked",
-            "the user picks which to fix",
-            "one the user picks is verified (step 3) before it is fixed",  # a fix starts from a confirmed bug
             "Every other finding is verified and reported as steps 3 and 4 say and fixed after the user's yes",
             "the list of rare ones",  # "this list" stood after another list
         ):
@@ -2146,6 +2152,7 @@ def test_grill_writes_plans_to_one_folder_and_leaves_git_to_the_project() -> Non
         handoff = words(skills / "handoff" / "SKILL.md")
         assert "(`docs/plans/...`, `file:line`, a commit hash)" in handoff, skills
         assert "Read first: <the plan, by its path" in handoff and ".tmp/plans" not in handoff, skills
+    assert "With several active plans" in words(CODEX / "grill" / "SKILL.md")
     assert "is the one in `docs/plans/` with `Status: active`" in words(CODEX / "grill" / "SKILL.md")
     for readme in ("README.md", "README.ru.md"):
         text = (ROOT / readme).read_text(encoding="utf-8")

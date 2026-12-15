@@ -12,6 +12,17 @@
             "additionalContextLimit": 5000
           }
         ]
+      },
+      {
+        "matcher": "^(resume|compact)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/scripts/review_state.py\"",
+            "timeout": 10,
+            "additionalContextLimit": 1024
+          }
+        ]
       }
     ],
     "PostToolUse": [

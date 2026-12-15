@@ -23,6 +23,13 @@ SCRIPT = ROOT / "plugins" / "duck-factory" / "scripts" / "review_measure.py"
 sys.path.insert(0, str(ROOT / "evals"))
 import bench  # the benchmark diffs and the tier each is expected to get
 
+
+@pytest.fixture(autouse=True, params=["duck-factory", "duck-factory-codex"])
+def measurement_script(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Both copies keep the same root-level contract. The Codex CLI also accepts nested path lists.
+    monkeypatch.setattr(sys.modules[__name__], "SCRIPT", ROOT / "plugins" / request.param / "scripts/review_measure.py")
+
+
 FILES = {
     "a.py": "x = 1\n",
     "pkg/b.py": "one = 1\ntwo = 2\nthree = 3\n",
@@ -490,7 +497,7 @@ def test_over_ten_files_is_enhanced_and_groups_follow_the_table_of_the_skill(tmp
     assert measure(one)["groups"] == 1  # one or two files are one group whatever their size
 
 
-def test_the_report_names_what_stays_with_the_agent_and_both_plugins_carry_one_script(tmp_path: Path) -> None:
+def test_the_report_names_what_stays_with_the_agent(tmp_path: Path) -> None:
     root = repo(tmp_path / "p", {"a.py": "x = 1\n"})
     write(root / "a.py", "x = 2\n")
     (root / os.fsdecode(b"bad\xffname.py")).write_text("y = 1\n", encoding="utf-8")
@@ -498,8 +505,6 @@ def test_the_report_names_what_stays_with_the_agent_and_both_plugins_carry_one_s
     text = done.stdout.decode("utf-8")  # UTF-8 whatever bytes a name holds
     assert "tier by size: normal - more than 1 file" in text and "bad" in text
     assert "still yours" in text and "one-way door" in text and "call sites" in text
-    codex = ROOT / "plugins" / "duck-factory-codex" / "scripts" / "review_measure.py"
-    assert codex.read_bytes() == SCRIPT.read_bytes()
     outside = subprocess.run(
         [sys.executable, "-I", str(SCRIPT), "--root", str(tmp_path)], capture_output=True, text=True, check=False
     )

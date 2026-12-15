@@ -1,7 +1,7 @@
 """Measure a change for the review skill: code lines, code files, groups, critical paths and the tier its size gives.
 
     python3 -I review_measure.py [--base COMMIT] [--critical PATH]... [--security PATH]... [--code PATH]...
-                                 [--not-code PATH]... [--json]
+                                 [--critical-in DIR PATH]... [--security-in DIR PATH]... [--not-code PATH]... [--json]
 
 The change is everything uncommitted in the repository the script is run in (with --base, everything since that
 commit), new files included. git does the counting: `git diff` with the repository's own index, read and never
@@ -277,6 +277,26 @@ def report(result: Measure) -> str:
     return "\n".join(lines)
 
 
+def scoped_pattern(directory: str, pattern: str) -> str:
+    """Anchor a nested instruction file's gitignore rule without broadening it to sibling directories."""
+    folder = PurePosixPath(directory)
+    if folder.is_absolute() or ".." in folder.parts or not folder.parts or "\n" in directory or "\r" in directory:
+        raise ValueError("use a nested directory relative to the repository root")
+    negate = pattern.startswith("!")
+    body = pattern.removeprefix("!")
+    if not body or pattern.startswith("#") or "\n" in body or "\r" in body:
+        raise ValueError("expected a single path or glob")
+    # A basename (including a directory name ending in /) matches at any depth below the declaring file.
+    # Git ignores unescaped trailing spaces before interpreting a directory-only pattern.
+    if "/" not in body.rstrip(" ").rstrip("/"):
+        body = "**/" + body
+    else:
+        body = body.removeprefix("./").removeprefix("/")
+    # Directory names are literal even if the repository uses names such as routes/[id].
+    prefix = "".join("\\" + c if c in "\\*?[]" else c for c in folder.as_posix())
+    return ("!" if negate else "") + f"/{prefix}/{body}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="a folder of the repository; default: this one")
@@ -284,10 +304,28 @@ def main(argv: list[str] | None = None) -> int:
     listed = "a path or glob the project lists under"
     parser.add_argument("--critical", action="append", default=[], metavar="PATH", help=f"{listed} Critical paths")
     parser.add_argument("--security", action="append", default=[], metavar="PATH", help=f"{listed} Security paths")
+    for name in ("critical", "security"):
+        parser.add_argument(
+            f"--{name}-in",
+            action="append",
+            dest=name,
+            nargs=2,
+            metavar=("DIR", "GLOB"),
+            help=f"{name} rule from DIR, relative to the repository root",
+        )
     parser.add_argument("--code", action="append", default=[], metavar="PATH", help="count this file as code")
     parser.add_argument("--not-code", action="append", default=[], metavar="PATH", help="do not count this file")
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
+    # Older argparse versions mistake dash-prefixed operands for options. Protect literal
+    # directory names with ./ and escape a leading dash in the Git pattern.
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    for i, option in enumerate(tokens[:-2]):
+        if option in ("--critical-in", "--security-in"):
+            if tokens[i + 1].startswith("-") and not tokens[i + 1].startswith("--"):
+                tokens[i + 1] = "./" + tokens[i + 1]
+            if tokens[i + 2].startswith("-") and not tokens[i + 2].startswith("--"):
+                tokens[i + 2] = "\\" + tokens[i + 2]
+    args = parser.parse_args(tokens)
     code, top, _ = run(args.root, "rev-parse", "--show-toplevel") if args.root.is_dir() else (1, "", "")
     if code:
         print(f"{args.root} is not a git repository", file=sys.stderr)
@@ -302,7 +340,18 @@ def main(argv: list[str] | None = None) -> int:
         path = Path(os.path.realpath(os.path.dirname(joined)), os.path.basename(joined))
         return path.relative_to(root).as_posix() if path.is_relative_to(root) else given
 
-    given = (args.critical, args.security, {from_top(p) for p in args.code}, {from_top(p) for p in args.not_code})
+    def patterns(items: list[str | list[str]]) -> list[str]:
+        try:
+            return [item if isinstance(item, str) else scoped_pattern(*item) for item in items]
+        except ValueError as exc:
+            parser.error(str(exc))
+
+    given = (
+        patterns(args.critical),
+        patterns(args.security),
+        {from_top(p) for p in args.code},
+        {from_top(p) for p in args.not_code},
+    )
     result = measure(root, args.base, *given)
     text = json.dumps(asdict(result), indent=1) if args.json else report(result)
     sys.stdout.buffer.write((text + "\n").encode("utf-8", "backslashreplace"))  # a name may hold any bytes

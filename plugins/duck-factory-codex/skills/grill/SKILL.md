@@ -22,27 +22,18 @@ language - the next search for earlier decisions looks for them.
 plan says `Status: done`, or the user said so - first ask whether to commit it: otherwise the review of the new task
 reads both. Commit only on the user's command; in a plan mode that forbids changes, commit after leaving it.
 
-You may have started this on your own. If the task is already clear - goal, scope and how to check the
-result are all known - say so in one line and skip the interview; still write the record that "The plan" gives it and confirm it as below.
-If only one thing is unclear, ask that one question instead of a full interview.
+**Settle what to do before how.** Start from what the user already authorized. Tasks named one by one are settled.
+When the user accepts a concrete proposal, keep the whole agreed scope, even if the proposal was yours.
+“Do all of it” about a single, explicit list settles every item. Do not offer to drop one or ask whether
+to do it at all. This lets you prepare the plan. It does not approve an unseen full plan, unrelated work,
+a commit or a release.
 
-**Settle what to do before how.** The first round asks only about scope - whether to do it at all, and for
-several tasks which of them - when either is true:
-
-- the user approved a set of tasks wholesale: "do everything", "all of it", "yes to all" about a backlog, a list
-  of your suggestions or someone else's plan;
-- the wording of the task is yours: you proposed it, or derived it from your own analysis.
-
-Tasks the user named one by one in the request itself ("add export and a search command") are settled: do not
-ask whether to do them.
-
-List the tasks in one question with the options all of them, only some (the user names them), none of them; with a
-long list, group the small ones. A single task gets the options do it, postpone it, drop it. For every task say what
-the user gets and how large it is in what it touches - how many files or parts, new code or an edit, whether a review
-follows - not in hours or days: your sense of time is a person's, and the work takes you a fraction of it. Say which
-one you would postpone. No design question goes into that round, however consequential: how to build a task is asked
-only after the user has said to build it. Twenty questions about work nobody wanted is the most expensive mistake this
-skill makes.
+If a wholesale “do everything” could refer to different lists, or you inferred work the user has not accepted,
+ask only about the unresolved scope before discussing implementation. Give the benefit and how large it
+is in what it touches (files or components, not in hours or days), then offer all, a named subset or none.
+For one inferred task offer do it, defer or drop.
+If goal, scope and acceptance checks are clear, skip the interview but still write the record. Otherwise ask only for
+decisions that change it.
 
 ## Load the skills for the area
 
@@ -154,11 +145,11 @@ look - not in your reasoning, where the user does not see it, and not folded int
 When they did not follow, explain again in other words and with another example. Then say in one line whether this
 changes your recommendation, and only then ask the same question again.
 
-**How to ask.** These questions are required, never optional: the interview exists because the decisions are the
-user's. Elapsed time is not an answer, no default is taken because nobody replied, and no work that depends on an
-open question is done. Outside Plan mode, say once, as the interview starts, that only in Plan mode (Shift+Tab
-switches to it) do the questions come as a dialog that waits for the answers; otherwise they come in text or in a
-dialog that does not wait. Codex gives different question tools in different modes; use the row for this session:
+**How to ask.** Elapsed time is not an answer. Leave dependent work pending until the user decides.
+Use the available tool below. Explain Plan mode only if the user asks or a tool limitation affects their choice.
+While waiting for an answer or plan approval, keep this interview active. If skill recovery is enabled,
+do not run `done` just because the turn ends. After a compaction or resume, reconcile the latest answer with
+the pending questions and continue from the first unresolved decision.
 
 | Tool | When | Per call, and how the answers arrive |
 |---|---|---|
@@ -183,12 +174,13 @@ decisions remain.
 
 Each answer reshapes the tree: settled decisions push the frontier outward; recompute it and take the next topic.
 
-The interview is done when the frontier is empty or the user said "enough". Confirm like a topic: write the summary
-in text and ask one short question right under it. For work that changes program code ("The plan") the summary is
-the decisions made and the defaults taken, a line each, and the options are: write the plan, or change something.
-For work without code the summary is the short record itself, and the options are: start, or change something. In
-Plan mode the summary or the record also goes into the final message: the dialog there may cover the text before it.
-Until the user confirms, change nothing.
+**Confirmation.** When the decisions are settled or the user said "enough", summarize the decisions and
+defaults, one per line. Confirm like a topic, in text above one short question, only for outstanding approvals.
+For code, write the full plan for the agreed scope. Show it and obtain approval for that plan before
+implementation. For work without code show the short record and offer to start, or change something.
+If the user has already approved that record and starting work, write it and start. Never ask again for the same
+approval. If scope changes, ask about the change alone. In Plan mode the summary or the record also goes into
+the final message.
 
 ## The plan
 
@@ -291,8 +283,9 @@ describes.
 ## Working by the plan
 
 - Before starting the work, and again after the context was compacted or in a new session, read the plan file:
-  it, not your memory of the interview, is the source of truth. If you do not remember which plan is current, it
-  is the one in `docs/plans/` with `Status: active`.
+  it is the source of truth. The plan for the current task is the one in `docs/plans/` with `Status: active`
+  matching its goal. With several active plans, use the source and the current request to identify the right
+  one. Ask only if it remains ambiguous.
 - A decision that turns out wrong during the work is not yours to change silently: stop, say what you found, ask.
   When the user changes a decision during the work, update the plan so that it keeps saying what was decided: the
   decision under `Decisions:` (a default from `Taken by default` that the user changed moves there; in a short

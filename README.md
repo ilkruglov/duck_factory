@@ -49,7 +49,7 @@ when an update changes a script.
 `grill` asks through a dialog that waits for the answers only in Plan mode (Shift+Tab switches to it): outside it,
 in Codex 0.172, the questions come in text or in a dialog that does not wait.
 
-Lines for your `AGENTS.md`, so the skills run by themselves:
+Lines for your `AGENTS.override.md` or `AGENTS.md`, so the skills run by themselves:
 
 ```markdown
 - A non-trivial task (a new feature or module, a choice between approaches, a change in several places, an
@@ -702,24 +702,25 @@ by Claude Code).
 
 ### Instructions of the other agent
 
-Claude Code reads `CLAUDE.md`, Codex reads `AGENTS.md`, and people keep the two differently, so one is not a copy of
-the other. A second script, `scripts/instructions_sync.py`, runs after every edit (`PostToolUse`: `Edit` and `Write`
-in Claude Code, `apply_patch` in Codex) and reminds the agent of the other file:
+After an edit, `scripts/instructions_sync.py` reminds the agent about the paired instructions. This
+`PostToolUse` hook runs on `Edit` and `Write` in Claude Code and `apply_patch` in Codex. Enable it in
+`/hooks` in Codex.
 
-- after an edit of `CLAUDE.md` or `AGENTS.md`, when the other one lies in the same folder: carry the meaning of the
-  change into it in its own style, or say why the other agent does not need it. The personal pair is
-  `~/.claude/CLAUDE.md` and `AGENTS.md` of the Codex profile (`$CODEX_HOME`, `~/.codex` by default); a `CLAUDE.md`
-  in a project's `.claude/` folder is not paired;
-- after an edit of a rule in `.claude/rules/` (any depth): check that the nearest `AGENTS.override.md` or `AGENTS.md`
-  up to the repository root - for `~/.claude/rules/`, the Codex profile's `AGENTS.md` - tells Codex when to read it. Codex never loads these rules by
-  itself; the rule's text is not copied.
+- In Claude Code the pair is `CLAUDE.md` and `AGENTS.md` in the same folder. In Codex, if
+  `AGENTS.override.md` exists, it pairs with `CLAUDE.md` and edits to the ordinary `AGENTS.md` trigger
+  no reminder. A project's `.claude/CLAUDE.md` is outside the pair.
+- For personal `~/.claude/CLAUDE.md`, the Claude Code hook uses `AGENTS.md` in the Codex profile
+  (`$CODEX_HOME`, normally `~/.codex`). The Codex hook checks `$CODEX_HOME/AGENTS.override.md`
+  for nonblank text. It uses that file if present and nonblank, otherwise `AGENTS.md`.
+- For an edited rule under `.claude/rules/` at any depth, check the pointer in the nearest
+  `AGENTS.override.md` or `AGENTS.md` up to the repository root. For `~/.claude/rules/` the same
+  personal file selection applies as for the pair. The pointer tells Codex when to read the rule.
+  Leave the rule itself in its original file.
 
-The script edits nothing and blocks nothing; it is silent when the other file is missing or both names are one file.
-It reads no file: whether `CLAUDE.md` includes `AGENTS.md` with an `@` line, or the change is itself a carried-over
-one, the agent decides - the note names both cases. Checked live in a test repository with the same script registered
-as a personal hook: a rule added to `CLAUDE.md` in Claude Code and one added to `AGENTS.md` in Codex each reached the
-other file. In Codex the hook runs once you approve
-it in `/hooks`.
+The script edits nothing and blocks nothing. It stays silent if the other file is missing or the two paths
+lead to the same file. The agent checks whether the change has already been carried over or included by
+`CLAUDE.md` via `@`. When needed, the agent carries the meaning across in the other file's style or explains
+why that agent does not need the change.
 
 ### Documents a change leaves behind
 
@@ -745,30 +746,54 @@ What differs from the Claude Code version:
 
 | | Claude Code | Codex |
 |---|---|---|
-| Who reviews | the built-in `/code-review` and Codex, two models | sub-agents of the same model, started with a fresh context (`fork_turns="none"`) |
+| Who reviews | the built-in `/code-review` and Codex, two models | sub-agents with a fresh context (`fork_turns="none"`), reporting the actual model and effort when known |
 | light | `low` + Codex with the brief | one general pass |
 | normal | `medium` + Codex with the brief + adversarial Codex + plan check | one general pass + plan check |
 | enhanced | `high` + Codex with the brief + adversarial Codex + plan check | one adversarial pass instead of the general one + plan check |
 | Large change | the reviewers of its tier, each on the whole change | one sub-agent per group of files |
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
-| Simplification at the end | Codex lists, the agent filters the list and adds its own | a fresh sub-agent lists, the agent filters the list and adds its own |
+| Simplification at the end | Codex lists, the agent filters the list and adds its own | once if approved and useful, with a separate check only if files changed |
 | `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |
-| Questions in `grill` | the question dialog, one topic per call under its explanation | by mode: in Plan mode `request_user_input` (up to 3 questions, 2-3 options); outside it, where Codex 0.172 has no dialog that waits, `request_user_input_async` or `send_message_to_user_async` and always written out in the final message, else text; `grill` says once that Shift+Tab switches to Plan mode |
+| Questions in `grill` | the question dialog, one topic per call under its explanation | by mode: in Plan mode `request_user_input` (up to 3 questions, 2-3 options); outside it, `request_user_input_async` or `send_message_to_user_async` and always written out in the final message, else text |
 | The boundary of the work in the plan | a `Not touching` section | a `Scope` section: what the work covers (the Codex model does not write what stays unchanged) |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
 | Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, asked about at the end of the report |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
-| `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the project's `AGENTS.md` |
+| `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the applicable `AGENTS.override.md` or `AGENTS.md` |
 | Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
+
+When you accept a concrete proposal in full, `grill` asks only about remaining decisions. Approving
+scope allows the agent to prepare a plan. Code changes still require approval of the full plan itself.
+
+On resume, `review` checks the change against the plan that `grill` matched to the task. It records the
+path in `state.md` and reports a skipped check if the choice remains ambiguous.
+
+In each project directory the Codex sync hook pairs `CLAUDE.md` with `AGENTS.override.md` when present,
+otherwise with `AGENTS.md`. In the personal profile, blank overrides are skipped. For nested lists, pass
+the repository-relative directory and original pattern to the measurement script. For example,
+`--critical-in api '/auth.py'` matches `api/auth.py` and `--security-in api '*.sql'` matches SQL files
+at any depth under `api/`. Root rules still use `--critical` and `--security`.
+
+In Codex, `review` counts callers in untracked files too. One repeat checks approved fixes. Another
+independent pass is reserved for a substantial regression. Failed fixes stay open. Rare cases with no
+material consequences are listed in the final report without a separate question. Security risks and
+broken core behavior are checked regardless of frequency. Fixing findings still requires your approval.
+
+On resume, `SessionStart` reminds the agent of active reviews. On resume and after compaction it also
+flags `Status: done` if the `Review state: 1` header in `.tmp/review/<run>/state.md` is incomplete or
+indicates unfinished work. This read-only check returns up to three paths without report text. Older
+records use only the status.
+
+With `codex-skill-restore` installed, waiting for an answer keeps the skill active. After compaction
+`docs` reopens the guide for the current mode if its text is missing from context.
 
 The enhanced tier gets one adversarial pass instead of the general one, not both: on a bench a second pass by the
 same model found no bug the first had missed, and the adversarial one adds what a change that cannot be reverted
 needs - a reproduction for each finding and the gaps in the tests ([Codex](BENCH.md#codex)).
 
-The honest limit: there is no second model here, and on a bench both Codex briefs missed real problems that the
-other model found ([Codex](BENCH.md#codex)). If you have both tools, the Claude Code version gives the stronger
-review.
+Reviewers using one model can share blind spots. On our benchmark both Codex briefs missed problems
+another model found ([Codex](BENCH.md#codex)).
 
 On the bench a review here took no longer than in Claude Code and found every seeded bug without changing the tree
 ([Time and cost](BENCH.md#time-and-cost)).
@@ -806,7 +831,7 @@ The skills are plain Markdown; after an edit bump the version and reinstall, or 
   level of the configuration in Claude Code, and in Codex the level Codex's configuration gives sub-agents.
 - **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.
-- **Critical paths** of a project: a `Critical paths` heading in its `CLAUDE.md` (`AGENTS.md` for Codex).
+- **Critical paths** of a project: a `Critical paths` heading in its `CLAUDE.md` (`AGENTS.override.md` or `AGENTS.md` for Codex).
 - **Security paths** of a project: a `Security paths` heading in the same file; what counts as a security
   finding there: its `SECURITY.md`.
 

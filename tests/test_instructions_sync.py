@@ -20,6 +20,8 @@ HOOK = ROOT / "plugins" / "duck-factory" / "scripts" / "instructions_sync.py"
 
 
 class InstructionsSync(unittest.TestCase):
+    hook = HOOK
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -27,10 +29,10 @@ class InstructionsSync(unittest.TestCase):
         self.project = self.home / "proj"
         self.project.mkdir(parents=True)
 
-    def run_hook(self, data: dict | str, hook: Path = HOOK, env: dict[str, str] | None = None) -> str:
+    def run_hook(self, data: dict | str, hook: Path | None = None, env: dict[str, str] | None = None) -> str:
         payload = data if isinstance(data, str) else json.dumps(data)
         done = subprocess.run(
-            [sys.executable, "-I", str(hook)],
+            [sys.executable, "-I", str(hook or self.hook)],
             input=payload,
             capture_output=True,
             text=True,
@@ -102,7 +104,7 @@ class InstructionsSync(unittest.TestCase):
         self.assertIn(f"carries over a change you just made to {claude}", note)
         self.assertIn("only points Codex to a .claude/rules file", note)
         self.assertIn("nothing more is needed", note)
-        # the hook reads no file: whether CLAUDE.md includes AGENTS.md with @ is the agent's call
+        # whether CLAUDE.md includes the paired instructions with @ is the agent's call
         self.assertIn(f"{claude} already includes {agents} with an @ line", note)
         claude_note = self.claude_edit(claude)
         self.assertNotIn("@ line", claude_note)  # Codex has no imports: never a reason to skip
@@ -334,9 +336,40 @@ class InstructionsSync(unittest.TestCase):
         self.assertEqual(sum(str(self.project / "CLAUDE.md") in n for n in notes), 1)
 
 
-def test_both_plugins_carry_the_same_script_on_post_tool_use() -> None:
+class CodexInstructionsSync(InstructionsSync):
+    """Run the common contract on both copies, plus Codex-specific override cases."""
+
+    hook = ROOT / "plugins/duck-factory-codex/scripts/instructions_sync.py"
+
+    def test_override_is_the_project_pair_in_both_directions(self) -> None:
+        base = self.write(self.project / "web/AGENTS.md")
+        override = self.write(self.project / "web/AGENTS.override.md")
+        claude = self.write(self.project / "web/CLAUDE.md")
+        self.assertIn(str(override), self.codex_patch("web/CLAUDE.md"))
+        self.assertIn(str(claude), self.codex_patch("web/AGENTS.override.md"))
+        self.assertEqual(self.codex_patch("web/AGENTS.md"), "")
+        self.assertNotIn(str(base), self.codex_patch("web/CLAUDE.md"))
+        override.write_text("", encoding="utf-8")
+        self.assertIn(str(override), self.codex_patch("web/CLAUDE.md"))
+
+    def test_personal_override_applies_to_pair_and_rule(self) -> None:
+        claude = self.write(self.home / ".claude/CLAUDE.md")
+        rule = self.write(self.home / ".claude/rules/docs.md")
+        base = self.write(self.tmp / "custom profile/AGENTS.md")
+        override = self.write(base.with_name("AGENTS.override.md"))
+        env = {"CODEX_HOME": str(base.parent)}
+        self.assertIn(str(override), self.claude_edit(claude, env=env))
+        self.assertIn(str(override), self.claude_edit(rule, env=env))
+        self.assertIn(str(claude), self.claude_edit(override, env=env))
+        self.assertEqual(self.claude_edit(base, env=env), "")
+        override.write_text("  \n")
+        self.assertIn(str(base), self.claude_edit(claude, env=env))
+        self.assertIn(str(base), self.claude_edit(rule, env=env))
+        self.assertEqual(self.claude_edit(override, env=env), "")
+
+
+def test_both_plugins_run_their_sync_script_on_post_tool_use() -> None:
     codex = ROOT / "plugins" / "duck-factory-codex"
-    assert (codex / "scripts" / "instructions_sync.py").read_bytes() == HOOK.read_bytes()  # one script, two copies
     for plugin, root_var, tools in (
         (ROOT / "plugins" / "duck-factory", "CLAUDE_PLUGIN_ROOT", {"Edit", "Write", "MultiEdit"}),
         (codex, "PLUGIN_ROOT", {"apply_patch", "Edit", "Write"}),
