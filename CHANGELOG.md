@@ -5,6 +5,15 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.7 - 2026-12-15
+
+- After a compaction the hook lists the skills loaded last. Claude Code brings back the text of a skill from the folder
+  it was loaded from and cut at about 19,900 characters, or not at all: `review` (34,068) lost its last steps and its
+  rules, a long session followed `review` of 0.6.3 after 0.6.5 was installed, and of 219 compactions in 34 session logs
+  which skills came back could not be told from the log. The hook lists up to five skills loaded last that still have a
+  file, each with the path of its current file - the installed version for this project - its size and the day it was
+  loaded, and asks to read in full the one the work goes on with, without running the skill again.
+
 ## 0.6.6 - 2026-12-14
 
 - `review` sets the level of reasoning of each Codex reviewer instead of leaving it to `~/.codex/config.toml`:
