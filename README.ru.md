@@ -781,9 +781,11 @@ duck-factory@duck-factory`.
 ## Требования
 
 - Claude Code со встроенным `/code-review`.
-- Для второго мнения и проверки плана: плагин `codex@openai-codex` с выполненным входом. Без него `review`
-  работает только с Claude. Codex берёт модель и уровень рассуждения из своей настройки: `~/.codex/config.toml`,
-  `.codex/config.toml` доверенного проекта.
+- Для второго мнения и проверки плана: плагин `codex@openai-codex` с выполненным входом. Без него `review` работает
+  только с Claude. Codex берёт модель из своей настройки: `~/.codex/config.toml`, `.codex/config.toml` доверенного
+  проекта; навык сам задаёт уровень рассуждения каждому проверяющему Codex: `high` на усиленной ступени, `medium` на
+  остальных, в повторных кругах и в упрощении («адвокат дьявола» через посредник уровня не принимает и идёт на
+  настроенном; в версии для Codex «адвокат» — субагент и уровень получает; [BENCH.ru.md](BENCH.ru.md#ревьюеры)).
 - `python3` версии 3.12 или новее в PATH: он запускает хуки.
 - `timeout` из coreutils (`gtimeout` на macOS): под ним идёт каждый вызов Codex.
 - На Windows без WSL — Git for Windows: тогда Claude Code выполняет команды в Git Bash, где есть GNU `timeout`;
@@ -799,7 +801,10 @@ duck-factory@duck-factory`.
 - **Пороги ступеней**: таблица в `skills/review/SKILL.md`, шаг 1, и те же числа в
   `scripts/review_measure.py`: `LIGHT_LINES`, `LIGHT_FILES`, `ENHANCED_FILES`; пределы по местам вызова стоят в
   той же таблице и в последней строке вывода скрипта.
-- **Модель Codex**: `model` и `model_reasoning_effort` в `~/.codex/config.toml`; навыки модель не передают.
+- **Модель Codex**: `model` в `~/.codex/config.toml`; навыки модель не передают. Уровень проверяющих Codex:
+  `--effort` в командах `task` в `skills/review/SKILL.md` и `reasoning_effort` в версии для Codex; «адвокат дьявола»
+  через посредник берёт `model_reasoning_effort` из настройки, а проверка плана в `grill` берёт уровень из настройки в
+  Claude Code, а в Codex — уровень, который настройки Codex дают субагентам.
 - **Куда идут планы и файлы передачи**: `docs/plans/` и `.tmp/handoff/` в тех же двух навыках, в
   `skills/handoff/SKILL.md` и в `scripts/context_hooks.py`.
 - **Критичные пути** проекта: заголовок `Critical paths` в его `CLAUDE.md` (для Codex — в `AGENTS.md`).

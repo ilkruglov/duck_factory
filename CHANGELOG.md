@@ -5,6 +5,15 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.6 - 2026-12-14
+
+- `review` sets the level of reasoning of each Codex reviewer instead of leaving it to `~/.codex/config.toml`:
+  `high` at the enhanced tier, `medium` everywhere else and in the repeat rounds and the simplification, in both
+  versions. Measured on `gpt-6.3-astra` on two real changes: `medium` found as many important bugs as `high` and
+  `xhigh` (10, 13 and 8 of 24 per run, against 10, 9, 10 and 10) for two fifths and a third of their tokens
+  ([BENCH.md](BENCH.md#reviewers)). The helper's adversarial review of the Claude Code version takes no level and runs
+  at the configured one; in the Codex version the adversarial pass gets its level like the other sub-agents.
+
 ## 0.6.5 - 2026-12-10
 
 - `review`, the normal tier: the built-in review runs at `medium` whatever the number of groups; `high` stays for the

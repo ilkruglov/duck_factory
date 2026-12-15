@@ -78,6 +78,28 @@ def test_each_variant_runs_what_it_names(tmp_path: Path) -> None:
     ]
 
 
+def test_the_brief_of_codex_runs_at_a_level_on_a_pinned_model(tmp_path: Path) -> None:
+    # 14.12, the re-measure of Codex on gpt-6.3-astra: the level is a variant, and the model is named in the command so
+    # that a change of ~/.codex/config.toml during the bench does not change what is measured
+    root, out = tmp_path / "repo", tmp_path / "out"  # apart, so that a swap of the two shows
+    plain = reviewers.variant_command("codex-brief", root, "BRIEF", out, model="opus")
+    assert plain[plain.index("-C") + 1] == str(root) and plain[plain.index("-o") + 1] == str(out / "last.txt")
+    for level in ("low", "medium", "high", "xhigh"):
+        assert f"codex-brief-{level}" in reviewers.VARIANTS
+        argv = reviewers.variant_command(f"codex-brief-{level}", root, "BRIEF", out, model="opus")
+        assert argv[:2] == ["codex", "exec"] and argv[-1] == "BRIEF", argv
+        assert argv[argv.index("-m") + 1] == "gpt-6.3-astra", argv
+        assert argv[argv.index("-c") + 1] == f'model_reasoning_effort="{level}"', argv
+        assert [a for a in argv if a not in ("-m", "gpt-6.3-astra", "-c", f'model_reasoning_effort="{level}"')] == plain
+    assert "-c" not in plain and "-m" not in plain  # the November variant stays as it was measured
+    # the review of 15.12: a run with no --variants took the four pinned variants too, 12 Codex runs more per case
+    assert not any(v.startswith("codex-brief-") for v in reviewers.DEFAULT_VARIANTS)
+    assert set(reviewers.DEFAULT_VARIANTS) | {
+        f"codex-brief-{level}" for level in ("low", "medium", "high", "xhigh")
+    } == set(reviewers.VARIANTS)
+    assert all(f"codex-brief-{level}" in reviewers.COMPARED for level in ("low", "medium", "high", "xhigh"))
+
+
 def test_usage_and_report_come_from_the_json_of_claude() -> None:
     raw = json.dumps(
         {
@@ -117,6 +139,14 @@ def test_a_run_is_scored_by_the_places_of_each_seed(tmp_path: Path) -> None:
     assert reviewers.count_findings("1. one\n2. two\n\n**3. three**\nnot one") == 3
     assert reviewers.count_findings("- [P1] one\n- [P2] two\n- not one") == 2  # Codex's own review
     assert reviewers.count_findings("Findings:\n- [high] one\n- [low] two\n- [note] not one") == 2  # adversarial
+    # the review of 15.12: Codex on 6.3 numbers its findings as headings and numbers the steps inside a finding too
+    headings = "## High\n### 1. one\nSteps:\n1. start\n2. stop\n### 2. two\n## Rules\n3. **three**\n"
+    assert reviewers.count_findings(headings) == 3  # the steps under a heading are not findings
+    nested = "1. **one**\n    1. a step\n    2. another\n2. **two**\n"
+    assert reviewers.count_findings(nested) == 2  # an indented list is the inside of a finding
+    three = "### 1. a\n### 2. b\n### 3. c\nSteps:\n1. x\n2. y\n"
+    assert reviewers.count_findings(three) == 3  # the old counter gave 2: it saw the steps and not the headings
+    assert reviewers.count_findings("##\n1. A\n2. B\n3. C\n") == 3  # an empty heading does not take the next line
 
 
 def test_the_json_list_of_the_built_in_review_is_scored_and_counted(tmp_path: Path) -> None:
@@ -229,6 +259,58 @@ def test_a_run_never_replaces_a_saved_one_and_the_summary_keeps_the_order_of_the
         result = {"ok": False, "variant": "brief-low", "number": number}
         (folder / "result.json").write_text(json.dumps(result), encoding="utf-8")
     assert [run["number"] for run in reviewers.rescore(tmp_path, [])] == [9, 10, 11]
+
+
+def test_main_runs_the_default_variants_and_compares_only_with_a_base_that_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # the review of 15.12: a run with no --variants took the pinned variants too, and "adds to brief-xhigh" was printed
+    # with no brief-xhigh run at all, calling every bug the variant found an addition
+    case = tmp_path / "case"
+    (case / "runs").mkdir(parents=True)
+    (case / "seeds.json").write_text("[]", encoding="utf-8")
+    asked = []
+    monkeypatch.setattr(reviewers, "run_all", lambda case, variants, *rest: asked.append(list(variants)))
+    monkeypatch.setattr(sys, "argv", ["reviewers.py", "run", str(case), "--model", "opus"])
+    reviewers.main()
+    assert asked == [list(reviewers.DEFAULT_VARIANTS)]
+
+    def saved(variant: str, ok: bool, found: list[str], number: int = 1) -> None:
+        folder = case / "runs" / f"{variant}-{number}"
+        folder.mkdir()
+        (folder / "report.md").write_text("", encoding="utf-8")
+        result = {
+            "variant": variant,
+            "number": number,
+            "ok": ok,
+            "found": found,
+            "tokens": 0,
+            "cost": 0.0,
+            "seconds": 1,
+        }
+        (folder / "result.json").write_text(json.dumps(result), encoding="utf-8")
+
+    monkeypatch.setattr(
+        reviewers,
+        "rescore",
+        lambda case, seeds: [json.loads(p.read_text()) for p in sorted((case / "runs").glob("*/result.json"))],
+    )
+    saved("codex-brief-medium", True, ["a", "b"])
+    capsys.readouterr()
+    reviewers.main()
+    assert "adds to brief-xhigh" not in capsys.readouterr().out  # no base ran: nothing to compare with
+    saved("brief-xhigh", False, [])  # the base ran and failed: still nothing to compare with
+    reviewers.main()
+    assert "adds to brief-xhigh" not in capsys.readouterr().out
+    saved("brief-xhigh", True, [], number=2)  # a base that ran and found nothing is a base
+    saved("codex-brief-high", False, [])
+    saved("codex-brief-low", False, [])
+    saved("codex-brief-low", True, ["c"], number=2)  # one of its repeats ran: enough
+    reviewers.main()
+    out = capsys.readouterr().out
+    assert "codex-brief-medium adds to brief-xhigh: ['a', 'b']" in out
+    assert "codex-brief-low adds to brief-xhigh: ['c']" in out
+    assert "codex-brief-high adds" not in out  # it failed: no run to compare
 
 
 def test_the_adversarial_review_of_codex_runs_as_the_skill_runs_it(tmp_path: Path, monkeypatch) -> None:

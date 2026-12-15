@@ -148,7 +148,7 @@ From the repository root, in the background (`run_in_background: true`):
 - every tier, outside a final review: the group brief below for the whole change - all its files are the reviewer's
   part - written to `.tmp/review/<run>/codex.md` (never put it into the command line: it has backticks, and the shell
   would run them):
-  `timeout 1800 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/codex.md`
+  `timeout 1800 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/codex.md`
 - normal and enhanced, and alongside it: `timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" adversarial-review --wait --scope working-tree '<focus>'`;
   in a final review `adversarial-review --wait --base <base> '<focus>'`, which sees only the commits since the base:
   say so when the change has uncommitted files. With no commit yet it stays `--scope working-tree`.
@@ -157,10 +157,14 @@ From the repository root, in the background (`run_in_background: true`):
   external APIs and libraries the code relies on.
   The focus goes in single quotes, with no single quote, backtick or `$` inside it.
 
-Codex runs the model and reasoning effort from its own configuration (`~/.codex/config.toml` and a trusted project's
-`.codex/config.toml`); do not pass a model. The adversarial review's output ends with a `# Codex Adversarial Review`
-block. Outside a final review both cover every uncommitted file, including changes that are not yours: say so when
-such files are in `git status`.
+Codex runs the model from its own configuration (`~/.codex/config.toml` and a trusted project's `.codex/config.toml`);
+do not pass a model. The level of reasoning is set by the command: `<codex-level>` is `high` at the enhanced tier - in a final
+review, when the table puts the whole change there - and `medium` at every other, and the repeat rounds and the
+simplification run at `medium` - on the benchmark `medium` found as many important bugs as `high` and `xhigh` for two
+fifths of the tokens of `high` and a third of those of `xhigh`, while the level of the configuration may be any. The
+adversarial review takes no level: it runs at the level of Codex's configuration. Its output ends with a `# Codex
+Adversarial Review` block. Outside a final review both cover every uncommitted file, including changes that are not
+yours: say so when such files are in `git status`.
 
 **Waiting for Codex.** A Codex command is a background call of its own. Several tasks of one round may share one
 background call: each is started with `&` and writes its output and then its exit code into a file of its own in
@@ -171,8 +175,8 @@ subagent reports by its own notice. Write the briefs before the call. Never wait
 file: such a loop matches its own command line and never ends, and nobody learns that the reviewers are done.
 
 ```bash
-(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
-(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<round>-2.md > .tmp/review/<run>/repeat-<round>-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-2-out.txt) &
+(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
+(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-2.md > .tmp/review/<run>/repeat-<round>-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-2-out.txt) &
 wait
 ```
 
@@ -181,7 +185,7 @@ them in one message. Codex: write the brief to `.tmp/review/<run>/group-<number>
 backticks, and the shell would run them - and run in the background (several such tasks run in parallel):
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/group-<number>.md
+timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/group-<number>.md
 ```
 
 Claude: a Claude subagent with a fresh context (Agent tool, `general-purpose`) with the same brief. The built-in
@@ -214,7 +218,7 @@ questions at the end of the report (step 4). On yes, write the brief below to `.
 it in the background:
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/security.md
+timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/security.md
 ```
 
 > Look for security vulnerabilities in the changes in the repository at `<path>` since `<base>` (`git diff <base>`
@@ -238,7 +242,7 @@ handoff file, or passed as an argument. No such plan, or several and none named:
 Write this brief to `.tmp/review/<run>/plan-check.md` and run in the background:
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/plan-check.md
+timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/plan-check.md
 ```
 
 > Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with
@@ -316,7 +320,7 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    `.tmp/review/<run>/repeat-<round>-<group number>.md` and run it in the background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/repeat-<round>-<group number>.md
+   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-<group number>.md
    ```
 
    Without Codex, the subagent alone. Drop findings the previous round already reported and the user already decided
@@ -357,7 +361,7 @@ steps, once for the whole work:
    behaviour stays the same. Number them. Answer in <the user's language>." Run it in the background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/simplify-find.md
+   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify-find.md
    ```
 
    Wait for Codex's list before you edit: your edits would move its line numbers. From Codex's list drop taste - a
@@ -371,7 +375,7 @@ steps, once for the whole work:
    the Codex brief to `.tmp/review/<run>/simplify.md` and run it in the background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --prompt-file .tmp/review/<run>/simplify.md
+   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify.md
    ```
 
 The repeat brief:

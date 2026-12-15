@@ -779,9 +779,12 @@ duck-factory@duck-factory`.
 ## Requirements
 
 - Claude Code with the built-in `/code-review`.
-- For the second opinion and the plan check: the `codex@openai-codex` plugin, logged in. Without it `review`
-  works with Claude only. Codex runs the model and reasoning effort from its own configuration:
-  `~/.codex/config.toml` and a trusted project's `.codex/config.toml`.
+- For the second opinion and the plan check: the `codex@openai-codex` plugin, logged in. Without it `review` works
+  with Claude only. Codex runs the model from its own configuration: `~/.codex/config.toml` and a trusted project's
+  `.codex/config.toml`; the skill sets the level of reasoning of each Codex reviewer: `high` at the enhanced tier,
+  `medium` elsewhere and in the repeat rounds and the simplification (the helper's adversarial review takes no level
+  and runs at the configured one; in the Codex version the adversarial pass is a sub-agent and gets its level;
+  [BENCH.md](BENCH.md#reviewers)).
 - `python3` 3.12 or later on PATH: it runs the hooks.
 - `timeout` from coreutils (`gtimeout` on macOS): every Codex call runs under it.
 - On native Windows, Git for Windows: Claude Code then runs its commands in Git Bash, which has GNU `timeout`;
@@ -797,7 +800,10 @@ The skills are plain Markdown; after an edit bump the version and reinstall, or 
 - **Tier thresholds**: the table in `skills/review/SKILL.md`, step 1, and the same numbers in
   `scripts/review_measure.py`: `LIGHT_LINES`, `LIGHT_FILES`, `ENHANCED_FILES`; the limits on call sites stand in
   that table and in the last line the script prints.
-- **Codex model**: `model` and `model_reasoning_effort` in `~/.codex/config.toml`; the skills pass none.
+- **Codex model**: `model` in `~/.codex/config.toml`; the skills pass none. The level of the Codex reviewers:
+  `--effort` in the `task` commands of `skills/review/SKILL.md` and `reasoning_effort` in the Codex version; the
+  helper's adversarial review takes `model_reasoning_effort` of the configuration, and `grill`'s plan check takes the
+  level of the configuration in Claude Code, and in Codex the level Codex's configuration gives sub-agents.
 - **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.
 - **Critical paths** of a project: a `Critical paths` heading in its `CLAUDE.md` (`AGENTS.md` for Codex).

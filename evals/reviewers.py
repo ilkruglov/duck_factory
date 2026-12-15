@@ -10,7 +10,8 @@ report may cite it at. Every run reviews its own copy of `repo/`.
 
 Variants: the group brief of the review skill given to one Claude Code reviewer at an effort level (brief-xhigh,
 brief-high, brief-medium, brief-low) or to one Claude Code reviewer per group of files (groups-xhigh, groups-medium); the built-in /code-review
-(builtin-medium, builtin-high, at the session's own effort); Codex with the group brief (codex-brief), Codex's own
+(builtin-medium, builtin-high, at the session's own effort); Codex with the group brief (codex-brief at the level of the settings, codex-brief-low|medium|high|xhigh on
+gpt-6.3-astra), Codex's own
 review (codex-review) and its adversarial review as the skill runs it (codex-adversarial). Claude Code reports its tokens and cost; codex exec prints its own token count.
 """
 
@@ -33,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench  # the seed places and the citation matching come from the main bench
 
+PINNED = ("codex-brief-low", "codex-brief-medium", "codex-brief-high", "codex-brief-xhigh")  # on CODEX_MODEL
 VARIANTS = (
     "brief-xhigh",
     "brief-high",
@@ -41,14 +43,16 @@ VARIANTS = (
     "builtin-medium",
     "builtin-high",
     "codex-brief",
+    *PINNED,
     "codex-review",
     "codex-adversarial",
     "groups-xhigh",
     "groups-medium",
 )
-FINDING = re.compile(
-    r"^\s*(?:(?:[*_]{1,2})?\d+[.)]|- \[(?:P\d|critical|high|medium|low)\])\s", re.MULTILINE
-)  # "1. ", "**2. ", "- [P1] ", "- [high] "
+HEADED = re.compile(r"^#{1,6}[ \t]+\d+[.)]\s", re.MULTILINE)  # "### 1. " - a finding as a heading
+TITLED = re.compile(r"^(?:[*_]{1,2}\d+[.)]|\d+[.)]\s+[*_]{2})", re.MULTILINE)  # "**2. ", "3. **title**"
+NUMBERED = re.compile(r"^(?:[*_]{1,2})?\d+[.)]\s", re.MULTILINE)  # "1. " at the left edge, "**2. "
+BULLETED = re.compile(r"^- \[(?:P\d|critical|high|medium|low)\]\s", re.MULTILINE)  # "- [P1] ", "- [high] "
 CODEX_TOKENS = re.compile(r"^tokens used\s*\n\s*([\d,]+)", re.MULTILINE)  # its own count: not Claude's measure
 JSON_BLOCK = re.compile(r"```json[ \t]*\n(.*?)\n```", re.DOTALL)  # the built-in review lists its findings in one
 WORK = Path(__file__).resolve().parent.parent / ".tmp" / "rb"  # the copies under review, away from the cases
@@ -56,6 +60,9 @@ FOCUS = (  # the directions the review skill lists for the focus of Codex's adve
     "error handling and silent failures, concurrency and ordering, the migration and its rollback, whether the tests "
     "would fail without the change, the contracts of external APIs and libraries the code relies on"
 )
+CODEX_MODEL = "gpt-6.3-astra"  # the model of the codex-brief-<level> variants
+DEFAULT_VARIANTS = tuple(v for v in VARIANTS if v not in PINNED)  # the pinned levels run only when named
+COMPARED = ("builtin-medium", "builtin-high", "codex-brief", *PINNED, "codex-review")  # what each adds to brief-xhigh
 REVIEW_TOOLS = "Bash,Read,Grep,Glob"  # a reviewer reads, runs and builds; it does not edit or start other agents
 BUILTIN_TOOLS = "Bash,Read,Grep,Glob,Skill,Agent"  # the built-in review starts its own agents
 
@@ -133,8 +140,21 @@ def variant_command(variant: str, root: Path, prompt: str, out: Path, model: str
     if variant.startswith("builtin-"):
         level = variant.split("-", 1)[1]
         return ["claude", "-p", f"/code-review {level} {root}", "--allowedTools", BUILTIN_TOOLS, *claude_json]
-    if variant == "codex-brief":
-        return ["codex", "exec", "--sandbox", "read-only", "-C", str(root), "-o", str(out / "last.txt"), prompt]
+    if variant == "codex-brief" or variant.startswith("codex-brief-"):
+        level = variant.removeprefix("codex-brief").removeprefix("-")  # a level of its own, on a model named here
+        pinned = ["-m", CODEX_MODEL, "-c", f'model_reasoning_effort="{level}"'] if level else []
+        return [
+            "codex",
+            "exec",
+            *pinned,
+            "--sandbox",
+            "read-only",
+            "-C",
+            str(root),
+            "-o",
+            str(out / "last.txt"),
+            prompt,
+        ]
     if variant == "codex-review":
         return ["codex", "review", "--uncommitted"]
     if variant == "codex-adversarial":  # as the review skill runs it at the enhanced tier
@@ -187,8 +207,12 @@ def score(seeds: list[dict], root: Path, report: str) -> list[str]:
 
 
 def count_findings(report: str) -> int:
-    """How many findings a report holds: numbered, Codex's "- [P1]" bullets, or a JSON list."""
-    return len(FINDING.findall(report)) + len(json_findings(report))
+    """How many findings a report holds: numbered, Codex's "- [P1]" bullets, or a JSON list. A report that numbers its
+    findings as headings may number the steps of a finding too, so then only headings and bold titles count; an
+    indented list is always the inside of a finding."""
+    headings = len(HEADED.findall(report))
+    numbered = headings + len((TITLED if headings else NUMBERED).findall(report))
+    return numbered + len(BULLETED.findall(report)) + len(json_findings(report))
 
 
 def execute(argv: list[str], cwd: Path, out: Path, timeout: int, env: dict[str, str]) -> tuple[int | None, float]:
@@ -365,7 +389,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="action", required=True)
     running = commands.add_parser("run")
     running.add_argument("case", type=Path)
-    running.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS))
+    running.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(DEFAULT_VARIANTS))
     running.add_argument("--runs", type=int, default=3)
     running.add_argument("--first", type=int, default=1, help="the number of the first run; a number in use is refused")
     running.add_argument("--parallel", type=int, default=3, help="runs at once; 1 for a case whose tests share state")
@@ -381,8 +405,9 @@ def main() -> None:
     runs = rescore(case, seeds)
     for row in summary(runs, len(seeds)):
         print(json.dumps(row, ensure_ascii=False))
-    for extra in ("builtin-medium", "builtin-high", "codex-brief", "codex-review"):
-        if any(r["variant"] == extra for r in runs):
+    ran = {r["variant"] for r in runs if r["ok"]}
+    for extra in COMPARED:
+        if extra in ran and "brief-xhigh" in ran:  # with no base, or a failed variant, there is nothing to compare
             print(f"{extra} adds to brief-xhigh: {adds(runs, extra, 'brief-xhigh')}")
 
 

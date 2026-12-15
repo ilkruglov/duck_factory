@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies each finding, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 7000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 7500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
@@ -123,10 +123,14 @@ With more than one group, the line after the tier line names them: `Groups: audi
 The author of a change reviews it badly: it reads what it meant to write. Every check runs in a sub-agent that has
 not seen this conversation.
 
-Spawn each one with the sub-agent tool (`collaboration.spawn_agent`) and **`fork_turns="none"`**: by default a
-sub-agent inherits the whole conversation, and then it is not a fresh reader. Give it a brief that stands alone:
-the absolute path of the repository and the brief below, word for word. Start the checks of one tier together and
-wait for all of them; if the tool refuses one for a limit on running sub-agents, start it when another finishes.
+Spawn each one with the sub-agent tool (`collaboration.spawn_agent`) and **`fork_turns="none"`**: by default a sub-agent
+inherits the whole conversation, and then it is not a fresh reader. Set its level with `reasoning_effort`, which needs
+that `fork_turns="none"`: `"high"` for the checks of the first round at the enhanced tier - in a final review, when the
+table puts the whole change there - and `"medium"` for every other - on the benchmark `medium` found as many important
+bugs as `high` and `xhigh` for two fifths of the tokens of `high` and a third of those of `xhigh`; without it a
+sub-agent takes the level Codex's configuration gives sub-agents. Give it a brief that stands alone: the absolute path
+of the repository and the brief below, word for word. Start the checks of one tier together and wait for all of them; if
+the tool refuses one for a limit on running sub-agents, start it when another finishes.
 
 Do not run `codex review` from inside the session: in the session's sandbox it fails to start.
 
@@ -244,11 +248,12 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    places the report named for it; the same bug anywhere else goes to the user first. Keep the list of the fixed
    places: file:line and what was fixed.
 2. The project's full test suite once, after all the fixes of the round.
-3. A **repeat** review of the fixes with the repeat brief below: one sub-agent with `fork_turns="none"` for each
-   group where something was fixed (step 1, "Groups"), with that group's places - all of them when they are in one
-   group. A fixed place outside the change goes with the group of the code it belongs to, or the nearest one; with no
-   groups (the light tier) all the places are one group, number 1. Drop findings the previous round already reported
-   and the user already decided on - except one the fix was meant to remove: if it is still there, it is a bug again.
+3. A **repeat** review of the fixes with the repeat brief below: one sub-agent with `fork_turns="none"` and
+   `reasoning_effort="medium"` for each group where something was fixed (step 1, "Groups"), with that group's places -
+   all of them when they are in one group. A fixed place outside the change goes with the group of the code it belongs
+   to, or the nearest one; with no groups (the light tier) all the places are one group, number 1. Drop findings the
+   previous round already reported and the user already decided on - except one the fix was meant to remove: if it is
+   still there, it is a bug again.
 
 **The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
 in the review's folder from step 1: a first line `Status: active`, then the round's number, the base and the groups, the
@@ -275,22 +280,23 @@ steps, once for the whole work:
    efficiency - repeated reads and computation; altitude - a special case where the general rule should change; in the
    text of skills, prompts and docs, rules repeated or contradicting each other within the text, between mirrored
    versions and with the README, rules longer than an agent needs, and instructions that make an agent do needless
-   calls and reads. Spawn one sub-agent with `fork_turns="none"` and this brief: "Find simplifications in the change
-   in the repository at `<path>` since `<base>` (`git diff <base>`, uncommitted files included; new files: `git
-   ls-files -o --exclude-standard`). Do not change any files. Do it yourself: do not start a skill or other agents.
-   Read the project's rules first - the instruction files for the changed files (`AGENTS.md`, `AGENTS.override.md` and
-   the like) not already in your context - and keep to them. Look for: `<the directions above>`. If you cannot do this
-   as written - a file is missing, a command fails, a tool you need is not there - say so in the first line of your
-   answer. Report only changes that keep behaviour and stay inside the change, each separately: file:line, what to
-   change, why the behaviour stays the same. Number them. Answer in <the user's language>." Wait for the sub-agent's
-   list before you edit: your edits would move its line numbers. From the sub-agent's list drop taste - a rewrite with
-   no real gain, such as savings on a path that rarely runs - and anything that changes behaviour or touches code the
-   change did not touch; check each remaining item against the code. Apply those and your own, your own under the same
-   limits: what keeps behaviour and stays inside the change. Without sub-agents, the step is yours alone. Keep the
-   list of the places this step changed, each with its text before and after, taken from your edits.
+   calls and reads. Spawn one sub-agent with `fork_turns="none"` and `reasoning_effort="medium"` and this brief: "Find
+   simplifications in the change in the repository at `<path>` since `<base>` (`git diff <base>`, uncommitted files
+   included; new files: `git ls-files -o --exclude-standard`). Do not change any files. Do it yourself: do not start a
+   skill or other agents. Read the project's rules first - the instruction files for the changed files (`AGENTS.md`,
+   `AGENTS.override.md` and the like) not already in your context - and keep to them. Look for: `<the directions
+   above>`. If you cannot do this as written - a file is missing, a command fails, a tool you need is not there - say
+   so in the first line of your answer. Report only changes that keep behaviour and stay inside the change, each
+   separately: file:line, what to change, why the behaviour stays the same. Number them. Answer in <the user's
+   language>." Wait for the sub-agent's list before you edit: your edits would move its line numbers. From the
+   sub-agent's list drop taste - a rewrite with no real gain, such as savings on a path that rarely runs - and
+   anything that changes behaviour or touches code the change did not touch; check each remaining item against the
+   code. Apply those and your own, your own under the same limits: what keeps behaviour and stays inside the change.
+   Without sub-agents, the step is yours alone. Keep the list of the places this step changed, each with its text
+   before and after, taken from your edits.
 
-5. The project's tests, then one sub-agent with `fork_turns="none"` and the repeat brief for the places the
-   simplification changed, with their text before and after and the bracketed check.
+5. The project's tests, then one sub-agent with `fork_turns="none"` and `reasoning_effort="medium"` and the repeat brief
+   for the places the simplification changed, with their text before and after and the bracketed check.
 
 The repeat brief:
 

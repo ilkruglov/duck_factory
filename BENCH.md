@@ -67,6 +67,27 @@ reviews little. All the runs together found 8 of the 24. Four of them also repor
 project fixed later: the list is not complete. The bench's count by cited lines saw 1 of the 6 bugs one run found,
 which is why the reports were read.
 
+The Codex brief was measured again on 14 December 2026 on `gpt-6.3-astra`, with the level of reasoning set for each
+run (`codex exec -m gpt-6.3-astra -c model_reasoning_effort=<level>`, the variants `codex-brief-<level>` of
+`evals/reviewers.py`), on the same two changes and against the same list of 24 important bugs, matched by hand. One
+run is a review of both changes.
+
+| Codex level | Runs | Important bugs found, per run | Distinct ones over its runs | Codex tokens per run | Minutes, the longer change |
+|---|---|---|---|---|---|
+| `low` | 1 | 9 | 9 | 5.3M | 3.6 |
+| `medium` | 3 | 10, 13, 8 | 14 | 10.1M | 5.4 |
+| `high` | 3 | 10, 9, 10 | 11 | 25.1M | 9.5 |
+| `xhigh` | 1 | 10 | 10 | 29.8M | 13.3 |
+
+Tokens are counted with cache reads, from Codex's session logs; without them a run took 0.30M at `low`, 0.40M at
+`medium`, 0.63M at `high` and 0.68M at `xhigh`. `medium`, `high` and `xhigh` found as many important bugs in a run, and
+`medium` used two fifths of the tokens of `high`, a third of those of `xhigh`, and about half the time; `low` is one run
+and one bug behind. All 8 runs together - 16 reviews of one change each - found 15 of the 24. A run of the Codex brief
+found about twice as many important bugs as a run of the built-in review of Claude in the table above. In November the
+same brief on `gpt-6.2-astra` found 16 of the 24 in its one run, but the list was built from the November reports: a new
+run is matched against bugs the old runs named, and the new runs named more outside the list. The adversarial review was
+not measured: the plugin that runs it takes no level.
+
 ## Final review
 
 Reviews of single steps miss what only shows when the whole work is in view. In one real session about twenty
