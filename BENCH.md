@@ -134,7 +134,9 @@ The Codex version has no second model: on the larger benchmark both Codex briefs
 In 24 compactions of one real project the agent went back to the session transcript 33 times afterwards; the
 request to the summary covers what it went for, most often the exact commands, plus what a summary blurs. A
 repeated correction is not cured by keeping its text: in the same project one was in the summary 8 times out of 9
-and had to be said again anyway.
+and had to be said again anyway. Since 0.6.9 that request is made by `skill-restore`
+([claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore)); this plugin's hook asks the summary only
+for the paths of the plans, handoff files and reviews.
 
 The hook's output goes to the end of the conversation, so the prompt cache is not broken: with and without it a
 resume read the same 15,080 tokens from the cache.

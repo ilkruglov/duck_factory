@@ -141,9 +141,9 @@ def test_docs_audit_runs_the_script_of_its_plugin_and_setup_asks_about_the_agent
     for fact in ("not changed for more than 30 days", "`$XDG_CACHE_HOME", "not `NotebookEdit`", "`src/ids.make_id`"):
         assert fact in readme, fact
     assert "nor the age of plans and the memory index" in readme
-    # The Codex plugin registers five hook commands now, and Codex trusts each on its own.
-    ru = "\u0440\u0430\u0437\u0440\u0435\u0448\u0438 \u0432\u0441\u0435 \u0445\u0443\u043a\u0438 \u043f\u043b\u0430\u0433\u0438\u043d\u0430"
-    assert "trust every hook of the plugin" in readme and ru in words(ROOT / "README.ru.md")
+    # Codex trusts each hook command on its own, and the quick start now installs two plugins: all of each.
+    ru = "\u0440\u0430\u0437\u0440\u0435\u0448\u0438 \u0432\u0441\u0435 \u0445\u0443\u043a\u0438 \u043a\u0430\u0436\u0434\u043e\u0433\u043e \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u043e\u0433\u043e \u043f\u043b\u0430\u0433\u0438\u043d\u0430"
+    assert "trust every hook of each plugin you installed" in readme and ru in words(ROOT / "README.ru.md")
 
 
 def test_codex_skills_say_on_their_first_line_to_be_read_whole() -> None:
@@ -436,33 +436,51 @@ def test_hook_is_silent_without_active_plans_and_survives_bad_input(tmp_path: Pa
 
 
 def before_compaction(cwd: Path, instructions: str | None = None) -> str:
-    return run_hook(cwd, hook_event_name="PreCompact", trigger="auto", custom_instructions=instructions).stdout
+    # Claude Code passes the user's own instructions only with a manual /compact
+    trigger = "manual" if instructions else "auto"
+    return run_hook(cwd, hook_event_name="PreCompact", trigger=trigger, custom_instructions=instructions).stdout
 
 
-def test_before_a_compaction_the_hook_asks_the_summary_to_keep_what_gets_lost(tmp_path: Path) -> None:
+def test_before_a_compaction_the_hook_asks_the_summary_to_keep_the_paths_of_the_work(tmp_path: Path) -> None:
     active = plan(tmp_path, "export.md", "active")
     plan(tmp_path, "old.md", "done")
     asked = before_compaction(tmp_path)
-    for heading in (
-        "Exact commands",
-        "Long materials",
-        "Done, not checked",
-        "Waiting on the user",
-        "Standing corrections",
-    ):
-        assert heading in asked
+    assert asked.startswith("In the summary, also keep the following, each under its own heading:\n- Active plan: ")
     assert str(active) in asked
     assert "old.md" not in asked
     assert "Goal: something" not in asked  # the plan comes back in full after the compaction, not through the summary
     assert len(asked) < 10_000
 
 
-def test_before_a_compaction_the_hook_works_without_plans_and_yields_to_the_users_own_instructions(
+def test_before_a_compaction_the_hook_is_silent_without_work_and_yields_to_the_users_own_instructions(
     tmp_path: Path,
 ) -> None:
-    assert "Exact commands" in before_compaction(tmp_path)
-    assert "docs/plans" not in before_compaction(tmp_path)
+    git_init(tmp_path)  # its own root: an active review above the temporary folder is not this project's
+    assert before_compaction(tmp_path) == ""  # no plan, handoff file or review: nothing of this plugin's to keep
+    plan(tmp_path, "export.md", "active")
+    assert "export.md" in before_compaction(tmp_path)
     assert before_compaction(tmp_path, "keep only the test results") == ""
+
+
+def test_the_hook_leaves_the_skills_and_what_a_summary_loses_to_skill_restore(tmp_path: Path) -> None:
+    # 16.12: the list of skills loaded last and the five headings of the summary (exact commands, long materials, ...)
+    # moved to the skill-restore plugin, which works without this one. Both printing them would say it all twice.
+    git_init(tmp_path)  # its own root: an active review above the temporary folder is not this project's
+    folder = tmp_path / "skills" / "notes"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("The rules.", encoding="utf-8")
+    text = f"Base directory for this skill: {folder}\n\nThe rules."
+    line = {"type": "user", "isMeta": True, "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+    session = tmp_path / "session.jsonl"
+    session.write_text(json.dumps(line) + "\n", encoding="utf-8")
+    active = plan(tmp_path, "now.md", "active")
+    shown = run_hook(tmp_path, transcript_path=str(session)).stdout
+    assert str(active) in shown and "Skills loaded in this session" not in shown and str(folder) not in shown
+    asked = before_compaction(tmp_path)
+    assert [line.split(":")[0] for line in asked.splitlines()[1:]] == ["- Active plan"]  # one line under the header
+    for script in (HOOK, ROOT / "plugins" / "duck-factory-codex" / "scripts" / "context_hooks.py"):
+        code = script.read_text(encoding="utf-8")
+        assert "Base directory for this skill" not in code and "installed_plugins" not in code, script
 
 
 def handoff(root: Path, name: str, status: str | None) -> Path:
@@ -587,360 +605,65 @@ def test_a_review_in_progress_is_named_before_and_after_a_compaction(tmp_path: P
     assert "in full or - when it is too long to show - as a path to read" in before_compaction(tmp_path)
 
 
-def skill_session(tmp_path: Path, calls: list[tuple[str, Path, float]], file: str = "session.jsonl") -> Path:
-    """A session log of Claude Code with these skill calls: name, the folder it was loaded from, the time of the call."""
-    lines = []
-    for n, (name, folder, at) in enumerate(calls):
-        stamp = datetime.datetime.fromtimestamp(at, datetime.UTC).isoformat().replace("+00:00", "Z")
-        use = {"type": "tool_use", "id": f"toolu_{n}", "name": "Skill", "input": {"skill": name}}
-        lines.append({"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [use]}})
-        text = f"Base directory for this skill: {folder}\n\n# {name}\n\nThe rules."
-        meta = {"role": "user", "content": [{"type": "text", "text": text}]}
-        lines.append(
-            {"type": "user", "isMeta": True, "sourceToolUseID": f"toolu_{n}", "timestamp": stamp, "message": meta}
-        )
-    path = tmp_path / file
-    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
-    return path
-
-
-def installed(home: Path, plugins: dict[str, Path]) -> None:
-    """Claude Code's record of the installed plugins: plugin@market -> its folder in the cache."""
-    record = {
-        "version": 2,
-        "plugins": {key: [{"scope": "user", "installPath": str(path)}] for key, path in plugins.items()},
-    }
-    (home / "plugins").mkdir(parents=True, exist_ok=True)
-    (home / "plugins" / "installed_plugins.json").write_text(json.dumps(record), encoding="utf-8")
-
-
-def skill_file(folder: Path, chars: int) -> Path:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "SKILL.md").write_text("x" * chars, encoding="utf-8")
-    return folder
-
-
-def after_compaction_with(tmp_path: Path, home: Path, session: Path, source: str = "compact", raw: bool = False) -> str:
-    event = {"cwd": str(tmp_path), "hook_event_name": "SessionStart", "source": source, "transcript_path": str(session)}
-    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(home)}
-    done = subprocess.run(
-        [sys.executable, "-I", str(HOOK)], input=json.dumps(event).encode(), capture_output=True, env=env, check=False
-    )
-    out = done.stdout.decode("utf-8")
-    return out if raw else " ".join(out.split())
-
-
-def within_limit(out: str) -> bool:
-    """The hook's limit: 9500 units of UTF-16 for Claude Code and 19,000 bytes of UTF-8 for Codex."""
-    return units(out) <= 9500 and len(out.encode("utf-8")) <= 19000
-
-
-def listed(name: str, folder: Path) -> str:
-    """How the hook lists a skill after a compaction, up to the size and the date."""
-    return f"- {name}: {folder / 'SKILL.md'} ("
-
-
-INTRO = "Skills loaded in this session, newest first."
-
-
-def loaded_by_hand(folder: Path, **line: object) -> dict:
-    """A line of the log with a skill's text that no Skill call asked for: a slash command, or a message."""
-    text = f"Base directory for this skill: {folder}\n\nThe rules."
-    return {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}, **line}
-
-
-def test_a_broken_log_leaves_the_rest_and_only_a_loaded_skill_counts(tmp_path: Path) -> None:
-    # Review of 15.12: one line Python could not take apart - a time in another form, a message as a string, a line
-    # that is a list - or a log it could not open wiped all the hook prints after a compaction, the plans included;
-    # and a message that only quoted a skill's text counted as a call of it.
-    home, cache = tmp_path / "claude", tmp_path / "claude" / "plugins" / "cache" / "market"
-    long = skill_file(cache / "tools" / "0.1.0" / "skills" / "grill", 22000)
-    quoted = skill_file(cache / "tools" / "0.1.0" / "skills" / "review", 22000)
-    typed = skill_file(cache / "tools" / "0.1.0" / "skills" / "docs", 22000)
-    dated = skill_file(cache / "tools" / "0.1.0" / "skills" / "dated", 22000)
-    far = skill_file(cache / "tools" / "0.1.0" / "skills" / "far", 22000)
-    installed(home, {"tools@market": cache / "tools" / "0.1.0"})
-    plan(tmp_path, "now.md", "active")
-    session = skill_session(tmp_path, [("tools:grill", long, time.time())])
-    loaded = f"Base directory for this skill: {long}"
-    broken = [
-        loaded_by_hand(long, isMeta=True, timestamp="yesterday"),
-        loaded_by_hand(long, isMeta=True, timestamp=5),
-        {"type": "user", "isMeta": True, "message": loaded},
-        {"type": "user", "isMeta": True, "message": {"content": [loaded]}},
-        ["Skill", loaded],
-        loaded_by_hand(quoted),  # the user pasted the text of a skill to talk about it: no isMeta
-        loaded_by_hand(dated, isMeta=True, timestamp="yesterday"),  # loaded all the same, with no day
-        {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "x"}}]}},
-        loaded_by_hand(typed, isMeta=True, timestamp="2026-12-15T00:00:00Z"),  # /tools:docs typed by the user
-        loaded_by_hand(far, isMeta=True, timestamp="9999-12-31T23:59:59-23:59"),  # no date in any zone
-        loaded_by_hand(Path("bad\u0000path"), isMeta=True),  # a path no file can have
-    ]
-    with session.open("a", encoding="utf-8") as file:
-        file.write("".join(json.dumps(line) + "\n" for line in broken))
-    shown = after_compaction_with(tmp_path, home, session)
-    assert "now.md" in shown and listed("tools:grill", long) in shown
-    assert (
-        str(quoted) not in shown and listed("tools:docs", typed) in shown and "- x:" not in shown
-    )  # a call with no id
-    assert (
-        f"{listed('tools:dated', dated)}22000 characters)" in shown
-        and f"{listed('tools:far', far)}22000 characters)" in shown
-    )
-    session.chmod(0)
-    if not os.access(session, os.R_OK):  # root reads it all the same
-        shown = after_compaction_with(tmp_path, home, session)
-        assert "now.md" in shown and INTRO not in shown
-
-
-def test_the_hook_finds_the_installed_version_wherever_the_plugin_and_its_skill_lie(tmp_path: Path) -> None:
-    # Review of 15.12: the hook took the first install of a plugin, of whatever project; knew only skills/<name>; and
-    # took the first folder named cache in the path for the plugins' one.
-    home = tmp_path / "cache" / "claude"  # a folder named cache above the plugins' one
-    cache = home / "plugins" / "cache" / "market"
-    old, new, newest = cache / "tools" / "0.1.0", cache / "tools" / "0.2.0", cache / "tools" / "0.3.0"
-    for root in (old, new, newest):
-        for folder in (root / "skills" / "grill", root / "extra" / "notes", root):
-            skill_file(folder, 9000)
-    calls = [
-        (f"tools:{n}", old / s, time.time() - 60) for n, s in (("grill", "skills/grill"), ("notes", "extra/notes"))
-    ]
-    session = skill_session(tmp_path, [*calls, ("tools:tools", old, time.time() - 30)])
-
-    def record(*installs: dict) -> None:
-        (home / "plugins" / "installed_plugins.json").write_text(
-            json.dumps({"version": 2, "plugins": {"tools@market": list(installs)}}), encoding="utf-8"
-        )
-
-    elsewhere = {"scope": "local", "projectPath": str(tmp_path.parent / "other"), "installPath": str(new)}
-    record(elsewhere, {"scope": "user", "installPath": str(old)})
-    assert "0.2.0" not in after_compaction_with(tmp_path, home, session)  # another project's install is not this one
-    record(
-        {"scope": "user", "installPath": str(old)},
-        {"scope": "local", "projectPath": str(tmp_path), "installPath": str(new)},
-    )
-    shown = after_compaction_with(tmp_path, home, session)  # this project's own install comes before the user's
-    for name, path in (("grill", new / "skills" / "grill"), ("notes", new / "extra" / "notes"), ("tools", new)):
-        assert listed(f"tools:{name}", path) in shown, path
-    record(
-        {"scope": "local", "projectPath": str(tmp_path.parent), "installPath": str(new)},
-        {"scope": "local", "projectPath": str(tmp_path), "installPath": str(newest)},
-    )
-    assert listed("tools:grill", newest / "skills" / "grill") in after_compaction_with(
-        tmp_path, home, session
-    )  # deepest
-    record({"scope": "user", "installPath": str(new)})
-    both = skill_session(tmp_path, [("tools:grill", new / "skills" / "grill", time.time())], "both.jsonl")
-    with both.open("a", encoding="utf-8") as file:  # the same skill loaded from two versions is one skill
-        file.write(json.dumps(loaded_by_hand(old / "skills" / "grill", isMeta=True)) + "\n")
-    assert after_compaction_with(tmp_path, home, both).count(str(new / "skills" / "grill" / "SKILL.md")) == 1
-    shaped = skill_file(tmp_path / "work" / "cache" / "market" / "tools" / "0.1.0" / "skills" / "x", 22000)
-    alike = skill_session(tmp_path, [("x", shaped, time.time())], "alike.jsonl")  # a project's skill, not a plugin's
-    assert listed("x", shaped) in after_compaction_with(tmp_path, home, alike)
-
-
-def test_after_a_compaction_the_hook_lists_the_skills_loaded_last_with_their_current_files(tmp_path: Path) -> None:
-    # 15.12: after a compaction Claude Code brings back the text of skills from the folder they were loaded from, cut
-    # at about 19,900 characters - a review of 34,068 lost its last steps, and osinara followed 0.6.3 of review while
-    # 0.6.5 was installed (the session log of 09.12) - and some not at all: of 219 compactions in 34 logs, which ones
-    # come back could not be told from the log. So the hook lists them all, each with its current file.
-    home, cache = tmp_path / "claude", tmp_path / "claude" / "plugins" / "cache" / "market"
-    old = skill_file(cache / "tools" / "0.1.0" / "skills" / "review", 9000)
-    new = skill_file(cache / "tools" / "0.2.0" / "skills" / "review", 9000)
-    short = skill_file(cache / "tools" / "0.2.0" / "skills" / "docs", 7000)
-    own = skill_file(home / "skills" / "notes", 3000)
-    installed(home, {"tools@market": cache / "tools" / "0.2.0"})
-    now = time.time()
-    calls = [("tools:review", old, now - 3 * 86400), ("tools:docs", short, now - 7000), ("my-notes", own, now - 3600)]
-    session = skill_session(tmp_path, calls)
-    shown = after_compaction_with(tmp_path, home, session)
-    today = datetime.date.today().isoformat()
-    assert f"{listed('tools:review', new)}9000 characters, last loaded " in shown  # the installed version
-    assert str(old) not in shown
-    assert listed("tools:docs", short) in shown and f"{listed('my-notes', own)}3000 characters, last loaded" in shown
-    assert shown.index("- my-notes:") < shown.index("- tools:docs:") < shown.index("- tools:review:")  # newest first
-    day = datetime.date.fromtimestamp(now - 3 * 86400)
-    days = (datetime.date.today() - day).days
-    assert f"9000 characters, last loaded {day.isoformat()}, {days} days ago)" in shown
-    assert today in shown or (datetime.date.today() - datetime.timedelta(days=1)).isoformat() in shown
-    for words in (
-        INTRO,
-        "may be missing, cut short or from an older version than the file below",
-        "read its file in full with Read; skip a skill this work no longer uses",
-        "Reading is not a new run of the skill: go on from where the work stands",
-        "Do not call the Skill tool for this",
-    ):
-        assert words in shown, words
-    assert INTRO not in after_compaction_with(tmp_path, home, session, source="startup")  # only after a compaction
-    assert INTRO not in after_compaction_with(tmp_path, home, session, source="resume")
-
-
-def test_the_hook_names_the_newest_five_skills_and_keeps_quiet_without_a_claude_log(tmp_path: Path) -> None:
-    home, cache = tmp_path / "claude", tmp_path / "claude" / "plugins" / "cache" / "market"
-    installed(home, {"tools@market": cache / "tools" / "0.1.0"})
-    now = time.time()
-    folders = [skill_file(cache / "tools" / "0.1.0" / "skills" / f"s{n}", 20000) for n in range(7)]
-    session = skill_session(tmp_path, [(f"tools:s{n}", f, now - 600 + n) for n, f in enumerate(folders)])
-    shown = after_compaction_with(tmp_path, home, session)
-    assert all(str(f / "SKILL.md") in shown for f in folders[2:]) and not any(
-        str(f / "SKILL.md") in shown for f in folders[:2]
-    )
-    lost = skill_session(  # a skill whose file is gone does not take one of the five places
-        tmp_path,
-        [*((f"tools:s{n}", f, now - 600 + n) for n, f in enumerate(folders)), ("gone", tmp_path / "gone", now)],
-        "lost.jsonl",
-    )
-    shown = after_compaction_with(tmp_path, home, lost)
-    assert all(str(f / "SKILL.md") in shown for f in folders[2:]) and str(folders[1] / "SKILL.md") not in shown
-    again = skill_session(  # loaded long ago and once more now: it comes first and keeps its place among the five
-        tmp_path,
-        [
-            ("tools:s0", folders[0], now - 3 * 86400),
-            *((f"tools:s{n}", f, now - 600 + n) for n, f in enumerate(folders[1:6], 1)),
-            ("tools:s0", folders[0], now),
-        ],
-        "again.jsonl",
-    )
-    shown = after_compaction_with(tmp_path, home, again)
-    assert shown.index(str(folders[0])) < shown.index(str(folders[5])) and str(folders[1]) not in shown
-    today = datetime.date.today().isoformat()
-    assert f"{folders[0] / 'SKILL.md'} (20000 characters, last loaded {today}, today)" in shown  # the day of the last
-    twice = skill_session(
-        tmp_path, [("tools:s0", folders[0], now - 900), ("tools:s0", folders[0], now - 100)], "twice.jsonl"
-    )
-    assert after_compaction_with(tmp_path, home, twice).count(str(folders[0] / "SKILL.md")) == 1  # one line a skill
-    gone = skill_session(tmp_path, [("tools:s9", cache / "tools" / "0.1.0" / "skills" / "s9", now)], "gone.jsonl")
-    # a skill whose file is gone - an old personal skill, a removed plugin: nothing newer to read, no line
-    assert "s9" not in after_compaction_with(tmp_path, home, gone)
-    codex = tmp_path / "rollout.jsonl"  # a Codex session log: no Skill calls of Claude Code in it
-    codex.write_text(json.dumps({"type": "session_meta", "payload": {"cwd": str(tmp_path)}}) + "\n", encoding="utf-8")
-    assert INTRO not in after_compaction_with(tmp_path, home, codex)
-    assert INTRO not in after_compaction_with(tmp_path, home, tmp_path / "missing.jsonl")
-    old = plan(tmp_path, "old.md", "active")
-    os.utime(old, (now - 10 * 86400, now - 10 * 86400))
-    shown = after_compaction_with(tmp_path, home, session)
-    assert shown.index(str(old)) < shown.index(INTRO)  # after the plans, the old ones named included
-    big = plan(tmp_path, "big.md", "active", tail="y" * 18000)  # a plan that fills the output: the limit still holds
-    out = after_compaction_with(tmp_path, home, session, raw=True)
-    assert within_limit(out) and str(folders[6] / "SKILL.md") in out and str(big) in out
-    deep = tmp_path / "deep"  # no fresh plan, five paths of 1,000 characters: only the newest fits its share
-    far = [skill_file(deep / f"s{n}" / "/".join(c * 200 for c in "abcde"), 20000) for n in range(5)]
-    far_log = skill_session(deep, [(f"far{n}", f, now - 60 + n) for n, f in enumerate(far)], "far.jsonl")
-    out = after_compaction_with(deep, home, far_log, raw=True)
-    assert within_limit(out) and str(far[4] / "SKILL.md") in out  # the newest kept
-    assert not any(str(f / "SKILL.md") in out for f in far[:4])  # the older ones give way
-
-
-def long_folder(root: Path, length: int) -> Path:
-    """A folder under `root` whose path has `length` characters, in parts of at most 200: the output keeps its size
-    whatever the length of the test's own folder."""
-    parts, left = [], length - len(str(root))
-    while left > 201:
-        take = 200 if left >= 203 else 199  # the last part keeps at least one character
-        parts.append("p" * take)
-        left -= take + 1
-    assert left >= 2, root
-    return root.joinpath(*parts, "q" * (left - 1))
-
-
-def busy_project(root: Path, length: int, now: float) -> Path:
-    """A project under a long path with three old plans, three handoff files and three reviews in progress."""
-    deep = long_folder(root, length)
-    for n in range(3):
-        old = plan(deep, f"old{n}.md", "active")
-        os.utime(old, (now - 10 * 86400, now - 10 * 86400))
-        handoff(deep, f"handoff{n}.md", "active")
-        state = deep / ".tmp" / "review" / f"r{n}" / "state.md"
-        state.parent.mkdir(parents=True)
-        state.write_text("Status: active\n", encoding="utf-8")
-    return deep
-
-
-def units(text: str) -> int:
-    return len(text.encode("utf-16-le")) // 2
-
-
-def test_the_skills_come_last_and_take_only_the_room_the_rest_leaves(tmp_path: Path) -> None:
-    # Review of 15.12: two rounds found the list pushing the output over the limit - with no fresh plan, then with a
-    # fresh one, which also gave way to the list. Now the rest is put together first, and the list comes last with the
-    # room that leaves, a quarter of the limit at most.
-    for length in range(len(str(tmp_path)) + 2, len(str(tmp_path)) + 610):  # any length the test asks for below
-        folder = long_folder(tmp_path, length)
-        assert len(str(folder)) == length and max(map(len, folder.relative_to(tmp_path).parts)) <= 200, length
-    home, cache = tmp_path / "claude", tmp_path / "claude" / "plugins" / "cache" / "market"
-    installed(home, {"tools@market": cache / "tools" / "0.1.0"})
-    now = time.time()
-    nested = long_folder(cache / "tools" / "0.1.0" / "skills", 380)  # lines of about 450: four fill a quarter
-    folders = [skill_file(nested / f"s{n}", 100) for n in range(5)]
-    short = max(250, len(str(tmp_path)) + 30)  # each character more of its path is ten more in the output
-    busy = busy_project(tmp_path / "1", 790, now)
-    for deep, fresh in ((busy, 0), (busy_project(tmp_path / "2", short, now), 4400 - 10 * (short - 250))):
-        if fresh:
-            body = "z" * fresh
-            plan(deep, "fresh.md", "active", tail=body)
-        rest = after_compaction_with(deep, home, deep / "none.jsonl", raw=True)
-        if not fresh:
-            busy_rest = rest
-        assert 9500 - 2300 < units(rest) < 9500 - 1100, units(rest)  # a quarter of skills would not fit, a line would
-        session = skill_session(deep, [(f"tools:s{n}", f, now - 60 + n) for n, f in enumerate(folders)])
-        out = after_compaction_with(deep, home, session, raw=True)
-        assert within_limit(out) and out.startswith(rest) and INTRO in out  # the rest as it was, the list after it
-        assert str(folders[4] / "SKILL.md") in out and str(folders[0] / "SKILL.md") not in out  # the newest first
-        if fresh:
-            assert body in out  # the fresh plan stays whole
-    spec = importlib.util.spec_from_file_location("context_hooks", HOOK)
-    assert spec and spec.loader
-    hooks = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(hooks)
-    tail = f" (1 characters, last loaded {datetime.date.today().isoformat()}, today)"
-    # the list exactly as long as the room up to the limit, the line break before it left out: it must not be printed
-    length = 9500 - units(busy_rest) - len(hooks.SKILLS_INTRO) - 2 - len("- s: ") - len("/SKILL.md") - len(tail)
-    exact = skill_file(long_folder(tmp_path / "exact", length - 2) / "s", 1)
-    out = after_compaction_with(busy, home, skill_session(busy, [("s", exact, now)], "exact.jsonl"), raw=True)
-    assert within_limit(out), units(out)
-    share = 2 * hooks.LIMIT // 4 // 2  # units of UTF-16 the list may take: alone in the output, a quarter exactly
-    length = share - len(hooks.SKILLS_INTRO) - 1 - len("- s: ") - len("/SKILL.md") - len(tail)
-    alone = tmp_path / "alone"  # a project with nothing else to print
-    alone.mkdir()
-    for shorter, printed in ((0, False), (1, True)):  # the share exactly, its last break left out; then one less
-        edge = skill_file(long_folder(tmp_path / f"edge{shorter}", length - shorter - 2) / "s", 1)
-        log = skill_session(alone, [("s", edge, now)], f"edge{shorter}.jsonl")
-        out = after_compaction_with(alone, home, log, raw=True)
-        assert (str(edge) in out) is printed and units(out) == (share if printed else 0), (shorter, units(out))
-
-
-def test_the_readmes_and_the_changelog_say_which_skills_the_hook_names_after_a_compaction() -> None:
+def test_the_readmes_and_the_changelog_send_the_skills_and_the_summary_to_the_companion_plugins() -> None:
+    # 16.12: the list of skills and the five headings of the summary left this plugin for skill-restore; the user said
+    # the README has to name the companion for Claude Code and the one for Codex.
     for readme in ("README.md", "README.ru.md"):
-        english = readme == "README.md"
         text = (ROOT / readme).read_text(encoding="utf-8")
-        row = " ".join(
-            next(
-                line for line in text.splitlines() if line.startswith("| `SessionStart`") and "state.md" in line
-            ).split()
-        )
-        assert (
-            "The skills loaded last, up to five, are listed with the path of their current file - the installed version -"
-            " and a request to read in full the file of the skill the work goes on with"
+        hooks = between(text, "\n## Hooks\n" if readme == "README.md" else "\n## \u0425\u0443\u043a\u0438\n", "\n### ")
+        english = readme == "README.md"
+        rows = [line for line in hooks.splitlines() if line.startswith("| `")]
+        assert len(rows) == 3, readme
+        for gone in (
+            ("five things", "skills loaded last")
             if english
-            else "\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u043d\u044b\u0435 \u043d\u0430\u0432\u044b\u043a\u0438, \u0434\u043e \u043f\u044f\u0442\u0438, \u043f\u0435\u0440\u0435\u0447\u0438\u0441\u043b\u044f\u044e\u0442\u0441\u044f \u0441 \u043f\u0443\u0442\u0451\u043c \u043a \u0442\u0435\u043a\u0443\u0449\u0435\u043c\u0443 \u0444\u0430\u0439\u043b\u0443 \u2014 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u043e\u0439 \u0432\u0435\u0440\u0441\u0438\u0438 \u2014 \u0438 \u043f\u0440\u043e\u0441\u044c\u0431\u043e\u0439 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u0442\u044c \u0446\u0435\u043b\u0438\u043a\u043e\u043c \u0444\u0430\u0439\u043b \u043d\u0430\u0432\u044b\u043a\u0430, \u043f\u043e \u043a\u043e\u0442\u043e\u0440\u043e\u043c\u0443 \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0435\u0442\u0441\u044f \u0440\u0430\u0431\u043e\u0442\u0430"
-        ) in row, readme
+            else ("\u043f\u044f\u0442\u044c \u0432\u0435\u0449\u0435\u0439", "\u0434\u043e \u043f\u044f\u0442\u0438")
+        ):
+            assert not any(gone in row.lower() for row in rows), (readme, gone)  # each language by its own words
+        assert (
+            "with none of these, nothing"
+            if english
+            else "\u043a\u043e\u0433\u0434\u0430 \u043d\u0438\u0447\u0435\u0433\u043e \u044d\u0442\u043e\u0433\u043e \u043d\u0435\u0442 \u2014 \u043d\u0438\u0447\u0435\u0433\u043e"
+        ) in rows[0], readme
+        # Review of 16.12: only Claude Code adds the two requests up; neither Codex plugin hooks PreCompact.
+        flat = " ".join(hooks.split())
+        assert (
+            "In Codex neither plugin changes the summary"
+            if english
+            else "\u0412 Codex \u043d\u0438 \u043e\u0434\u0438\u043d \u0438\u0437 \u043f\u043b\u0430\u0433\u0438\u043d\u043e\u0432 \u0441\u0432\u043e\u0434\u043a\u0443 \u043d\u0435 \u043c\u0435\u043d\u044f\u0435\u0442"
+        ) in flat, readme
+        # The owner's choice of 16.12: say it plainly - without the companion this plugin's own long skills come back cut.
+        said = (
+            "go on from a cut text"
+            if english
+            else "\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u044e\u0442\u0441\u044f \u043f\u043e \u043e\u0431\u0440\u0435\u0437\u0430\u043d\u043d\u043e\u043c\u0443 \u0442\u0435\u043a\u0441\u0442\u0443"
+        )
+        assert said in " ".join(text.split("\n## ")[1].split()) and said in flat, readme
+        bench = (ROOT / readme.replace("README", "BENCH")).read_text(encoding="utf-8")
+        assert "`skill-restore`" in between(
+            bench, "\n## Hooks\n" if english else "\n## \u0425\u0443\u043a\u0438\n", "\n## "
+        ), readme
+        for link in (
+            "[claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore)",
+            "[codex-skill-restore](https://github.com/ilkruglov/codex-skill-restore)",
+        ):
+            assert link in hooks, (readme, link)  # where the hooks are described
+        for command in (
+            "claude plugin marketplace add ilkruglov/claude-skill-restore\nclaude plugin install skill-restore@claude-skill-restore\n",
+            "codex plugin marketplace add ilkruglov/codex-skill-restore\ncodex plugin add codex-skill-restore@codex-skill-restore\n",
+        ):
+            assert command in text.split("\n## ")[1], (readme, command)  # in the quick start, next to the install
         log = words(ROOT / readme.replace("README", "CHANGELOG"))
-        entry = between(log, "## 0.6.7", "## 0.6.6")
+        entry = between(log, "## 0.6.9", "## 0.6.8")
+        assert "`skill-restore`" in entry and "claude-skill-restore" in entry and "codex-skill-restore" in entry, readme
+        entry = between(log, "## 0.6.7", "## 0.6.6")  # what 0.6.7 did stays in its own entry
         assert (
             "The hook lists up to five skills loaded last that still have a file"
-            if english
+            if readme == "README.md"
             else "\u0425\u0443\u043a \u043f\u0435\u0440\u0435\u0447\u0438\u0441\u043b\u044f\u0435\u0442 \u0434\u043e \u043f\u044f\u0442\u0438 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0445 \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u043d\u044b\u0445 \u043d\u0430\u0432\u044b\u043a\u043e\u0432, \u0443 \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u0435\u0441\u0442\u044c \u0444\u0430\u0439\u043b"
         ) in entry, readme
-        assert (
-            "with the same output, the list of skills aside: a Codex session log holds no skills loaded by Claude Code"
-            if english
-            else "\u0441 \u0442\u0435\u043c \u0436\u0435 \u0432\u044b\u0432\u043e\u0434\u043e\u043c, \u043a\u0440\u043e\u043c\u0435 \u0441\u043f\u0438\u0441\u043a\u0430 \u043d\u0430\u0432\u044b\u043a\u043e\u0432: \u0432 \u0436\u0443\u0440\u043d\u0430\u043b\u0435 \u0441\u0435\u0441\u0441\u0438\u0438 Codex \u043d\u0435\u0442 \u043d\u0430\u0432\u044b\u043a\u043e\u0432, \u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u043d\u044b\u0445 Claude Code"
-        ) in " ".join(text.split()), readme
-        assert (
-            "cut at about 19,900 characters"
-            if english
-            else "\u043e\u0431\u0440\u0435\u0437\u0430\u0435\u0442 \u043f\u0440\u0438\u043c\u0435\u0440\u043d\u043e \u043d\u0430 19 900 \u0441\u0438\u043c\u0432\u043e\u043b\u0430\u0445"
-        ) in entry, readme
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    assert "Up to 0.6.8 its hook asked for the first and listed the second" in readme
 
 
 def test_after_a_compaction_plans_and_handoffs_together_stay_under_the_limit(tmp_path: Path) -> None:

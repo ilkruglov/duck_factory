@@ -3,18 +3,17 @@
 A plan written by the grill skill lives in `docs/plans/`; whether git tracks that folder is the project's choice. It
 carries a `Status: active` line until the user has accepted the result or the work is dropped.
 
-- PreCompact: what the script prints becomes instructions for the summary. It asks to keep what real sessions
-  went back to the transcript for after a compaction, and names the active plans.
+- PreCompact: what the script prints becomes instructions for the summary. It names the active plans, handoff files
+  and reviews in progress, so that the summary keeps their paths; with none of them it prints nothing.
 - SessionStart after a compaction: what it prints is added to the context. It prints the active plans
   themselves, because the compaction is what loses them; a plan not changed for more than three days is likely left,
   and is only named.
 - Any other SessionStart (a new session, a resume): it only names the active plans. A new session may be about
   something else, and a resumed one still has its history: printing the plan on every resume would add a copy.
 
-After a compaction Claude Code brings back the text of a skill cut at about 19,900 characters, from the folder it was
-loaded from - which may hold an older version of its plugin - or not at all, and which of these it does cannot be told
-from the session's log. The hook reads the log and lists the skills loaded last with their current files, to read in full the
-one the work goes on with.
+What a summary loses whatever the project - exact commands, long materials, the user's corrections - and the skills a
+session has loaded are not this script's: the skill-restore plugin (github.com/ilkruglov/claude-skill-restore) asks
+for the first and lists the second, and works without this one.
 
 A handoff file written by the handoff skill lives in `.tmp/handoff/` with the same Status line, active until the
 work it hands over is finished. The hook only names it, with its date: at the start of a session, so that the user
@@ -28,7 +27,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import re
 import sys
 from collections.abc import Iterator
@@ -43,17 +41,8 @@ LEFT_AFTER = 3  # days: a plan not changed for longer is likely left, and comes 
 # Claude Code moves hook output over 10,000 UTF-16 units to a file; Codex counts 4 bytes of UTF-8 as a token and
 # moves output over the hook's limit (5000) to a file. Under 9500 units and 19,000 bytes it is under both.
 LIMIT = 9500
-MAX_SKILLS = 5  # the skills loaded last, newest first: older ones are likely done with
-LOADED = "Base directory for this skill: "  # the first line of a skill's text in a session log of Claude Code
 TOO_LONG = "Too long to show here: read this file before continuing the work."
 UNREADABLE = "Could not be read: it may have been moved or removed."
-SKILLS_INTRO = (
-    "Skills loaded in this session, newest first. After the compaction their text in your context may be missing, cut "
-    "short or from an older version than the file below. Before you go on with work that follows one of them, read its "
-    "file in full with Read; skip a skill this work no longer uses. Reading is not a new run of the skill: go on from "
-    "where the work stands, and take paths inside the file as relative to its folder. Do not call the Skill tool for "
-    "this: it may answer that the skill is already loaded and give no text."
-)
 ON_REQUEST = (
     "Read it only when the user asks to continue that work: a new session may have been started to get away from it."
 )
@@ -69,16 +58,7 @@ INTRO = (
     "Active plan of this project, written by the grill skill. The plan, not the summary of the conversation, "
     "is the source of truth for the work it covers. " + CLOSING
 )
-SUMMARY = """In the summary, also keep the following, each under its own heading; write "none" where there is nothing:
-- Exact commands: the full command lines that produced results still in use (builds, renders, exports, deploys) \
-and that started what is still running, with ids and paths - word for word, not described.
-- Long materials: texts the user pasted, reports of sub-agents and long tool outputs the work still needs - \
-for each, the file it is saved in, or a phrase that finds it in the transcript.
-- Done, not checked: what was changed or claimed with no test, command or measurement behind it, and how far \
-any long pass (a reading, a migration, a batch) has got.
-- Waiting on the user: open questions, and what the user has and has not agreed to so far.
-- Standing corrections: what the user said about how to work, as rules still in force, in the user's words, \
-with how many times each had to be repeated."""
+SUMMARY = "In the summary, also keep the following, each under its own heading:"
 
 Found = tuple[Path, float]  # an active plan or handoff file, and the time of its last change
 Review = tuple[Path, int]  # review path and st_mtime_ns, to distinguish writes in the same microsecond
@@ -168,9 +148,9 @@ def age(changed: float) -> tuple[datetime.date, int]:
     return day, (today - day).days
 
 
-def when(changed: float, what: str = "changed") -> str:
+def when(changed: float) -> str:
     day, days = age(changed)
-    return f"last {what} {day.isoformat()}, " + (
+    return f"last changed {day.isoformat()}, " + (
         "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
     )
 
@@ -244,6 +224,7 @@ def reviews(folders: list[Path]) -> list[Review]:
 
 
 def for_summary(plans: list[Found], handoffs: list[Found], states: list[Review]) -> str:
+    """The paths the summary is asked to keep; nothing when there is no plan, handoff file or review to name."""
     out = [SUMMARY]
     recent, left = split(plans)
     if recent:
@@ -267,119 +248,6 @@ def for_summary(plans: list[Found], handoffs: list[Found], states: list[Review])
             f"- Review in progress: {paths}. Name the path: the round, the fixed places and what the user decided are"
             " read from this file after the compaction."
         )
-    return "\n".join(out) + "\n"
-
-
-def moment(stamp: object) -> float:
-    """The time of a log line, or 0 when it has none Python can read or turn into a day."""
-    try:
-        at = datetime.datetime.fromisoformat(stamp).timestamp() if isinstance(stamp, str) and stamp else 0.0
-        datetime.date.fromtimestamp(at)  # a time at the edge of the range has no day here; before 1970 on Windows
-    except (ValueError, OverflowError, OSError):
-        return 0.0
-    return at
-
-
-def in_cache(folder: Path, cache: Path) -> tuple[str, str, Path] | None:
-    """For a skill of a plugin in Claude Code's cache: the market, the plugin and the skill's place inside the version."""
-    try:
-        parts = folder.relative_to(cache).parts
-    except ValueError:
-        return None
-    return (parts[0], parts[1], Path(*parts[3:])) if len(parts) >= 3 else None
-
-
-def skill_calls(log: Path, cache: Path) -> list[tuple[str, Path, float]]:
-    """The skills loaded in a session of Claude Code, the newest first, one per skill: its name, the folder it was
-    loaded from and when. A skill's text is a line of Claude Code's own (isMeta) that starts with LOADED: after a Skill
-    call or a slash command; a message that only quotes such a text is not one."""
-    names: dict[str, str] = {}
-    found: dict[str, tuple[str, Path, float]] = {}
-    loaded = LOADED.encode()
-    with log.open("rb") as file:
-        for raw in file:
-            if b'"Skill"' not in raw and loaded not in raw:
-                continue  # most lines of a long session: skipped without being parsed
-            try:
-                line = json.loads(raw)
-                content = line["message"]["content"]
-                parts = content if isinstance(content, list) else [{"type": "text", "text": content}]
-                for part in parts:
-                    if not isinstance(part, dict):
-                        continue
-                    if (
-                        part.get("type") == "tool_use"
-                        and part.get("name") == "Skill"
-                        and isinstance(part.get("id"), str)
-                    ):
-                        names[part["id"]] = str(part["input"]["skill"])
-                    text = part.get("text")
-                    if line.get("type") != "user" or line.get("isMeta") is not True or not isinstance(text, str):
-                        continue
-                    if not text.startswith(LOADED):
-                        continue
-                    folder = Path(text[len(LOADED) :].split("\n", 1)[0].strip())
-                    plugin = in_cache(folder, cache)
-                    named = f"{plugin[1]}:{plugin[2].name or plugin[1]}" if plugin else folder.name
-                    key = f"{plugin[0]}/{plugin[1]}/{plugin[2].as_posix()}" if plugin else str(folder)  # any version
-                    found.pop(key, None)  # a later load of the same skill moves it to the end
-                    call = line.get("sourceToolUseID")
-                    name = names.get(call, "") if isinstance(call, str) else ""
-                    found[key] = (name or named, folder, moment(line.get("timestamp")))
-            except (ValueError, LookupError, TypeError, AttributeError):
-                continue  # a line of another shape: not a call or a skill's text this hook knows
-    return list(reversed(found.values()))
-
-
-def install_for(installs: object, cwd: Path) -> Path | None:
-    """The folder of the plugin this project uses: its own install (local or project scope) before the user's."""
-    best, depth = None, -1
-    for entry in installs if isinstance(installs, list) else []:
-        if not isinstance(entry, dict) or not isinstance(entry.get("installPath"), str):
-            continue
-        project = entry.get("projectPath")
-        if project and not (isinstance(project, str) and cwd.is_relative_to(project)):
-            continue  # another project's install
-        rank = len(Path(project).parts) if project else 0
-        if rank > depth:
-            best, depth = Path(entry["installPath"]), rank
-    return best
-
-
-def current_folder(folder: Path, cache: Path, plugins: dict, cwd: Path) -> Path:
-    """Where the skill lives now: a plugin's skill in the version of its plugin this project uses, any other where it
-    was."""
-    found = in_cache(folder, cache)
-    install = install_for(plugins.get(f"{found[1]}@{found[0]}"), cwd) if found else None
-    return install / found[2] if found and install else folder
-
-
-def skills_to_reread(log: Path, cwd: Path, room: int) -> str:
-    """The skills loaded last, up to MAX_SKILLS that still have a file, each with its current file; with the intro they
-    take at most `room` by `weight()`, the newest first."""
-    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    cache = home / "plugins" / "cache"
-    try:
-        plugins = json.loads((home / "plugins" / "installed_plugins.json").read_text(encoding="utf-8")).get(
-            "plugins", {}
-        )
-    except (OSError, ValueError, AttributeError):
-        plugins = {}
-    if not isinstance(plugins, dict):
-        plugins = {}
-    out = [SKILLS_INTRO]
-    for name, folder, at in skill_calls(log, cache):
-        path = current_folder(folder, cache, plugins, cwd) / "SKILL.md"
-        try:
-            size = len(path.read_text(encoding="utf-8", errors="replace"))
-        except (OSError, ValueError):  # removed, never on this disk, or no path a file can have: nothing to read
-            continue
-        line = f"- {name}: {path} ({size} characters" + (f", {when(at, 'loaded')})" if at else ")")
-        if weight("\n".join([*out, line]) + "\n") > room:
-            break  # very long paths: an older skill gives way, and the plans keep their room
-        out.append(line)
-        if len(out) > MAX_SKILLS:
-            break
     return "\n".join(out) + "\n" if len(out) > 1 else ""
 
 
@@ -423,16 +291,7 @@ def main() -> None:
             for path, changed in states
         )
         tail = "\n".join(part for part in (left_by_name(left) if left else "", named, going) if part)
-        out = in_full(recent, tail) if recent else tail
-        # The skills come last, in the room the rest leaves: a plan never gives way to them. 2: the line break before.
-        room = min(2 * LIMIT // 4, 2 * LIMIT - weight(out) - (2 if out else 0))
-        log = event.get("transcript_path")
-        try:
-            transcript = Path(log) if log else None
-            skills = skills_to_reread(transcript, cwd, room) if transcript and transcript.is_file() else ""
-        except Exception:  # noqa: BLE001 - a log the hook cannot read must not take the plans with it
-            skills = ""
-        emit("\n".join(part for part in (out, skills) if part))
+        emit(in_full(recent, tail) if recent else tail)
     except Exception:  # noqa: BLE001 - a reminder must never break a compaction or the start of a session
         return
 

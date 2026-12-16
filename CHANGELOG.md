@@ -5,6 +5,26 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.9 - 2026-12-16
+
+- The list of skills after a compaction and the request to keep five things in the summary - exact commands, long
+  materials, what was done and not checked, what waits on the user, the user's standing corrections - moved to a plugin
+  of their own, `skill-restore` from [claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore): it
+  works without duck-factory and has its own releases. Install it next to duck-factory: without it, after a compaction
+  the `review` and `grill` skills go on from a text Claude Code cut at about 19,900 characters, and `review` loses its
+  last steps. The README names it for Claude Code and
+  [codex-skill-restore](https://github.com/ilkruglov/codex-skill-restore) for Codex.
+- The hook of duck-factory keeps what belongs to its skills: before a compaction it asks the summary to keep the paths
+  of the active plans, handoff files and reviews in progress, and prints nothing when there are none; after it, it
+  brings the plan back and names the handoff file and the review, as before. Hooks of several plugins on one event add
+  up (checked on Claude Code 2.1.348), so with `skill-restore` installed the summary gets both requests. In Codex
+  nothing changes: it ignores what a `PreCompact` hook prints.
+- `review` in Codex leads with the result. A clean review takes two lines; each finding has a number, a title, its
+  severity, the consequence, how it was verified and a link to the code, and the numbers stay the same across rounds
+  and after a compaction. The full report of all rounds is kept in `.tmp/review/<run>/report.md`.
+- `grill` in Codex asks with whichever question tool the current session and mode permit, in a fixed order of
+  preference, and writes the exclusions you named into the plan's `Scope` section, where a later review can check them.
+
 ## 0.6.8 - 2026-12-16
 
 - `review` in Claude Code runs a repeat round only while the rounds find bugs. The fixes of the first round are always

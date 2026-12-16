@@ -25,6 +25,16 @@ claude plugin marketplace add ilkruglov/duck_factory
 claude plugin install duck-factory@duck-factory
 ```
 
+Install `skill-restore` from [claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore) next to it. Without
+it, after a context compaction the `review` and `grill` skills go on from a cut text: Claude Code brings a skill back
+cut at about 19,900 characters, and `review` is almost twice that long - its last steps, the report and what follows
+your yes, are past the cut (see [Hooks](#hooks)).
+
+```bash
+claude plugin marketplace add ilkruglov/claude-skill-restore
+claude plugin install skill-restore@claude-skill-restore
+```
+
 Skills that should run by themselves are picked far more reliably when your `CLAUDE.md` names them. Add lines
 like these:
 
@@ -43,7 +53,15 @@ codex plugin marketplace add ilkruglov/duck_factory
 codex plugin add duck-factory@duck-factory
 ```
 
-Then open `/hooks` in Codex and trust every hook of the plugin: Codex does not run them before that, and asks again
+For long sessions add [codex-skill-restore](https://github.com/ilkruglov/codex-skill-restore): it delivers a skill in
+full when it is chosen and restores the active skills after a compaction.
+
+```bash
+codex plugin marketplace add ilkruglov/codex-skill-restore
+codex plugin add codex-skill-restore@codex-skill-restore
+```
+
+Then open `/hooks` in Codex and trust every hook of each plugin you installed: Codex does not run them before that, and asks again
 when an update changes a script.
 
 When Codex can receive a reply during a turn, `grill` and `review` wait for it and continue in that turn.
@@ -694,26 +712,30 @@ and writes none). The Claude Code plugin runs it on two events:
 
 | Event | What the script prints | Where it goes |
 |---|---|---|
-| `PreCompact` | a request to keep five things under their own headings (below), the paths of the active plans and handoff files, and the state files of the newest three reviews in progress; a plan not changed for more than three days is named apart, without the promise that it comes back in full | into the instructions for the compaction summary |
-| `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it. A review in progress - the newest three; its `.tmp/review/<run>/state.md` says `Status: active` at its top - is named with a request to read that file first. The skills loaded last, up to five, are listed with the path of their current file - the installed version - and a request to read in full the file of the skill the work goes on with: after a compaction Claude Code brings a skill's text back cut, from an older version or not at all, and which it does cannot be told in advance. | into the context of the session |
+| `PreCompact` | a request to keep, each under its own heading, the paths of the active plans and handoff files and the state files of the newest three reviews in progress; a plan not changed for more than three days is named apart, without the promise that it comes back in full; with none of these, nothing | into the instructions for the compaction summary |
+| `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it. A review in progress - the newest three; its `.tmp/review/<run>/state.md` says `Status: active` at its top - is named with a request to read that file first. | into the context of the session |
 | `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work; on a resume, also the newest three reviews in progress or marked done with work left, active first and newest within each group (those marked done after a compaction too) | into the context of the session |
 
-The Codex plugin runs it on `SessionStart` only, with the same output, the list of skills aside: a Codex session log holds no skills loaded by Claude Code; Codex ignores what a `PreCompact` hook prints
+The Codex plugin runs it on `SessionStart` only, with the same output; Codex ignores what a `PreCompact` hook prints
 (see [Codex](#codex)).
 
-What the summary is asked to keep, and why: what the agent of one real project went back to the session transcript
-for after its compactions ([Hooks](BENCH.md#hooks)), plus what a summary blurs:
+What a summary loses whatever the project - exact commands, long materials, what was done and not checked, what
+waits on you, your standing corrections - and the skills a session has loaded are not this plugin's to keep. Up to
+0.6.8 its hook asked for the first and listed the second, in Claude Code only; now a plugin of its own does, and
+each agent has a companion that works without duck-factory:
 
-- **Exact commands** that produced results still in use or started what is still running. The usual summary
-  says what was done, not how: the most frequent thing looked up.
-- **Long materials**: texts you pasted, reports of sub-agents, long tool outputs - where each one is.
-- **Done, not checked**, and how far a long pass has got: after a compaction "did" and "verified" merge.
-- **Waiting on the user**: what you have and have not agreed to. "Next: do X" reads as a permission.
-- **Standing corrections**: what you said about how to work, as rules, with the number of repeats.
+- **Claude Code**: `skill-restore` from [claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore).
+  Before a compaction it asks the summary for those things; after it, it lists the skills loaded last with their
+  current files, to read in full the one the work goes on with. Without it this plugin's own long skills go on from a
+  cut text after a compaction: `review` loses its last steps, the report and what follows your yes.
+- **Codex**: [codex-skill-restore](https://github.com/ilkruglov/codex-skill-restore). It delivers a skill in full when
+  it is chosen and restores the active skills after a compaction.
 
-Not asked for, on purpose: the state of the disk (git can be asked again, and nothing has changed in the seconds
-since the summary), the text of the plan (it comes back in full, an older one by its path), project rules (reloaded
-by Claude Code).
+In Claude Code the hooks of several plugins on one event add up: with `skill-restore` the summary gets its request and
+this plugin's. In Codex neither plugin changes the summary: Codex ignores what a `PreCompact` hook prints.
+
+Not asked for, on purpose: the text of the plan (it comes back in full, an older one by its path) and project rules
+(reloaded by Claude Code).
 
 - The plans are looked for in every `docs/plans/` from the session directory up to the repository root.
 - Only the first line of text under the title counts as the `Status:` line, written plainly or in bold; a quote,
@@ -726,12 +748,10 @@ by Claude Code).
   resume would add a copy each time. The hook's output goes to the end of the conversation, so the prompt cache
   is not broken: a resume read as much from the cache with it as without it ([Hooks](BENCH.md#hooks)).
 - If the project has compaction hooks of its own, these run next to them, not instead.
-- Checked in a live session: after `/compact` the summary had the extra headings after the standard ones, and
-  the model named the plan's path and a marker word from it without reading any file. In a live Codex session
+- Checked in a live session: after `/compact` the model named the plan's path and a marker word from it without
+  reading any file. In a live Codex session
   the model named the active plan and handoff file with their dates, and what it was told to do with each, without
   running a command or reading a file.
-- Not measured: whether the extra headings make the work after a compaction better. A repeated correction is
-  not cured by keeping its text: one the summary kept had to be said again anyway ([Hooks](BENCH.md#hooks)).
 
 ### Instructions of the other agent
 
@@ -793,7 +813,7 @@ What differs from the Claude Code version:
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, offered at the end of the report unless you asked for a report only |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the active file in each directory, chosen from `AGENTS.override.md`, `AGENTS.md` and `project_doc_fallback_filenames` in that order |
-| Hooks | `PreCompact` asks the summary to keep five things; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
+| Hooks | `PreCompact` asks the summary to keep the paths of the plans, handoff files and reviews; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
 
 When you approve a whole list, `grill` summarizes the tasks, their size and what it would postpone before
 asking about the design. It keeps the agreed scope without another vote. Code changes still require your

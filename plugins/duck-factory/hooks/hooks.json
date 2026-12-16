@@ -1,5 +1,5 @@
 {
-  "description": "Keeps the state of the work through a compaction, brings the active plan back after it, and names the plan when a session starts; on a resume names a review in progress, and then and after a compaction one closed with work left; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions; asks about a rule left untouched after its code changed, and about the decisions of a plan just closed.",
+  "description": "Asks the summary of a compaction to keep the paths of the active plan, handoff file and review, brings the active plan back after it, and names the plan when a session starts; on a resume names a review in progress, and then and after a compaction one closed with work left; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions; asks about a rule left untouched after its code changed, and about the decisions of a plan just closed.",
   "hooks": {
     "PreCompact": [
       {
