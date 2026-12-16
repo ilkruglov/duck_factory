@@ -786,8 +786,8 @@ What differs from the Claude Code version:
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
 | Simplification at the end | Codex lists, the agent filters the list and adds its own | once if approved and useful, with a separate check only if files changed |
 | `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |
-| Questions in `grill` | the question dialog, one topic per call under its explanation | in Plan mode, `request_user_input`. Otherwise, `request_user_input_async` or `send_message_to_user_async` when allowed for questions. Use an interruptible wait such as `clock.sleep` for replies in this turn, or text if waiting is unavailable |
-| The boundary of the work in the plan | a `Not touching` section | a `Scope` section: what the work covers (the Codex model does not write what stays unchanged) |
+| Questions in `grill` | the question dialog, one topic per call under its explanation | Use a permitted tool in the current mode. Prefer `request_user_input` in Plan mode. Other modes may also offer it. If unavailable, use `request_user_input_async` when permitted, then `send_message_to_user_async` only if it allows questions. Use an interruptible wait such as `clock.sleep` or text if waiting is unavailable |
+| The boundary of the work in the plan | a `Not touching` section | the `Scope` section lists planned changes, deliverables and explicit exclusions from the user |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
 | Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, offered at the end of the report unless you asked for a report only |

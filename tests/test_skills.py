@@ -1381,7 +1381,7 @@ def test_codex_grill_has_a_rule_for_each_question_tool() -> None:
     assert "returns at once" in rows["`request_user_input_async`"]
     flat = words(CODEX / "grill" / "SKILL.md")
     assert "elapsed time is not an answer" in flat.lower()
-    assert "Not touching" not in flat  # the model writes what the work covers, not what stays unchanged
+    assert "Not touching" not in flat  # Codex records exclusions under Scope.
     assert "Scope:" in flat
 
 
@@ -1693,19 +1693,65 @@ def test_second_round_fixes_in_the_skills() -> None:
     assert "all the changed files" in words(CODEX / "review" / "SKILL.md")
 
 
-def test_codex_grill_asks_by_mode() -> None:
-    rows = tool_rows(CODEX / "grill" / "SKILL.md")
-    assert "in Plan mode, the only mode" in rows["`request_user_input`"]
-    assert "not for these questions" not in rows["`request_user_input`"]
-    # Availability depends on the session. Do not assume that an experimental flag is enabled.
-    assert "default_mode_request_user_input" not in rows["`request_user_input`"]
-    assert "outside Plan mode" in rows["`request_user_input_async`"]
-    assert "outside Plan mode" in rows["`send_message_to_user_async`"]
-    text = words(CODEX / "grill" / "SKILL.md")
-    assert "the call waits for the answers" in rows["`request_user_input`"]
-    hint = between(text, "**How to ask.**", "| Tool |")  # how the user gets a dialog that waits
+def test_codex_grill_uses_permitted_question_tools() -> None:
+    path = CODEX / "grill" / "SKILL.md"
+    rows = tool_rows(path)
+    # The first usable row wins unless the session specifies another route.
+    assert list(rows) == ["`request_user_input`", "`request_user_input_async`", "`send_message_to_user_async`"]
+    sync = rows["`request_user_input`"]
+    deferred = rows["`request_user_input_async`"]
+    message = rows["`send_message_to_user_async`"]
+    assert "the only mode" not in sync and "current mode" in sync
+    assert "the call waits for the answers" in sync
+    assert "outside Plan mode" not in deferred + message
+    assert "current schema" in deferred and "Wait for the user's message" in deferred
+    assert "explicitly allows questions" in message
+    text = words(path)
+    hint = between(text, "**How to ask.**", "| Tool |")
+    assert "first permitted" in hint and "session specifies another route" in hint
+    assert "Never change settings to enable a tool" in hint
+    assert "default_mode_request_user_input" not in text
     assert "Explain Plan mode only if" in hint and "as the interview starts" not in hint
     assert "in Plan mode, give the plan or the record in your final answer" in text
+
+
+def test_codex_grill_does_not_restore_the_short_question_exception() -> None:
+    # The paired trial found no benefit. Check the exception separately from the positive explanation rule.
+    text = words(CODEX / "grill" / "SKILL.md")
+    assert "in five or six sentences" in text
+    assert "without a preamble or a progress recap" not in text
+    assert "For a simple preference the user already understands" not in text
+    for guide, exception in (
+        ("README.md", "asks about a simple preference directly"),
+        (
+            "README.ru.md",
+            "\u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442 \u043e \u043f\u0440\u043e\u0441\u0442\u043e\u043c \u043f\u0440\u0435\u0434\u043f\u043e\u0447\u0442\u0435\u043d\u0438\u0438 \u0441\u0440\u0430\u0437\u0443",
+        ),
+    ):
+        assert exception not in words(ROOT / guide), guide
+
+
+def test_codex_grill_keeps_explicit_limits_in_the_plan() -> None:
+    text = words(CODEX / "grill" / "SKILL.md")
+    scope = between(text, "Scope: <", ">")
+    assert "deliverables" in scope
+    assert "explicit exclusions the user gave" in scope and "Do not invent exclusions" in scope
+
+
+def test_codex_guides_describe_the_current_mode_and_scope() -> None:
+    for guide, modes, limits in (
+        ("README.md", "current mode", "explicit exclusions"),
+        (
+            "README.ru.md",
+            "\u0442\u0435\u043a\u0443\u0449\u0435\u043c \u0440\u0435\u0436\u0438\u043c\u0435",
+            "\u044f\u0432\u043d\u044b\u0435 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0438\u044f",
+        ),
+    ):
+        rows = (ROOT / guide).read_text(encoding="utf-8").splitlines()
+        questions = next(row for row in rows if row.startswith("|") and "`request_user_input_async`" in row)
+        scope = next(row for row in rows if row.startswith("|") and "`Not touching`" in row)
+        assert modes in questions.split("|")[3] and "Plan mode" in questions
+        assert limits in scope.split("|")[3] and "`Scope`" in scope
 
 
 def test_readmes_show_the_final_row_and_the_bench_the_anchor_links() -> None:

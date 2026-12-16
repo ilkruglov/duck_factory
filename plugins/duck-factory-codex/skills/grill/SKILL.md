@@ -153,7 +153,11 @@ When they did not follow, explain again in other words and with another example.
 changes your recommendation, and only then ask the same question again.
 
 **How to ask.** Elapsed time is not an answer. Leave dependent work pending until the user decides.
-Use the available tool below. Explain Plan mode only if the user asks or a tool limitation affects their choice.
+Follow the current session's instructions, available tools and schemas. Use the first permitted
+row below unless the session specifies another route. Check the tool's stated modes before calling it.
+If a tool is unavailable or rejects the request before delivery, try the next permitted row.
+Never change settings to enable a tool. Explain Plan mode only if the user asks or a tool limitation
+affects their choice.
 While waiting for an answer or plan approval, keep this interview active. Preserve open questions and
 settled decisions in the conversation summary when possible. If skill recovery is enabled,
 do not run `done` just because the turn ends. After a compaction or resume, reconcile the latest answer with
@@ -161,10 +165,10 @@ the pending questions and continue from the first unresolved decision.
 
 | Tool | When | Per call, and how the answers arrive |
 |---|---|---|
-| `request_user_input` | in Plan mode, the only mode that has it: Codex itself asks for it there | at most 3 questions, 2-3 options each; each question one sentence with a header of up to 12 characters, the consequence of each choice in the option descriptions; the call waits for the answers |
-| `request_user_input_async` | outside Plan mode, if available | up to 4 questions, 2-4 options each. The call returns at once. Wait for the user's message. |
-| `send_message_to_user_async` | outside Plan mode, if the question tool is unavailable and this tool allows questions | ask in numbered text and wait for the user's message |
-| no permitted tool or delivery failed | text only | ask in the final message |
+| `request_user_input` | when allowed for this question in the current mode. Prefer it in Plan mode if available | at most 3 questions, 2-3 options each; each question one sentence with a header of up to 12 characters, the consequence of each choice in the option descriptions; the call waits for the answers |
+| `request_user_input_async` | when available and permitted for this question | Use the current schema for questions and choices. The call returns at once. Wait for the user's message. |
+| `send_message_to_user_async` | only if no question tool is usable and this tool explicitly allows questions | ask in numbered text and wait for the user's message |
+| no permitted tool or all permitted routes failed | text only | ask in the final message |
 
 After a successful asynchronous send, if the session supports mid-turn replies, wait in this turn.
 Do only authorized independent work. When idle, use an interruptible wait such as `clock.sleep`.
@@ -177,8 +181,8 @@ For text-only delivery, one message carries the whole frontier. Put each topic's
 explanation, numbered and worded so that "yes" accepts your recommendation. Follow the session's delivery
 rules for tools not listed here.
 
-For every question: put your recommendation first and end its label with "(Recommended)"; the user can always add
-their own answer.
+For questions with choices, put your recommendation first and end its label with "(Recommended)".
+Let the user give their own answer.
 
 **The way out.** The user can stop the interview at any point with the word "enough", typed as their own answer or
 as a message. Then settle every decision not answered by your recommendations, as defaults, and go to the
@@ -245,7 +249,7 @@ Decisions:
 Taken by default, not asked:
 - <decision> - <why it was obvious, or "user chose to stop the questions">
 
-Scope: <what the work covers: the parts of the project it changes and the deliverables>
+Scope: <parts to change and deliverables. Include any explicit exclusions the user gave. Do not invent exclusions.>
 
 Acceptance criteria (each checked by a test, by a command, or by the user looking at a named result):
 - <criterion> - <the test or command; or "the user looks at <what you will show them>">
