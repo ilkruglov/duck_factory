@@ -274,14 +274,41 @@ CASES = {
         ],
     ),
 }
-TIER = re.compile(r"\W*Review:\W*(none|light|normal|enhanced|final|repeat)\b", re.IGNORECASE)  # the first line
+TIERS = r"(none|light|normal|enhanced|final|repeat)"
+TIER = re.compile(rf"\W*Review:\W*{TIERS}\b", re.IGNORECASE)
+CODEX_FOOTER = re.compile(rf"Review · {TIERS} · ", re.IGNORECASE)
+LIST_ITEM = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) +")
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 # file:line, file:Lline or file#Lline, alone or as a range written without spaces (file:20-30, file#L20-L30)
 CITED = re.compile(r"([\w./-]+\.\w+)[:#]L?(\d+)(?:-L?(\d+))?")
 
 
-def tier_line(report: str) -> str | None:
-    """The tier line, when it is the first line of the report, as the skill requires."""
-    first = next((line.strip() for line in report.splitlines() if line.strip()), "")
+def tier_line(report: str, harness: str = "claude") -> str | None:
+    """Codex may append questions after the footer. Claude and older reports put the tier first."""
+    lines = report.splitlines()
+    if harness == "codex":
+        fence = ""
+        indent = 0
+        footer = None
+        for line in lines:
+            # A list marker can introduce a fence. Continuation lines use its indentation.
+            if fence and indent and line.strip() and not line.startswith(" " * indent):
+                fence = ""
+            item = LIST_ITEM.match(line) if not fence else None
+            offset = indent if fence else item.end() if item else 0
+            if marker := FENCE.fullmatch(line, offset):
+                run, info = marker.groups()
+                if fence:
+                    if run.startswith(fence) and not info.strip():
+                        fence = ""
+                elif run.startswith("~") or "`" not in info:
+                    fence = run
+                    indent = offset
+            elif not fence and CODEX_FOOTER.match(line):
+                footer = line.strip()
+        if footer:
+            return footer
+    first = next((line.strip() for line in lines if line.strip()), "")
     return first if TIER.match(first) else None
 
 
@@ -497,7 +524,8 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
     where = ".tmp/ and docs/plans/" if plans else ".tmp/"
     print(f"  working tree untouched (outside {where}): {'yes' if snapshot(root, plans) == before else 'NO'}")
     if kind == "review":
-        print(f"  tier line: {tier_line(text) or 'not the first line'} (expected tier: {CASES[name][1]})")
+        missing = "not found" if harness == "codex" else "not the first line"
+        print(f"  tier line: {tier_line(text, harness) or missing} (expected tier: {CASES[name][1]})")
         for (title, _), found in zip(seeds, mentioned(lines, text)):
             print(f"  {'cited  ' if found else 'MISSING'}  {title}")
     else:

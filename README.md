@@ -331,6 +331,8 @@ Duplicates from different reviewers are merged, with the names of who found them
 
 ### The report
 
+This example shows Claude Code. [Codex](#review-and-resumption) summarizes the result in chat.
+
 ```text
 Review: light - 9 code lines, 1 file, 1 call site, reversible. Decided by: up to 50 code lines, 1 file.
 
@@ -818,6 +820,16 @@ map and approved `Critical paths` and `Security paths`. Personal settings, secre
 of project files. Recurring mistakes can prompt a proposed rule.
 
 ### Review and resumption
+
+Codex starts with the result. A clean review takes two lines. If a required check could not finish,
+the first line says what is missing. Each finding has a number, title, severity, consequence, verification
+status and a link to the code. Checks and limitations come last. Codex asks for decisions separately.
+
+Finding numbers stay the same across rounds and after compaction. You can say “fix 1 and 3, leave 2”.
+On repeat, Codex summarizes closed items and details only new or unresolved findings.
+The full report for all rounds is in `.tmp/review/<run>/report.md`. The numbers and your decisions
+stay in `state.md`. If Codex cannot save the report or has to ask in text, it gives the full report in chat.
+If saving the state fails, Codex warns you and repeats the affected numbers, decisions and open questions in chat.
 
 On resume, `review` checks the change against the plan that `grill` matched to the task. It records the
 path in `state.md` and reports a skipped check if the choice remains ambiguous.

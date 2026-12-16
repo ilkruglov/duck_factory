@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Also use for commit requests on already reviewed work, including in a new session. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies findings by impact, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 9500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 10200 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
@@ -109,14 +109,11 @@ of the system", the change "feels risky" - does not move the tier. If you think 
 change, say so in one line after the tier line and let the user decide. "In doubt" is doubt about a measurement
 (is this a one-way door?), not about importance.
 
-Before starting, say the choice in one line: the numbers, then the row of the table that decided it. The same
-line is the first line of the final report, before any heading:
+Before starting, record the tier line in the full report (step 4). Give the numbers and the row that decided it.
+Keep the measurement details there. In chat lead with the result, even when review is part of a larger task.
 `Review: normal - 132 code lines, 3 files, 7 call sites, reversible. Decided by: over 50 code lines.`
 
-When the review is a step of a larger task, the tier line and the review's results go into that task's report,
-as its review section.
-
-For tier "none" say so in one line and stop; only the security pass may follow (step 2).
+For tier "none" say in one line why the review was skipped and stop. At this tier only the security pass may follow (step 2).
 
 ### Groups
 
@@ -131,7 +128,7 @@ files:
 | under 500 code lines | 2 |
 | larger | one per three files, rounded up, from 2 to 4 |
 
-With more than one group, the line after the tier line names them: `Groups: audio (player.rs, asio.rs), ui (gui.rs)`.
+With more than one group, add the `Groups:` line after the tier line in the full report.
 
 ## 2. Run the checks in sub-agents
 
@@ -199,10 +196,9 @@ door needs, and why it is not run on everything.
 explicitly requested security pass even in report-only mode. Use a completed pass for this scope once.
 Otherwise offer it in a final review and when the change touches a security
 path (step 1), once per piece of work: not again in a repeat round, whatever the answer was. Run it without a
-question when the user asked for it. Offer it at the end of the report (step 4): why it is offered (a final review,
+question when the user asked for it. Offer it at the end of the report (step 4) as a separate question. Say why (a final review,
 or the security paths the change touches, by name) and that it is one more sub-agent. On yes, spawn one sub-agent
-with `fork_turns="none"` and the brief below, then verify its findings (step 3) and report them under **Bugs** and
-**Not confirmed**.
+with `fork_turns="none"` and the brief below, then verify its findings (step 3) and include them in both outputs (step 4).
 
 > Look for security vulnerabilities in the changes in the repository at `<path>` since `<base>` (`git diff <base>`
 > shows them, uncommitted files included; new files: `git ls-files -o --exclude-standard`). Do not change any files.
@@ -256,9 +252,45 @@ those places with the finding, saying whether the bug is there too.
 
 ## 4. Report
 
-The tier line, with several groups the `Groups:` line, then these four sections under these headings, in this
-order. This format is required: keep the tier line word for word as in step 1, keep every heading even when its section is "none", and do not fold the
-sections into one text, even where it differs from your usual style:
+**In chat.** Start with the outcome and the number of open findings. Use no emoji, decoration or empty sections.
+Never call an incomplete review clean. Lead with the missing check or failure and its effect on the verdict.
+Distinguish a skipped review, accepted risks and unresolved questions from a pass.
+
+- Merge duplicates across reviewers. Give each distinct finding a number for this review, in order of impact.
+  Keep it across rounds, compaction and resume. Give new findings the next number and never renumber or reuse
+  a number, even when severity, order, location or status changes.
+- For each finding show **number, short title and severity** (critical, high, medium or low). In one sentence
+  give the trigger and consequence. Add the verification mark, brief evidence or reason, and a clickable
+  `file:line` for each affected place. Label security issues. Keep unchecked or disputed claims distinct
+  from confirmed bugs. Include plan gaps and quality notes only when present.
+- On repeat, summarize which numbers were fixed or accepted. Detail only new and unresolved findings,
+  including failed fixes under their original numbers. Do not repeat closed descriptions.
+- End with checks, material limits, tier, actual reviewer count and a link to the full report. Include model
+  and effort when known. A clean review takes two lines including this summary. Never claim an unrun check
+  passed. Ask for decisions separately through the question tool after showing the results (fallback below).
+
+Examples in English. Translate naturally in other languages. In English keep the footer on its own line
+starting with `Review · <tier> ·`. Replace the sample paths and counts with actual ones.
+
+```markdown
+**Review complete. No findings.**\
+Review · normal · 2 reviewers · Plan checked. Tests 12/12. [Full report](.tmp/review/example/report.md)
+```
+
+```markdown
+**Repeat review — 1 open finding. Fixed 1 and 2.**
+
+**3. Duplicate IDs after deletion · High**
+
+Adding a note after removing the first one reuses an existing ID.\
+Confirmed with two notes. [store.py:23](notes/store.py#L23)
+
+Review · repeat · 1 reviewer · Tests 11/12. [Full report](.tmp/review/example/report.md)
+```
+
+**Full report.** In `.tmp/review/<run>/report.md` keep the tier line and any groups from step 1.
+Before reporting in chat, append each round with its number, including clean and report-only rounds.
+Preserve earlier rounds. Use the same finding numbers as in chat. Include only populated sections:
 
 1. **Bugs**: confirmed and unchecked ones, the most damaging first; a security finding is marked as such, with
    its level. Each: what breaks and on what input,
@@ -268,9 +300,12 @@ sections into one text, even where it differs from your usual style:
 3. **Quality notes**: briefly; the simplification step will take most of them.
 4. **Not confirmed**: one line each, so the user can disagree.
 
-State what was not covered, including tests and platforms. Give the actual model and reasoning effort for
-each pass when visible. Label requested settings separately when execution details are unknown. Mention
+Record commands, results, evidence, fixes and remaining risks. State what was not covered, including tests and platforms.
+Give the actual model and reasoning effort for each pass when visible.
+Label requested settings separately when execution details are unknown. Mention
 shared blind spots if all passes used one model. Respect the user's model restrictions in every pass.
+Keep secrets out of both outputs. If you cannot write the report, say so, give the full report in chat
+and omit the file link. A user request for the full report also takes precedence over brevity.
 
 **Report only.** Report the findings, risks and unresolved choices as observations and ask no questions.
 Skip offers, repairs and simplification. Leave reviewed files untouched. Include requested checks and
@@ -278,7 +313,9 @@ disclose gaps. Update the state and finish as soon as the required checks are co
 This overrides the normal questions below, including those about rare cases. If necessary input is
 missing, describe the blocker and keep the check open.
 
-End with the open questions only when a decision is needed. Keep them numbered so one yes cannot answer two.
+End with the open questions only when a decision is needed. Keep questions numbered separately from findings
+so one yes cannot answer two.
+For a partial approval act on only the selected finding numbers. Clarify ambiguous references before acting.
 Ask about the security pass, when it is offered (step 2). Group the confirmed fixes and the one simplification
 step into one approval. Each real trade-off gets its own question, asked in plain words as the end of step 5 says.
 With a yes to the security pass and the fixes, the pass runs first. Do not reopen settled choices.
@@ -290,7 +327,7 @@ Do only authorized independent work. When idle, use an interruptible wait such a
 A receipt or timeout is not an answer. Check for new input on wake and wait again if still pending.
 Respect stops and changes of scope. Apply the user's reply and continue in the same turn. Keep unanswered
 items pending and do not resend a question still awaiting a reply.
-If waiting is unavailable or delivery fails, stop dependent work. When reporting a round, keep the full
+If waiting is unavailable or delivery fails, stop dependent work. When a question must go in text, keep the full
 report in the final message and append only unresolved questions. If a decision blocks the review itself, ask for it without inventing a report.
 Never infer approval from silence.
 
@@ -327,9 +364,15 @@ missing required check is not a clean pass. Retry the missing check if possible 
 **The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
 in the review's folder from step 1: a first line `Status: active`, then the header below. Include
 the round's number, the base and the groups, the fixed places, the findings still open with what the user decided
-on each, the reviewers that did not finish. Write it before you send the report of each round. Record
+on each, the reviewers that did not finish. In the narrative after the blank line keep the highest number
+assigned and a list of all finding numbers, short titles, locations, statuses and user decisions, including
+closed findings. When continuing after compaction or resume, reconcile this list with `report.md` and the
+latest replies before referring to a number. Write it before you send the report of each round. Record
 each pending question before asking and update the file after each reply. After compaction or resume,
 match the latest user messages to these questions before continuing or asking again.
+If you cannot update `state.md`, say so and repeat the affected numbers, decisions and pending questions
+in chat without asking twice. Preserve them in `report.md` if writable. On recovery, check the original
+replies and never infer approval from stale state. If a choice is unclear, pause the work that needs it.
 Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
 are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
 whenever you are not sure which round this is, read it first: the plugin's hook names the state files still active.

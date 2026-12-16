@@ -1557,16 +1557,54 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
     assert "without the `model` parameter" in rules  # a subagent then runs on the session's model
 
 
-def test_codex_review_keeps_its_report_format() -> None:
-    text = " ".join(
-        (ROOT / "plugins" / "duck-factory-codex" / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8").split()
-    )
-    report = text[text.index("## 4. Report") : text.index("## 5.")]
+def test_codex_review_leads_with_the_result_and_keeps_the_evidence() -> None:
+    text = words(CODEX / "review" / "SKILL.md")
+    assert "first line of the final report" not in text
+    report = between(text, "## 4. Report", "## 5.")
+    assert "keep every heading" not in report
+    chat = between(report, "**In chat.**", "**Full report.**")
+    for rule in (
+        "Start with the outcome",
+        "no emoji, decoration or empty sections",
+        "two lines",
+        "Never call an incomplete review clean",
+        "title and severity",
+        "clickable `file:line`",
+        "only new and unresolved findings",
+        "separately through the question tool",
+    ):
+        assert rule in chat
+    evidence = report.split("**Full report.**")[1]
+    assert "`.tmp/review/<run>/report.md`" in evidence
+    assert "append each round with its number, including clean and report-only rounds" in evidence
+    assert "cannot write the report, say so, give the full report in chat" in evidence
     positions = [
-        report.index(heading) for heading in ["**Bugs**", "**Plan check**", "**Quality notes**", "**Not confirmed**"]
+        evidence.index(heading) for heading in ["**Bugs**", "**Plan check**", "**Quality notes**", "**Not confirmed**"]
     ]
     assert positions == sorted(positions)
-    assert "word for word" in report
+
+
+def test_codex_review_numbers_survive_reordering_and_resumption() -> None:
+    text = words(CODEX / "review" / "SKILL.md")
+    report = between(text, "## 4. Report", "## 5.")
+    assert "Merge duplicates" in report and "never renumber or reuse" in report
+    assert "only the selected finding numbers" in report
+    state = between(text, "**The state of the review**", "Use this exact English header")
+    assert "after the blank line" in state and "highest number" in state
+    assert "after compaction or resume" in state and "report.md" in state
+    assert "cannot update `state.md`, say so and repeat" in state
+    assert "repeat the affected numbers, decisions and pending questions in chat" in state
+    assert "never infer approval from stale state" in state
+    for guide in ("README.md", "README.ru.md"):
+        codex = (ROOT / guide).read_text(encoding="utf-8").split("\n## Codex\n")[1]
+        assert "`.tmp/review/<run>/report.md`" in codex and "`state.md`" in codex
+        # Both translations must warn when decisions cannot be saved.
+        warning = (
+            "If saving the state fails, Codex warns"
+            if guide == "README.md"
+            else "\u0415\u0441\u043b\u0438 \u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435, Codex \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0434\u0438\u0442"
+        )
+        assert warning in " ".join(codex.split()), guide
 
 
 def test_review_fixes_from_the_first_review_in_groups() -> None:

@@ -202,6 +202,62 @@ def test_the_tier_line_counts_only_as_the_first_line_of_the_report() -> None:
     assert bench.tier_line("Review: I found two bugs.\n") is None  # the line names a tier
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "**Review complete. No findings.**\nReview · normal · 2 reviewers · Tests passed.",
+        (
+            "**Review — 1 finding**\n\n**1. Duplicate IDs · High**\nConfirmed. [store.py:23](notes/store.py#L23)\n"
+            "Review · normal · 2 reviewers\n\n1. Fix finding 1?"
+        ),
+    ],
+)
+def test_only_codex_uses_the_result_first_footer(
+    reply: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def command(*args: object, last: Path, **kwargs: object) -> list[str]:
+        return [sys.executable, "-c", f"from pathlib import Path; Path({str(last)!r}).write_text({reply!r})"]
+
+    monkeypatch.setattr(bench, "RUNS", tmp_path)
+    monkeypatch.setattr(bench, "command", command)
+    assert bench.run("review", "small", "codex", None, 60, None)
+    assert "tier line: Review · normal · 2 reviewers" in capsys.readouterr().out
+    assert bench.tier_line(reply) is None
+
+
+def test_codex_footer_examples_and_non_markers() -> None:
+    skill = ROOT / "plugins/duck-factory-codex/skills/review/SKILL.md"
+    examples = [line for line in skill.read_text().splitlines() if line.startswith("Review · ")]
+    assert len(examples) >= 2
+    for footer in examples:
+        assert bench.tier_line(f"Result\n{footer}\n", "codex") == footer
+    for line in ("Review · unknown · demo", "> Review · light · demo", "Quoted Review · light · demo"):
+        assert bench.tier_line(f"Result\n{line}", "codex") is None
+    assert bench.tier_line(REPORT, "codex") == REPORT.splitlines()[0]
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [("```text", "```"), ("  ~~~md", "  ~~~~"), ("````", "```\n````"), ("~~~", "")],
+)
+def test_codex_ignores_footers_in_code_examples(start: str, end: str) -> None:
+    example = f"{start}\nReview · enhanced · demo\n{end}"
+    real = "Review · light · 1 reviewer"
+    assert bench.tier_line(f"Result\n{example}", "codex") is None
+    assert bench.tier_line(f"Result\n{real}\n{example}", "codex") == real
+    if end:
+        assert bench.tier_line(f"Result\n{example}\n{real}", "codex") == real
+
+
+@pytest.mark.parametrize("item", ["1.", "2)", "-", "+", "*", "12."])
+def test_codex_footer_after_a_list_with_code(item: str) -> None:
+    indent = " " * (len(item) + 1)
+    footer = "Review · normal · 2 reviewers"
+    reply = f"{item} ```python\n{indent}print(1)\n{indent}```\n\n{footer}\n\n1. Fix?"
+    assert bench.tier_line(reply, "codex") == footer
+    assert bench.tier_line(reply, "claude") is None
+
+
 def test_the_snapshot_survives_folders_and_links_and_sees_the_index(tmp_path: Path) -> None:
     root = tmp_path / "p"
     bench.build(None, root)
