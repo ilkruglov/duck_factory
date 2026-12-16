@@ -176,7 +176,8 @@ A receipt or timeout is not an answer. Check for new input on wake and wait agai
 Respect stops and changes of scope. Apply the user's reply and continue in the same turn. Keep unanswered
 items pending and do not resend a question still awaiting a reply.
 If waiting is unavailable or delivery fails, include only unresolved questions in the final message
-and stop dependent work. Never infer approval from silence.
+and stop dependent work. For plan approval, keep the plan summary directly above the question in that message.
+Never infer approval from silence.
 For text-only delivery, one message carries the whole frontier. Put each topic's questions right after its
 explanation, numbered and worded so that "yes" accepts your recommendation. Follow the session's delivery
 rules for tools not listed here.
@@ -193,8 +194,8 @@ Each answer reshapes the tree: settled decisions push the frontier outward; reco
 
 **Confirmation.** When the decisions are settled or the user said "enough", summarize the decisions and
 defaults, one per line. Confirm like a topic, in text above one short question, only for outstanding approvals.
-For code, write the full plan for the agreed scope. Show it and obtain approval for that plan before
-implementation. For work without code show the short record and offer to start, or change something.
+For code, write the full plan for the agreed scope and use the approval step below after any plan review.
+For work without code show the short record and offer to start, or change something.
 If the user has already approved that record and starting work, write it and start. Never ask again for the same
 approval. If scope changes, ask about the change alone. In Plan mode the summary or the record also goes into
 the final message.
@@ -304,8 +305,16 @@ finding that is a fact you got wrong, correct in the plan and say so. If the sub
 an error or gives nothing, say so in one line with the reason, write `Not reviewed: <the reason>` under `Risks and
 open questions:` in the plan, and go on.
 
-Show the path and the plan. Until the user approves a full plan, change no project files and start nothing the plan
-describes.
+**Plan approval.** Before calling a question tool or asking in text, summarize the current plan in chat.
+In a few sentences explain what changes and why, what stays unchanged where it matters, and how you will verify
+the result. Include any material risk, cost or default that could affect the decision. The user should be
+able to decide without opening a file. A link alone or a title and a list of files are insufficient.
+Link only if the current plan has been saved. In Plan mode, give the full plan in the final answer
+without a link to an unwritten or outdated file.
+
+Then ask one short approval question directly below the summary. For a change to an approved plan, summarize
+and ask about the change alone. Until the user approves a full plan, change no project files and start nothing
+the plan describes.
 
 ## Working by the plan
 

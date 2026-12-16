@@ -819,6 +819,11 @@ When you approve a whole list, `grill` summarizes the tasks, their size and what
 asking about the design. It keeps the agreed scope without another vote. Code changes still require your
 approval of the full plan.
 
+Before asking for approval, `grill` summarizes the plan in chat. It explains what will change and why,
+what will stay the same, how it will check the result and any significant risks or costs. It includes
+a link only if the current plan is saved, then asks one short approval question. In Plan mode the full
+plan appears in the final answer.
+
 ### Project instructions in Codex
 
 In each directory the skills look for `AGENTS.override.md`, then `AGENTS.md`, then the names in

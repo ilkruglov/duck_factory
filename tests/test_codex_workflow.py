@@ -113,6 +113,52 @@ def test_grill_honors_a_concrete_yes_and_keeps_approval_boundaries() -> None:
     assert "Elapsed time is not an answer" in text
 
 
+def test_grill_summarizes_the_current_plan_before_asking_for_approval() -> None:
+    text = instructions("grill")
+    approval = text.split("### Review of the plan")[1].split("## Working by the plan")[0]
+    # A link and an approval dialog used to be enough to satisfy "Show the path and the plan".
+    assert "Show the path and the plan" not in approval
+    summary, question, wait = (
+        approval.index("summarize the current plan in chat"),
+        approval.index("Then ask one short approval question"),
+        approval.index("Until the user approves a full plan"),
+    )
+    assert summary < question < wait
+    for detail in ("what changes", "what stays unchanged", "how you will verify", "material risk", "link alone"):
+        assert detail in approval[summary:question]
+    assert "Link only if the current plan has been saved" in approval[summary:question]
+    assert "In Plan mode, give the full plan in the final answer without a link" in approval[summary:question]
+    assert "start nothing the plan describes" in approval[wait:]
+    fallback = text.split("If waiting is unavailable or delivery fails,")[1].split("For questions with choices")[0]
+    assert "keep the plan summary directly above the question" in fallback
+
+
+@pytest.mark.parametrize(
+    ("name", "summary", "condition", "question"),
+    [
+        (
+            "README.md",
+            "summarizes the plan in chat",
+            "only if the current plan is saved",
+            "one short approval question",
+        ),
+        (
+            "README.ru.md",
+            "\u0441\u0443\u0442\u044c \u043f\u043b\u0430\u043d\u0430 \u0432 \u0447\u0430\u0442\u0435",
+            "\u0442\u043e\u043b\u044c\u043a\u043e \u0435\u0441\u043b\u0438 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u044b\u0439 \u043f\u043b\u0430\u043d \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d",
+            "\u043e\u0434\u0438\u043d \u043a\u043e\u0440\u043e\u0442\u043a\u0438\u0439 \u0432\u043e\u043f\u0440\u043e\u0441",
+        ),
+    ],
+)
+def test_codex_guides_put_the_summary_before_the_question(
+    name: str, summary: str, condition: str, question: str
+) -> None:
+    guide = (PLUGIN.parents[1] / name).read_text(encoding="utf-8")
+    section = " ".join(guide.split("`request_user_input_async`")[-1].split("### ")[0].split())
+    assert section.index(summary) < section.index(question)
+    assert condition in section and "Plan mode" in section[section.index(summary) :]
+
+
 def test_docs_reloads_only_the_active_mode() -> None:
     first = (SKILLS / "docs/SKILL.md").read_text(encoding="utf-8").split("---", 2)[2].strip().splitlines()[0]
     assert "after compaction or resume" in first
