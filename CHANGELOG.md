@@ -5,6 +5,26 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.11 - 2026-12-17
+
+- In Claude Code the hook that asks about a rule left untouched after its code changed now sees code changed by a
+  shell command, not only by `Edit` and `Write`: in the git repository the command starts in it compares `git status`
+  before and after it, a command that fails included, and counts what the command leaves changed in the working tree.
+  In the session logs of 5-16 December between 83% and 95% of the edits in a project went through the shell, by a
+  rough count of the commands.
+- A rule changed through the shell counts as touched, also where git ignores the rules, as Osinara does: 4 of the 22
+  reminders in those logs asked about such a rule. A plan closed with `sed` brings the reminder about its decisions.
+  Changes made between the session's commands - the work of another session in the same tree - do not count, nor does
+  what a commit, a pull, a merge, a checkout or a rebase leaves clean; an edit the same command commits is not seen.
+- At the end of a turn the hook asks about the rules of every repository where the session changed a file, not only
+  of the one it is in: a session started in the home folder goes from project to project.
+- A file git ignores no longer brings the reminder, and the rules of the home folder - the user's own, for every
+  project - are no longer taken for a project's: 5 of the 22 reminders came from these.
+- Codex loads the project's rules from `.claude/rules/` while it works - the general ones at the start, a scoped one
+  when it patches a file the rule covers or reads it with a simple command - brings back the general ones and up to
+  32 recent scoped ones after a compaction, and at the end of a turn checks through Git the rules and documents of
+  what it changed, shell edits and commits included.
+
 ## 0.6.10 - 2026-12-17
 
 - The report of `review` in Claude Code starts with the outcome: how many findings are open, or that the review is

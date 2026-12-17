@@ -785,13 +785,24 @@ why that agent does not need the change.
 
 ### Documents a change leaves behind
 
-Claude Code runs `scripts/docs_hooks.py` on `PreToolUse`, `PostToolUse` and `Stop`. After an edit to
-code covered by a rule's `paths:`, it asks once per session about each untouched rule. Check whether the
-rule is still accurate. Fix it within scope or say why it needs no change. When a plan becomes
-`Status: done`, record important decisions in `docs/decisions.md`.
+Claude Code runs `scripts/docs_hooks.py` on `PreToolUse`, `PostToolUse`, `PostToolUseFailure` (a shell command that
+fails) and `Stop`. After a change to
+code covered by a rule's `paths:` - by `Edit`, `Write`, `MultiEdit` or a shell command, not `NotebookEdit` - it
+asks once per session about each untouched rule. Check whether the rule is still accurate. Fix it within scope or say
+why it needs no change. When a plan becomes `Status: done`, record important decisions in `docs/decisions.md`.
 
-The shared edit tracker sees `Edit`, `Write`, `MultiEdit` and `apply_patch`, not `NotebookEdit` or shell
-writes. It logs paths and plan status in `$XDG_CACHE_HOME/duck-factory/docs-hooks/` (default cache root
+A shell command is checked in the git repository it starts in - the session's folder, or the folder of a `cd` or
+`pushd` it begins with (a variable in it is read from the hook's environment; `cd -` is not followed). The hook
+compares what `git status` shows before and after it and counts what the command leaves changed in the working tree:
+what a commit, a pull or a checkout leaves clean, a rule or a plan it brings in included, is not the session's, and an
+edit the same command commits is not seen. A rule changed through the shell counts as touched - where git
+ignores the rules, by its content - and a plan left closed, with `sed` say, is noticed. Changes made between the
+session's commands - another session's work - do not count. At the end of a turn the hook asks about the rules of
+every repository where the session changed a file; a rule of another repository than the current one is named by
+its full path. A file git ignores asks nothing, and the rules of the home folder are your own, not a project's. The
+hook takes about 0.05 s before and after a shell command in a tree of 9,500 files.
+
+The tracker logs paths and plan status in `$XDG_CACHE_HOME/duck-factory/docs-hooks/` (default cache root
 `~/.cache`). A later run removes logs older than two days. Codex adds the checks below.
 
 ## Codex
@@ -999,10 +1010,19 @@ A new version loads in the next Claude Code session.
 - The hooks need the plan to carry `Status: active`; a plan written by a version before 0.2.0 has no such line
   and is not brought back until you add it.
 - In a headless run (`claude -p`) the question dialog is not available, and `grill` asks in text instead.
-- Direct edit hooks miss shell writes. Codex also checks Git at the end of the turn. Both versions read the
-  forms of `paths:` the Claude Code docs show - a YAML list, a comma-separated string - and not every form of YAML:
-  a comma inside quotes, a list in `[...]` over several lines and an escaped `\[` are not read. On native Windows two
-  hooks writing at once may lose an edit.
+- In Claude Code the hook sees the shell through git: outside a repository only `Edit`, `Write` and `MultiEdit`
+  count, a command is seen only in the repository it starts in, and one before which git did not answer within 2 s is
+  not seen. What a background command writes after it started is missed, and what another session writes during a
+  long command counts as the command's. What git itself leaves changed counts too - a merge or a rebase stopped on a
+  conflict, a `reset` of a commit, a `checkout` of one file, a `stash pop` - and so does any rewrite of a file that
+  already has changes, a `touch` or a `sed -i` that replaced nothing; a change of the index alone, in a file already
+  changed, is not seen. Two commands at once may both report a plan closed; two done plans renamed by one command are
+  reported closed, and a done plan deleted by the command that writes a new one done loses its note; a plan in a
+  `docs/plans` outside the current folder and its parents, closed through the shell, is not noticed. An edit through
+  a link inside a folder git ignores is asked about. A turn the hook has continued is not checked again at its end.
+  Codex checks Git at the end of the turn. Both versions read the forms of `paths:` the Claude Code docs show - a
+  YAML list, a comma-separated string - and not every form of YAML: a comma inside quotes, a list in `[...]` over
+  several lines and an escaped `\[` are not read. On native Windows two hooks writing at once may lose an edit.
 - A copy of `docs_check.py` placed in a project for its commits does not update with the plugin. It reads the files
   on disk, not what is staged: after a partial `git add -p` it checks the working copy. A commit that only deletes a
   file - `AGENTS.override.md`, the last file of a folder, a module named in a rule - can pass where the full audit

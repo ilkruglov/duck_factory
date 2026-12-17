@@ -996,8 +996,8 @@ def test_hooks_are_registered() -> None:
     assert [group.get("matcher") for group in hooks["PreCompact"]] == [None]  # manual and automatic alike
     for group in (starting, *hooks["PreCompact"]):
         assert all("scripts/context_hooks.py" in hook["command"] for hook in group["hooks"])
-    # PreToolUse, PostToolUse and Stop: instructions_sync.py and docs_hooks.py, tested with them
-    assert set(hooks) == {"SessionStart", "PreCompact", "PreToolUse", "PostToolUse", "Stop"}
+    # PreToolUse, PostToolUse, PostToolUseFailure and Stop: instructions_sync.py and docs_hooks.py, tested with them
+    assert set(hooks) == {"SessionStart", "PreCompact", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"}
 
 
 def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -> None:
