@@ -1019,16 +1019,17 @@ A new version loads in the next Claude Code session.
 - In Claude Code the hook sees the shell through git: outside a repository only `Edit`, `Write` and `MultiEdit`
   count, a command is seen only in the repository it starts in, and one before which git did not answer within 2 s is
   not seen. What a background command writes after it started is missed, and what another session writes during a
-  long command counts as the command's. What git itself leaves changed counts too - a merge or a rebase stopped on a
-  conflict, a `reset` of a commit, a `checkout` of one file, a `stash pop` - and so does any rewrite of a file that
-  already has changes, a `touch` or a `sed -i` that replaced nothing; a change of the index alone, in a file already
-  changed, is not seen. Two commands at once may both report a plan closed; two done plans renamed by one command are
-  reported closed, and a done plan deleted by the command that writes a new one done loses its note; a plan in a
-  `docs/plans` outside the current folder and its parents, closed through the shell, is not noticed. An edit through
-  a link inside a folder git ignores is asked about. A turn the hook has continued is not checked again at its end.
-  Codex checks explicit shell changes per call. Both versions read the forms of `paths:` the Claude Code docs show - a
-  YAML list, a comma-separated string - and not every form of YAML: a comma inside quotes, a list in `[...]` over
-  several lines and an escaped `\[` are not read. On native Windows two hooks writing at once may lose an edit.
+  long command counts as the command's - the reminder asks the agent to say so when a file is not its own. What git
+  itself leaves changed counts too - a merge or a rebase stopped on a conflict, a `reset` of a commit, a `checkout`
+  of one file, a `stash pop` - and so does any rewrite of a file that already has changes, a `touch` or a `sed -i`
+  that replaced nothing; a change of the index alone, in a file already changed, is not seen. Two commands at once
+  may both report a plan closed; two done plans renamed by one command are reported closed, and a done plan deleted
+  by the command that writes a new one done loses its note; a plan in a `docs/plans` outside the current folder and
+  its parents, closed through the shell, is not noticed. An edit through a link inside a folder git ignores is asked
+  about. A turn the hook has continued is not checked again at its end. Codex checks explicit shell changes per call.
+  Both versions read the forms of `paths:` the Claude Code docs show - a YAML list, a comma-separated string - and
+  not every form of YAML: a comma inside quotes, a list in `[...]` over several lines and an escaped `\[` are not
+  read. On native Windows two hooks writing at once may lose an edit.
 - A copy of `docs_check.py` placed in a project for its commits does not update with the plugin. It reads the files
   on disk, not what is staged: after a partial `git add -p` it checks the working copy. A commit that only deletes a
   file - `AGENTS.override.md`, the last file of a folder, a module named in a rule - can pass where the full audit

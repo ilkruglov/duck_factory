@@ -118,6 +118,17 @@ def test_a_rule_left_untouched_after_its_code_changed_continues_the_turn_once(tm
     assert s.stop() == {}  # once per rule per session
 
 
+def test_the_reminder_lets_the_agent_say_a_change_was_another_sessions(tmp_path: Path) -> None:
+    # 17.12: Codex saw two sessions in one tree keep rewriting the documents of each other's changes. In Claude Code
+    # a change of another session counts only when it lands during a command of this one: 10 of 6,773 commands.
+    s = Session(tmp_path)
+    write(s.root / ".claude" / "rules" / "telegram.md", RULE)
+    s.edit(write(s.root / "agent" / "lib" / "telegram.ts"))
+    reason = " ".join(s.stop()["reason"].split())
+    assert "If a file named here was changed by another session working in the same tree, not by you" in reason
+    assert "say so in one line and leave its rule as it is" in reason
+
+
 def test_silent_when_the_rule_was_edited_too_or_the_code_is_not_covered(tmp_path: Path) -> None:
     s = Session(tmp_path)
     rule = write(s.root / ".claude" / "rules" / "telegram.md", RULE)

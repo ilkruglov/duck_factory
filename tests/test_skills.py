@@ -684,7 +684,9 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
             )
         )
         finding = next(n for n, line in enumerate(block) if line.startswith("**1. "))
-        assert block[finding - 2] == ("**High**" if english else "**\u0412\u044b\u0441\u043e\u043a\u0438\u0435**"), readme
+        assert block[finding - 2] == ("**High**" if english else "**\u0412\u044b\u0441\u043e\u043a\u0438\u0435**"), (
+            readme
+        )
         assert "watcher.py:474" in block[finding], readme  # a paragraph: the place in it, no labels under it
         assert 0 < finding < tier == len(block) - 3 and block[-1].startswith("a. "), (readme, finding, tier)
         assert not block[0].startswith(("Review", "\u0420\u0435\u0432\u044c\u044e:")) and "1" in block[0], (

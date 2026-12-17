@@ -515,7 +515,8 @@ def on_stop(data: dict, cwd: Path, log: Log) -> str | None:
         "These rules describe code you changed in this session, and the rules were not touched:\n"
         + "\n".join(lines)
         + "\nCheck that each rule still says what the code does now. Fix it in this change, or say in one line that "
-        "it needs no change. Each rule is asked about once per session."
+        "it needs no change. If a file named here was changed by another session working in the same tree, not by you, "
+        "say so in one line and leave its rule as it is. Each rule is asked about once per session."
     )
 
 
