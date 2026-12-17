@@ -253,19 +253,23 @@ def respond(event: str, text: str, deny: bool = False) -> dict:
 def process(data: dict, root: Path, cwd: Path, state: dict) -> dict:
     event = data["hook_event_name"]
     patch = data.get("tool_name") in ("apply_patch", "Edit", "Write")
-    if event == "SessionStart" and data.get("source", "startup") in ("startup", "resume"):
-        # Drop unfinished work, retaining rule selection and fingerprints from completed checks.
-        for key in ("baseline", "edited", "notified"):
-            state.pop(key, None)
-    if "baseline" not in state:
-        state["baseline"] = docs_changes.snapshot(root, cwd, rules_for(root))
-    if event == "Stop":
-        return respond(
-            event, docs_changes.reminder(root, cwd, state, rules_for(root), bool(data.get("stop_hook_active")))
-        )
+    # Retire snapshots from versions that attributed all worktree changes to this session.
+    for key in ("baseline", "edited", "notified"):
+        state.pop(key, None)
     if event == "SessionStart":
+        if data.get("source") != "compact":
+            state.pop("turn", None)
         return respond(event, deliver(rules_for(root), state, set(), data.get("source") or "startup"))
+    # A cancelled turn might never have reached Stop.
+    turn_id = data.get("turn_id")
+    if state.get("turn", {}).get("id") != turn_id:
+        state.pop("turn", None)
+    if event == "Stop":
+        return respond(event, docs_changes.reminder(root, state, rules_for(root), bool(data.get("stop_hook_active"))))
+    turn = state.setdefault("turn", {"id": turn_id})
     if not patch:
+        if data.get("tool_name") == "Bash":
+            docs_changes.shell(data, root, cwd, turn, trusted_root)
         if event == "PreToolUse":
             return {}
         paths = read_paths(data["tool_input"]["command"], cwd, root)
@@ -280,9 +284,9 @@ def process(data: dict, root: Path, cwd: Path, state: dict) -> dict:
             return respond(event, message, deny=True)
     note = docs.on_tool(data, event, cwd, docs.Log(data["session_id"]))
     if event == "PostToolUse":
-        state["edited"] = sorted(set(state.get("edited", [])) | paths)
+        turn["edited"] = sorted(set(turn.get("edited", [])) | paths)
         if note:
-            state.setdefault("notified", []).extend(path for path in paths if path in note)
+            turn.setdefault("notified", []).extend(path for path in paths if path in note)
     return respond(event, note or "")
 
 

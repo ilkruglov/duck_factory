@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -35,13 +36,27 @@ class Project:
             f'[projects.{json.dumps(str(self.root))}]\ntrust_level="{level}"\n', encoding="utf-8"
         )
 
-    def git(self, *args: str) -> None:
-        subprocess.run(
+    def git(self, *args: str) -> str:
+        return subprocess.run(
             ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args],
             cwd=self.root,
             check=True,
             capture_output=True,
-        )
+            text=True,
+        ).stdout
+
+    def shell_write(self, name: str, text: str) -> Path:
+        command = "printf value > " + shlex.quote(name)
+        self.call("PreToolUse", command)
+        path = self.write(name, text)
+        self.call("PostToolUse", command)
+        return path
+
+    def commit(self, message: str) -> None:
+        cmd = "git commit -m " + shlex.quote(message)
+        self.call("PreToolUse", cmd)
+        output = self.git("commit", "-m", message)
+        self.call("PostToolUse", cmd, tool_response=output)
 
     def call(self, event: str, cmd: str = "", **extra: object) -> dict:
         obj = {
@@ -149,14 +164,14 @@ def test_git_shell_dirty_commit_and_ignored_plan(project: Project) -> None:
     project.write("src/other.py", "other")
     project.start()
     assert not project.call("Stop")
-    project.write("src/main.py", "changed\n")
-    project.write("docs/plans/a.md", "# Work\nStatus: done\n")
+    project.shell_write("src/main.py", "changed\n")
+    project.shell_write("docs/plans/a.md", "# Work\nStatus: done\n")
     reason = project.call("Stop")["reason"]
     assert "billing.md" in reason and "decisions.md" in reason and "src/other.py" not in reason
     assert not project.call("Stop")
     project.write("src/next.py", "new")
     project.git("add", "src/next.py")
-    project.git("commit", "-qm", "next")
+    project.commit("next")
     reason = project.call("Stop")["reason"]
     assert "src/next.py" in reason and "billing.md" in reason
     assert not project.call("Stop")
@@ -165,10 +180,10 @@ def test_git_shell_dirty_commit_and_ignored_plan(project: Project) -> None:
 def test_rule_updated_through_shell_and_stop_guard(project: Project) -> None:
     project.git("init", "-q")
     project.start()
-    project.write("src/main.py", "changed")
-    project.write(".claude/rules/billing.md", RULE + "Updated.")
+    project.shell_write("src/main.py", "changed")
+    project.shell_write(".claude/rules/billing.md", RULE + "Updated.")
     assert not project.call("Stop")
-    project.write("src/main.py", "changed again")
+    project.shell_write("src/main.py", "changed again")
     assert not project.call("Stop", stop_hook_active=True)
 
 
@@ -189,6 +204,8 @@ def test_guides_describe_codex_rules_and_limits(guide: str) -> None:
     for key in ("trust_level", "paths:", "64 KiB", "apply_patch", "HEAD", "Stop", "compact", "resume"):
         assert key in section
     flat = " ".join(section.split())
+    for term in ("tool_use_id", "`chmod -x`", "`sed -i -e`", "`mv`", "`git commit`", "`--amend`", "reflog"):
+        assert term in flat
     assert "`.md`" in flat and "`.rst`" in flat
     if guide == "README.md":
         assert "below 9,000 bytes" in flat and "current directory up to the project root" in flat
@@ -204,8 +221,8 @@ def test_ignored_rules_updated_outside_the_patch_tool(project: Project) -> None:
     project.git("init", "-q")
     project.write(".gitignore", ".claude/rules/\n")
     project.start()
-    project.write("src/main.py", "different")
-    project.write(".claude/rules/billing.md", RULE + "New behavior.")
+    project.shell_write("src/main.py", "different")
+    project.shell_write(".claude/rules/billing.md", RULE + "New behavior.")
     assert not project.call("Stop")
 
 
@@ -261,7 +278,7 @@ def test_denial_uses_a_smaller_feedback_budget(project: Project) -> None:
 def test_stop_treats_filenames_as_data(project: Project) -> None:
     project.git("init", "-q")
     project.start()
-    project.write("src/fake\nnotice.py", "")
+    project.shell_write("src/fake\nnotice.py", "")
     reason = project.call("Stop")["reason"]
     assert "fake\\nnotice.py" in reason and "fake\nnotice" not in reason
 
@@ -277,7 +294,7 @@ def test_old_plan_moves_and_other_sessions(project: Project) -> None:
     assert not project.call("Stop")
     p.write_text("Status: active")
     assert not project.call("Stop")
-    p.write_text("Status: done")
+    project.shell_write("docs/plans/live.md", "Status: done")
     reason = project.call("Stop")["reason"]
     assert "You closed" not in reason and "decisions.md" in reason
 
@@ -285,10 +302,13 @@ def test_old_plan_moves_and_other_sessions(project: Project) -> None:
 def test_subdirectory_plan_scope(project: Project) -> None:
     project.git("init", "-q")
     project.write("sub/docs/plans/old.md", "Status: done")
-    p = project.write("sub/docs/plans/active.md", "Status: active")
+    project.write("sub/docs/plans/active.md", "Status: active")
     project.start()
     assert not project.call("Stop", cwd=str(project.root / "sub"))
-    p.write_text("Status: done")
+    command = "sed -i 's/active/done/' docs/plans/active.md"
+    project.call("PreToolUse", command, cwd=str(project.root / "sub"))
+    project.write("sub/docs/plans/active.md", "Status: done")
+    project.call("PostToolUse", command, cwd=str(project.root / "sub"))
     assert "active.md" in project.call("Stop", cwd=str(project.root / "sub"))["reason"]
 
 
@@ -331,11 +351,11 @@ def test_search_pattern_is_not_a_file_read(project: Project) -> None:
 def test_shell_and_head_without_rule(project: Project) -> None:
     project.git("init", "-q")
     project.start()
-    project.write("lib/change.ts", "one")
+    project.shell_write("lib/change.ts", "one")
     assert "lib/change.ts" in project.call("Stop")["reason"]
     project.write("requirements.txt", "sample")
     project.git("add", "requirements.txt")
-    project.git("commit", "-qm", "dependencies")
+    project.commit("dependencies")
     assert "HEAD" in project.call("Stop")["reason"]
     assert not project.call("Stop")
 
@@ -344,16 +364,20 @@ def test_dirty_mode_move_and_commit_are_distinct(project: Project) -> None:
     project.git("init", "-q")
     p = project.write("src/main.py", "dirty")
     project.start()
+    project.call("PreToolUse", "chmod +x src/main.py")
     p.chmod(0o755)
+    project.call("PostToolUse", "chmod +x src/main.py")
     assert "billing.md" in project.call("Stop")["reason"]
     assert not project.call("Stop", stop_hook_active=True)
     project.git("add", "src/main.py")
-    project.git("commit", "-qm", "approved")
+    project.commit("approved")
     reason = project.call("Stop")["reason"]
     assert "HEAD" in reason and "billing.md" not in reason
-    other = project.write("src/temp.py", "other")
+    other = project.shell_write("src/temp.py", "other")
     assert "billing.md" in project.call("Stop")["reason"]
+    project.call("PreToolUse", "mv src/temp.py outside.md")
     other.rename(project.root / "outside.md")
+    project.call("PostToolUse", "mv src/temp.py outside.md")
     assert "src/temp.py" in project.call("Stop")["reason"]
 
 
@@ -417,11 +441,11 @@ def test_recovery_includes_last_operand_of_wide_read(project: Project) -> None:
 def test_resume_keeps_reviewed_edits_for_later_commit(project: Project) -> None:
     project.git("init", "-q")
     project.start()
-    project.write("src/main.py", "updated")
+    project.shell_write("src/main.py", "updated")
     assert "billing.md" in project.call("Stop")["reason"]
     project.start("resume")
     project.git("add", "src/main.py")
-    project.git("commit", "-qm", "commit after resume")
+    project.commit("commit after resume")
     reason = project.call("Stop")["reason"]
     assert "HEAD" in reason and "billing.md" not in reason
 
@@ -432,3 +456,289 @@ def test_escaped_space_before_hash_is_part_of_the_filename(project: Project) -> 
     assert RULE in read.get("hookSpecificOutput", {}).get("additionalContext", "")
     project.session = "other"
     assert not project.call("PostToolUse", "cat README.md # src/main.py")
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    ["sleep 1", "cat src/main.py", "echo 'git commit -m demo'", "python helper.py", "git pull", "git checkout other"],
+)
+def test_foreign_changes_do_not_block(project: Project, cmd: str) -> None:
+    project.git("init", "-q")
+    project.write("docs/plans/a.md", "Status: active")
+    project.start()
+    project.write("before.ts", "between calls")
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "other")
+    project.write("docs/plans/a.md", "Status: done")
+    project.git("add", ".")
+    project.git("commit", "-qm", "other")
+    project.write("tmp.abcd/cache/a.jsonl", "data")
+    project.call("PostToolUse", cmd)
+    assert not project.call("Stop")
+
+
+def test_targeted_shell_ignores_other_paths_even_with_a_commit(project: Project) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = "echo change > 'my file.py'"
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "foreign")
+    project.git("add", "src/main.py")
+    project.git("commit", "-qm", "foreign")
+    project.write("my file.py", "change")
+    project.write("tmp.123/cache", "other")
+    project.call("PostToolUse", cmd)
+    reason = project.call("Stop")["reason"]
+    assert "my file.py" in reason
+    assert all(x not in reason for x in ("HEAD", "billing.md", "tmp.123"))
+
+
+def test_commit_requires_its_own_receipt(project: Project) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = "git commit -m test"
+    project.call("PreToolUse", cmd)
+    project.git("add", ".")
+    project.git("commit", "-qm", "someone else")
+    project.call("PostToolUse", cmd, tool_response="[main 1234567] wrong commit")
+    assert not project.call("Stop")
+
+
+def test_unpaired_and_parallel_writes(project: Project) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = "echo change > src/main.py"
+    project.call("PreToolUse", cmd, tool_use_id="one")
+    project.call("PreToolUse", "echo other > b.ts", tool_use_id="two")
+    project.write("src/main.py", "change")
+    project.write("b.ts", "other")
+    project.call("PostToolUse", cmd, tool_use_id="missing")
+    project.call("PostToolUse", "echo other > b.ts", tool_use_id="two")
+    reason = project.call("Stop")["reason"]
+    assert "b.ts" in reason and "src/main.py" not in reason
+    project.call("PostToolUse", cmd, tool_use_id="one")
+    assert not project.call("Stop")
+
+
+def test_shell_resume_and_compact(project: Project) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = "sed -i 's/old/new/' src/main.py"
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "new")
+    project.start("resume")
+    project.call("PostToolUse", cmd)
+    assert not project.call("Stop")
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "newer")
+    project.call("PostToolUse", cmd)
+    project.start("compact")
+    assert "billing.md" in project.call("Stop")["reason"]
+    assert not project.call("Stop")
+
+
+def test_only_successful_explicit_effects(project: Project) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = "printf hi > src/main.py"
+    project.call("PreToolUse", cmd)
+    project.call("PostToolUse", cmd)
+    project.write("src/main.py", "external after call")
+    assert not project.call("Stop")
+
+
+def test_cancelled_turn_cannot_supply_a_pending_call_or_edit(project: Project) -> None:
+    project.git("init", "-q")
+    cmd = "echo new > src/main.py"
+    project.call("PreToolUse", cmd, turn_id="old")
+    project.call("PostToolUse", PATCH, turn_id="old")
+    project.write("src/main.py", "external")
+    project.call("PostToolUse", cmd, turn_id="new")
+    assert not project.call("Stop", turn_id="new")
+
+
+def test_mismatched_command_or_session_cannot_claim_a_file(project: Project) -> None:
+    project.git("init", "-q")
+    cmd = "echo new > src/main.py"
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "other")
+    project.call("PostToolUse", cmd, session_id="other")
+    assert not project.call("Stop", session_id="other")
+    project.call("PostToolUse", "cat src/main.py")
+    assert not project.call("Stop")
+
+
+def test_commit_skips_intervening_foreign_commit(project: Project) -> None:
+    project.git("init", "-q")
+    cmd = "git commit -m own"
+    project.call("PreToolUse", cmd)
+    project.git("add", "src/main.py")
+    project.git("commit", "-qm", "external")
+    project.write("README.md", "docs only")
+    project.git("add", "README.md")
+    output = project.git("commit", "-m", "own")
+    project.call("PostToolUse", cmd, tool_response=output)
+    assert not project.call("Stop")
+
+
+def test_ignored_and_untrusted_shell_paths_never_notify(project: Project) -> None:
+    project.git("init", "-q")
+    project.write(".gitignore", "src/local.py\n")
+    project.shell_write("src/local.py", "ignored")
+    project.shell_write(".tmp/foo.py", "scratch")
+    project.shell_write("../outside.py", "outside")
+    project.write("src/sub/.git/config", "")
+    project.shell_write("src/sub/app.py", "nested")
+    assert not project.call("Stop")
+
+
+def test_legacy_session_changes_have_no_ownership(project: Project) -> None:
+    import sqlite3
+
+    project.start()
+    db = next((project.home / "cache").rglob("*.sqlite"))
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE session SET state=?", (json.dumps({"baseline": {}, "edited": ["src/main.py"]}),))
+    assert not project.call("Stop")
+
+
+def test_amend_does_not_claim_original_commit(project: Project) -> None:
+    project.git("init", "-q")
+    project.git("add", "src/main.py")
+    project.git("commit", "-qm", "other")
+    project.start()
+    cmd = "git commit --amend -m renamed"
+    project.call("PreToolUse", cmd)
+    output = project.git("commit", "--amend", "-m", "renamed")
+    project.call("PostToolUse", cmd, tool_response=output)
+    assert not project.call("Stop")
+
+
+def test_foreign_file_during_quoted_example(project: Project) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = "printf '%s' 'echo value > src/main.py'"
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "foreign")
+    project.call("PostToolUse", cmd)
+    assert not project.call("Stop")
+
+
+def test_amend_during_external_commit_does_not_claim_its_code(project: Project) -> None:
+    project.git("init", "-q")
+    project.git("add", ".")
+    project.git("commit", "-qm", "base")
+    project.start()
+    cmd = "git commit --amend -m renamed"
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "external")
+    project.git("commit", "-qam", "external")
+    output = project.git("commit", "--amend", "-m", "renamed")
+    project.call("PostToolUse", cmd, tool_response=output)
+    assert not project.call("Stop")
+    project.write("src/main.py", "mine")
+    project.git("add", "src/main.py")
+    project.call("PreToolUse", cmd)
+    output = project.git("commit", "--amend", "-m", "renamed")
+    project.call("PostToolUse", cmd, tool_response=output)
+    assert "billing.md" in project.call("Stop")["reason"]
+
+
+@pytest.mark.parametrize("cmd", ['printf "a & b" > src/main.py', r'printf "%s\n" "a & b" > src/main.py'])
+def test_redirect_with_quoted_punctuation(project: Project, cmd: str) -> None:
+    project.git("init", "-q")
+    project.start()
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "a & b")
+    project.call("PostToolUse", cmd)
+    assert "billing.md" in project.call("Stop")["reason"]
+
+
+@pytest.mark.parametrize("message", ["fix #123 (a & b)", r"fix \"quoted\" text"])
+def test_commit_with_quoted_punctuation(project: Project, message: str) -> None:
+    project.git("init", "-q")
+    project.start()
+    project.git("add", "src/main.py")
+    cmd = f'git commit -m "{message}"'
+    project.call("PreToolUse", cmd)
+    output = project.git(*shlex.split(cmd)[1:])
+    project.call("PostToolUse", cmd, tool_response=output)
+    assert "HEAD" in project.call("Stop")["reason"]
+
+
+def test_move_to_directory_from_scratch(project: Project) -> None:
+    project.git("init", "-q")
+    src = project.write(".tmp/foo.py", "scratch")
+    project.start()
+    cmd = "mv .tmp/foo.py src/"
+    project.call("PreToolUse", cmd)
+    src.rename(project.root / "src/foo.py")
+    project.call("PostToolUse", cmd)
+    reason = project.call("Stop")["reason"]
+    assert "src/foo.py" in reason and ".tmp/" not in reason
+
+
+def test_merge_commit_compares_against_first_parent(project: Project) -> None:
+    project.git("init", "-q", "-b", "primary")
+    project.git("add", ".")
+    project.git("commit", "-qm", "initial")
+    project.git("checkout", "-qb", "second")
+    project.write("src/second.py", "second")
+    project.git("add", "src/second.py")
+    project.git("commit", "-qm", "other")
+    project.git("checkout", "-q", "primary")
+    project.write("src/first.py", "first")
+    project.git("add", "src/first.py")
+    project.git("commit", "-qm", "first")
+    project.start()
+    project.git("merge", "--no-ff", "--no-commit", "second")
+    project.commit("merge")
+    reason = project.call("Stop")["reason"]
+    assert "HEAD" in reason and "src/second.py" in reason and "src/first.py" not in reason
+
+
+@pytest.mark.parametrize("prefix", ['sed -i "s/old/new/g"', 'sed -i -e "s/old/new/g"', "chmod +x", "chmod -x"])
+def test_multiple_explicit_write_targets(project: Project, prefix: str) -> None:
+    project.git("init", "-q")
+    project.start()
+    cmd = prefix + " src/main.py 'src/two words.py'"
+    second = project.write("src/two words.py", "old")
+    if prefix == "chmod -x":
+        second.chmod(0o755)
+        (project.root / "src/main.py").chmod(0o755)
+    project.call("PreToolUse", cmd)
+    for path in (project.root / "src/main.py", second):
+        if prefix.startswith("chmod"):
+            path.chmod(0o644 if prefix == "chmod -x" else 0o755)
+        else:
+            path.write_text("new")
+    project.write("src/unrelated.py", "foreign")
+    project.call("PostToolUse", cmd)
+    reason = project.call("Stop")["reason"]
+    assert "src/main.py" in reason and "src/two words.py" in reason and "unrelated" not in reason
+
+
+def test_literal_printf_format_is_not_a_shell_expression(project: Project) -> None:
+    project.git("init", "-q")
+    cmd = r"""printf '%s\n' 'x > y' > src/main.py"""
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "x > y\n")
+    project.call("PostToolUse", cmd)
+    assert "billing.md" in project.call("Stop")["reason"]
+
+
+def test_concurrent_amend_only_checks_actual_delta(project: Project) -> None:
+    project.git("init", "-q")
+    mine = project.write("src/mine.py", "base")
+    project.git("add", ".")
+    project.git("commit", "-qm", "initial")
+    project.start()
+    mine.write_text("new")
+    cmd = "git commit --amend -a -m renamed"
+    project.call("PreToolUse", cmd)
+    project.write("src/main.py", "external")
+    project.git("commit", "-qm", "external", "--", "src/main.py")
+    output = project.git("commit", "--amend", "-a", "-m", "renamed")
+    project.call("PostToolUse", cmd, tool_response=output)
+    reason = project.call("Stop")["reason"]
+    assert "src/mine.py" in reason and "src/main.py" not in reason

@@ -853,12 +853,18 @@ not inherit trust across repositories. Keep private data out of rules. They ente
   Normal context messages carry up to 64 KiB of whole rules. Patch feedback stays below 9,000 bytes.
   For longer rules the agent gets a path and must finish reading before retrying.
   After `compact` or `resume` it reloads general rules and up to 32 recent scoped rules from disk.
-- At `Stop`, compare the initial worktree and `HEAD` with the current state. Check matching rules and
-  related docs for changes you made, including shell edits and commits. A commit limited to files with the
-  extensions `.md` and `.rst` needs no generic code reminder. Check observed active plans separately from the current
-  directory up to the project root, including ignored plans. A resume starts a fresh comparison.
-  An update in another session may also appear. Git cannot show every intermediate
-  edit, ignored source file or author. The hook neither edits files nor commits.
+- At `Stop`, check rules and related documents for this session's patches and confirmed changes.
+  For Bash, the hook pairs events by `tool_use_id`. It recognizes a simple redirect, one or more literal
+  file paths in `sed -i` or `sed -i -e` with one expression, simple mode changes such as `chmod +x` and
+  `chmod -x`, and a single file moved with `mv` to a file or directory.
+  A standalone `git commit` counts when its output identifies the new `HEAD`. Merges are compared
+  with the first parent. For `--amend`, the two latest HEAD reflog entries must identify
+  the new commit and the revision it replaced.
+  Commits limited to `.md` and `.rst` files need no generic code reminder. The hook checks explicit
+  plan edits from the current directory up to the project root, including ignored plans.
+  A resume discards unfinished calls. Scripts, compound commands, missing events and quiet commits
+  can go unnoticed. Two processes writing the same path during one command can still be confused.
+  The hook never edits files or commits.
 - The local cache under `$XDG_CACHE_HOME/duck-factory/area-rules/` stores rule hashes, paths, file metadata,
   Git revisions and plan statuses per project and session. Startup expires entries idle for two days.
 
@@ -1020,7 +1026,7 @@ A new version loads in the next Claude Code session.
   reported closed, and a done plan deleted by the command that writes a new one done loses its note; a plan in a
   `docs/plans` outside the current folder and its parents, closed through the shell, is not noticed. An edit through
   a link inside a folder git ignores is asked about. A turn the hook has continued is not checked again at its end.
-  Codex checks Git at the end of the turn. Both versions read the forms of `paths:` the Claude Code docs show - a
+  Codex checks explicit shell changes per call. Both versions read the forms of `paths:` the Claude Code docs show - a
   YAML list, a comma-separated string - and not every form of YAML: a comma inside quotes, a list in `[...]` over
   several lines and an escaped `\[` are not read. On native Windows two hooks writing at once may lose an edit.
 - A copy of `docs_check.py` placed in a project for its commits does not update with the plugin. It reads the files
