@@ -352,26 +352,35 @@ Duplicates from different reviewers are merged, with the names of who found them
 This example shows Claude Code. [Codex](#review-and-resumption) summarizes the result in chat.
 
 ```text
-Review: light - 9 code lines, 1 file, 1 call site, reversible. Decided by: up to 50 code lines, 1 file.
+**1 open finding, confirmed.**
 
-Bugs
-1. The file limit counts names that are not watched, so watching can switch off for no reason.
-   watcher.py:474-477. Confirmed: .tmp/repro_limit.py - before the change enabled=True, after it
-   enabled=False on the same four files. Found by the built-in review and Codex.
+**1. Watching switches off for no reason · high**
+- **What breaks:** the file limit counts names that are not watched.
+- **Where:** watcher.py:474-477
+- **Verified:** .tmp/repro_limit.py - before the change enabled=True, after it enabled=False on the same four files.
+- **Found by:** the built-in review and Codex
 
-Plan check
-Skipped: no plan in this session.
-
-Quality notes
+**Quality notes**
 - The change removes the comment that explained why the filter comes before the count.
 
-Not confirmed
-None.
+---
+Checks: the built-in review and Codex. Not covered: the real server was not started; case-insensitive file
+systems were not checked.
 
-Not covered: the real server was not started; case-insensitive file systems were not checked.
+Review: light - 9 code lines, 1 file, 1 call site, reversible. Decided by: up to 50 code lines, 1 file.
 
-Fix the confirmed bug and simplify?
+a. Fix 1 and simplify?
 ```
+
+The report starts with the outcome; the line with the tier and its measurements, said before the checks start, ends it.
+Only the sections that have something in them are printed: a clean review is three lines. A finding has a number, a
+short title and a severity, and keeps the number through every round, a compaction and a resume - you can say "fix 1
+and 3, leave 2". In a repeat round the first line names the closed ones by their numbers, and only what is new or
+still open is given in full. What the review did not confirm is listed with its numbers, so you can disagree.
+Questions asked in text come after the tier line, each under a letter, so that a letter is not taken for the number
+of a finding. The form is plain: the outcome in bold, bold labels inside a finding, a rule before the line of the
+checks, and with three findings or more a table of them - number, title, severity, status - right after the outcome.
+No emoji.
 
 A finding that is a decision rather than a bug goes to you as its own question, not into the fix list.
 
@@ -396,7 +405,7 @@ them where they describe the threat model or what counts as a finding. It says w
 can reach the changed code and what input crosses a trust boundary; then checks injection, broken authentication
 or authorization, data of one user reaching another, secrets in code or logs, unsafe deserialization, XSS, SSRF,
 new or unpinned dependencies. Only reachable findings, each with the path from the input to the harm and a level:
-critical, high, medium or low. They go into the bugs of the report, marked as security.
+critical, high, medium or low. They go among the findings of the report, marked as security.
 
 The security plugins of OpenAI and Anthropic are not part of the review ([why](BENCH.md#security-plugins)).
 

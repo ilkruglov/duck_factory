@@ -106,8 +106,8 @@ of the system", the change "feels risky" - does not move the tier. If you think 
 change, say so in one line after the tier line and let the user decide. "In doubt" is doubt about a measurement
 (is this a one-way door?), not about importance.
 
-Before starting, say the choice in one line: the numbers, then the row of the table that decided it. The same
-line is the first line of the final report, before any heading:
+Before starting, say the choice in one line: the numbers, then the row of the table that decided it. The same line
+ends the report (step 4):
 `Review: normal - 132 code lines, 3 files, 7 call sites, reversible. Decided by: over 50 code lines.`
 
 For tier "none" say so in one line and stop; only the security pass may follow (step 2).
@@ -295,33 +295,55 @@ claims a bug:
   input. Do not edit project files for this.
 
 Mark each one: **confirmed** (how: the command and its result, or the lines that prove it), **not confirmed** (why),
-or **not checked** (why not). Merge duplicates from different reviewers into one finding and name who found it.
+or **not checked** (why not). Merge duplicates from different reviewers into one finding, name who found it and give
+it its number (step 4).
 Findings about style or simplification need no proof; keep them apart from bugs. For each confirmed bug, check the
 places where the same logic repeats - a mirrored version, another call path - and name those places with the finding,
 saying whether the bug is there too.
 
 ## 4. Report
 
-In this order, and nothing before it but the tier line and, with several groups, the `Groups:` line:
+Start with the outcome in one line: how many findings are open and whether they are confirmed, or that the review is
+clean. A review with a check that did not finish is not clean: that line says what is missing. Then only the sections
+that have something in them, in this order:
 
-1. **Bugs**: confirmed and unchecked ones, the most damaging first; a security finding is marked as such, with
-   its level. Each: what breaks and on what input,
-   `file:line` and the places where the same logic repeats, the mark from step 3, who found it.
-2. **Plan check**: missing, extra, unchecked criteria - or that it was skipped and why. A part of the plan it found
-   missing is a finding like the others: fixed after the user's yes.
-3. **Quality notes**: briefly; the simplification step will take most of them.
-4. **Not confirmed**: one line each, so the user can disagree.
+1. **Findings**, the most damaging first: confirmed and unchecked bugs, what the plan check found missing, extra or
+   unchecked, and findings that are a decision. A part of the plan it found missing is a finding like the others:
+   fixed after the user's yes. Each: a line with its number, a short title and its severity - critical, high, medium
+   or low, these four words in the user's language, as in `**3. Duplicate IDs after a deletion · high**`; a security
+   finding is marked as such - then what breaks and on what input, `file:line` and the places where the same logic
+   repeats, the mark from step 3, who found it.
+2. **Quality notes**: briefly; the simplification step will take most of them.
+3. **Not confirmed**: one line each, with its number, so the user can disagree.
 
-Then what was not covered: tests not run, platforms not checked, Codex unavailable, a reviewer that gave no result,
-the security pass skipped.
+**Form.** The outcome line is in bold. Under the bold line of a finding goes a short list with bold labels - what
+breaks, where, verified, found by - in the user's language. With three findings or more a table comes right after the
+outcome - number, title, severity, status, the unconfirmed ones too - and then the open findings in full. The line of
+the checks stands under a horizontal rule after an empty line; a clean review has no rule. An empty line also sets off
+the table and the tier line. No emoji and no other decoration.
+
+Then, with no heading, a line or two: the checks that ran and what was not covered - tests not run, platforms not
+checked, Codex unavailable, a reviewer that gave no result, the plan check or the security pass skipped and why. The
+report ends with the tier line of step 1, without the `Groups:` line; questions asked in text come after it. A clean
+review is three lines: the outcome, the checks and what was not covered, the tier line.
+
+**Numbers.** A finding - a bug, a plan gap, a decision, a rare case, confirmed or not - gets a number when it first
+goes into a report: one sequence for the whole review, kept through every round, a compaction and a resume. Give a
+number in `state.md` first and copy it from there into the report. Write it in bold, so that Markdown does not show
+the lines as a list and renumber them. A new finding takes the next number; a number is never reused or changed, also
+when the order, the severity or the status of the finding changes. Quality notes have no numbers. In a repeat round
+the first line names the closed ones by their numbers - fixed, accepted as limits - and only what is new or still open
+is given in full; a fix that did not remove its bug stays under its number.
 
 Ask only where the user has something to decide: a report that leaves nothing to fix, to simplify or to ask ends
 without a question.
 
-End with the open questions, numbered, so that one yes cannot answer two: the security pass, when it is offered in
+End with the open questions, each under a letter - a, b, c - so that one yes cannot answer two and a letter is not
+taken for the number of a finding; they name the findings by their numbers: the security pass, when it is offered in
 text (step 2); fix the confirmed bugs and simplify, when there is anything to fix or simplify; each finding that is a
 decision rather than a bug (a trade-off, a change of behaviour), as its own question, asked in plain words as the end
-of step 5 says. With a yes to the security pass and to the fixes, the pass runs first.
+of step 5 says. A yes to some numbers covers only those; when an answer can be read two ways, ask again before acting.
+With a yes to the security pass and to the fixes, the pass runs first.
 
 ## 5. After the user agrees
 
@@ -355,15 +377,16 @@ their own tests (step 1) and the full suite (step 2) check them. A round that le
 ends the review without a question, whatever its number; the closing steps 4 and 5 below still run. The user can ask for
 one more round at any time.
 
-**The state of the review** is kept on disk, not in your memory of the conversation. Keep `.tmp/review/<run>/state.md`,
-in the review's folder from step 1: the header below - a first line `Status: active` and six lines under it, no second
-`Status` line - and under it, after a blank line, in free words: the round's number, the base and the groups, the fixed
-places, the findings still open with what the user decided on each, the reviewers that did not finish, and the path of
-the plan the change is checked against. Write it before you send the report of each round - the turn ends with the
-report - and again after the user's answer to it. Change the line to `Status: done` when no step of the review is left,
-and not before: the closing steps 4 and 5 below are part of it; a report that leaves nothing to fix, to simplify or to
-ask ends it at once. After a compaction, and whenever you are not sure which round this is, read it first: the plugin's
-hook names the state files still active, and on a resume or after a compaction one that says `done` with work left.
+**The state of the review** is kept on disk, not in your memory of the conversation. Keep
+`.tmp/review/<run>/state.md`, in the review's folder from step 1: the header below - a first line `Status: active` and
+six lines under it, no second `Status` line - and under it, after a blank line, in free words: the round's number, the
+base and the groups, the fixed places, all the findings by their numbers, open and closed - title, place, status and
+the user's decision - the reviewers that did not finish, and the path of the plan the change is checked against. Write
+it before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
+Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
+are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
+whenever you are not sure which round this is, read it first, also before you name a number: the plugin's hook names
+the state files still active, and on a resume or after a compaction one that says `done` with work left.
 
 The header, in English and in exactly this form, changed in place:
 
@@ -389,7 +412,8 @@ In a repeat round the reviewers mark each new bug as ordinary use or a rare coin
 rare ones only when every reviewer who reported it marked it rare, it is a new bug - not a fix that did not remove its
 bug, not a test that does not fail without its fix - and it would not lose data, money or access, is not a security
 risk and does not break what the change is for. That list is not verified: the report gives it apart from the bugs, a
-line each - what has to coincide and what happens then - as not checked, and the user picks which to fix; one the user
+line each - what has to coincide and what happens then - as not checked, under its number, and the user picks which
+to fix; one the user
 picks is verified (step 3) before it is fixed, the others are named as accepted limits. Every other finding is
 verified and reported as steps 3 and 4 say and fixed after the user's yes.
 

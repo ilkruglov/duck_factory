@@ -196,10 +196,32 @@ def test_a_commit_made_by_the_agent_changes_the_snapshot(tmp_path: Path) -> None
     assert bench.snapshot(tmp_path / "p") != before
 
 
-def test_the_tier_line_counts_only_as_the_first_line_of_the_report() -> None:
-    assert bench.tier_line("\nReview: light - 3 code lines.\n\n### Bugs\n") == "Review: light - 3 code lines."
-    assert bench.tier_line("Found two bugs.\n\nReview: light - 3 code lines.\n") is None
+def test_the_tier_line_of_claude_ends_the_report_and_an_older_report_begins_with_it() -> None:
+    tier = "Review: light - 3 code lines."
+    assert bench.tier_line(f"Found two bugs.\n\n1. Ids repeat · high\n\n{tier}\n") == tier  # since 0.6.10
+    assert bench.tier_line(f"Clean.\n{tier}\n\n1. Run the security pass?\n") == tier  # questions asked in text follow
+    assert bench.tier_line(f"\n{tier}\n\n### Bugs\n") == tier  # a report of 0.6.9 and older
     assert bench.tier_line("Review: I found two bugs.\n") is None  # the line names a tier
+    assert bench.tier_line(f"Found two bugs.\n\n```text\n{tier}\n```\n") is None  # an example in a code block
+    assert bench.tier_line(f"Review: normal - 9 lines.\n\nBugs\n\n{tier}\n") == tier  # the last one counts
+    # Review of 16.12: an example or a quote was taken for the tier line, and a fence hid the real one.
+    example = "Review: enhanced - 700 code lines."
+    assert bench.tier_line(f"Result\n\n1. ```text\n   {example}\n   ```\n\n{tier}\n") == tier  # a fence in a list item
+    assert bench.tier_line(f"One bug.\n\n````text\n```\n{example}\n```\n````\n\n{tier}\n") == tier  # a longer fence
+    assert bench.tier_line(f"One bug.\n\n~~~\n```\n{example}\n~~~\n\n{tier}\n") == tier  # another kind of fence
+    assert bench.tier_line(f"Ran ```python .tmp/r.py``` twice.\n```python .tmp/r.py```\n{tier}\n") == tier  # no fence
+    assert bench.tier_line(f"{tier}\n\nBugs\n\n> {example}\n") == tier  # a quote
+    assert bench.tier_line(f"{tier}\n\n    {example}\n") == tier  # an indented code block
+    assert bench.tier_line(f"Clean.\n**{tier}**\n") == f"**{tier}**"  # emphasis around it
+    # The repeat round of 16.12: a digit in the sentence, or the word none, still passed for the tier line.
+    for sentence in (
+        "Review: repeat round is not needed.",
+        "Review: repeat round 2 is not needed.",
+        "Review: none of the findings is confirmed.",
+    ):
+        assert bench.tier_line(f"Clean.\n{tier}\n\n{sentence}\n") == tier, sentence
+    assert bench.tier_line("Review: __normal__ - 5 lines.\n") == "Review: __normal__ - 5 lines."
+    assert bench.tier_line("Review: none - no code file changed.\n") == "Review: none - no code file changed."
 
 
 @pytest.mark.parametrize(

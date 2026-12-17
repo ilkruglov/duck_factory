@@ -605,6 +605,107 @@ def test_a_review_in_progress_is_named_before_and_after_a_compaction(tmp_path: P
     assert "in full or - when it is too long to show - as a path to read" in before_compaction(tmp_path)
 
 
+def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_its_findings() -> None:
+    # 16.12: of 44 reports in the session logs 41 began with the tier line, and a report with no numbered bug still
+    # took 2,942 characters; a repeat round numbered its findings from 1 again. The owner took three things of the
+    # format Codex has since 9fd8460: the outcome first, a short clean review, numbers that stay.
+    text = words(CLAUDE / "review" / "SKILL.md")
+    assert "first line of the final report" not in text  # the tier line is said before the checks and ends the report
+    tier = between(text, "Before starting, say the choice in one line", 'For tier "none"')
+    assert "The same line ends the report" in tier
+    report = between(text, "## 4. Report", "## 5. After the user agrees")
+    for rule in (
+        "Start with the outcome in one line",
+        "is not clean",
+        "only the sections that have something in them",
+        "a line with its number, a short title and its severity - critical, high, medium or low",
+        "**Not confirmed**: one line each, with its number, so the user can disagree",
+        "The report ends with the tier line of step 1",
+        "questions asked in text come after it",
+        "these four words in the user's language",
+        "as in `**3. Duplicate IDs after a deletion \u00b7 high**`",  # in bold: a plain "3." is a list item
+        "Give a number in `state.md` first and copy it from there into the report",
+        "in bold, so that Markdown does not show the lines as a list and renumber them",
+        "Quality notes have no numbers",
+        "when an answer can be read two ways, ask again before acting",
+        # 17.12, the owner: "a little formatting and beauty in the reports" - and, about Codex, "not gaudy as a circus"
+        "The outcome line is in bold",
+        "a short list with bold labels",
+        "With three findings or more a table comes right after the outcome",
+        "a horizontal rule after an empty line",
+        "a clean review has no rule",
+        "An empty line also sets off the table and the tier line",
+        "No emoji and no other decoration",
+        "A clean review is three lines",
+        "one sequence for the whole review",
+        "through every round, a compaction and a resume",
+        "never reused or changed",
+        "In a repeat round the first line names the closed ones by their numbers",
+        "stays under its number",
+    ):
+        assert rule in report, rule
+    assert "nothing before it but the tier line" not in report
+    state = between(text, "**The state of the review**", "The header, in English")
+    assert "all the findings by their numbers, open and closed - title, place, status and the user's decision" in state
+    assert "before you name a number" in state
+    assert len((CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")) < 40_200  # already past Claude Code's cut
+    codex = words(CODEX / "review" / "SKILL.md")
+    assert "(critical, high, medium or low - these four words, in the user's language)" in codex
+    for readme in ("README.md", "README.ru.md"):
+        sample = between(
+            (ROOT / readme).read_text(encoding="utf-8"),
+            "### The report" if readme == "README.md" else "### \u041e\u0442\u0447\u0451\u0442",
+            "\n### ",
+        )
+        block = sample.split("```text\n", 1)[1].split("\n```", 1)[0].strip().splitlines()
+        english = readme == "README.md"
+        tier = next(
+            n
+            for n, line in enumerate(block)
+            if line.startswith(
+                "Review: light - 9"
+                if english
+                else "\u0420\u0435\u0432\u044c\u044e: \u043b\u0451\u0433\u043a\u0430\u044f"
+            )
+        )
+        finding = next(n for n, line in enumerate(block) if line.startswith("**1. "))
+        assert block[finding].endswith(
+            " \u00b7 high**" if english else " \u00b7 \u0432\u044b\u0441\u043e\u043a\u0430\u044f**"
+        ), readme
+        assert 0 < finding < tier == len(block) - 3 and block[-1].startswith("a. "), (readme, finding, tier)
+        assert not block[0].startswith(("Review", "\u0420\u0435\u0432\u044c\u044e:")) and "1" in block[0], (
+            readme
+        )  # the outcome
+        assert block[0].startswith("**") and block[0].endswith("**") and "---" in block, readme  # bold outcome, a rule
+        assert block[tier - 1] == "" and block[block.index("---") - 1] == "", readme  # an empty line sets each off
+        assert block[finding + 1].startswith("- **"), readme  # bold labels under the finding's line
+        letter = (
+            "each under a letter"
+            if english
+            else "\u043a\u0430\u0436\u0434\u044b\u0439 \u043f\u043e\u0434 \u0431\u0443\u043a\u0432\u043e\u0439"
+        )
+        assert letter in " ".join(sample.split("```")[2].split()), readme  # the text under the example
+        checks = next(
+            line for line in block if line.startswith(("Checks:", "\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0438:"))
+        )
+        assert "plan" not in checks and "\u043f\u043b\u0430\u043d" not in checks, (
+            readme
+        )  # a light review has no plan check
+        assert letter in between(words(ROOT / readme.replace("README", "CHANGELOG")), "## 0.6.10", "## 0.6.9"), readme
+        security = between(
+            (ROOT / readme).read_text(encoding="utf-8"),
+            "\n### Security\n"
+            if english
+            else "\n### \u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c\n",
+            "\n## ",
+        )
+        assert (
+            "among the findings of the report"
+            if english
+            else "\u0441\u0440\u0435\u0434\u0438 \u043d\u0430\u0445\u043e\u0434\u043e\u043a \u043e\u0442\u0447\u0451\u0442\u0430"
+        ) in " ".join(security.split()), readme
+
+
 def test_the_readmes_and_the_changelog_send_the_skills_and_the_summary_to_the_companion_plugins() -> None:
     # 16.12: the list of skills and the five headings of the summary left this plugin for skill-restore; the user said
     # the README has to name the companion for Claude Code and the one for Codex.
@@ -1662,7 +1763,9 @@ def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
         none = between(text, 'For tier "none"', "###")
         assert "only the security pass may follow" in none and "step 2" in none, skills
         questions = between(text, "End with the open questions", "## 5.")
-        assert "numbered" in questions and "the pass runs first" in questions, skills  # one yes cannot answer two
+        # one yes cannot answer two; in Claude Code a letter, so that it is not taken for the number of a finding
+        assert ("each under a letter" if skills == CLAUDE else "numbered") in questions, skills
+        assert "the pass runs first" in questions, skills
         assert "the security pass, when it is offered" in questions, skills  # also when it was not asked before
     # a yes given before the findings existed does not cover fixing them; the steps of the fix are part of it
     consent = between(words(CLAUDE / "review" / "SKILL.md"), "A yes covers", "In this order:")
@@ -1927,7 +2030,10 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
             "`.tmp/review/<run>/state.md`",
             # 09.12, a replay after a compaction: the agent went to look for the groups and the base, which the file lacked
             "the round's number, the base and the groups, the fixed places",
-            "the findings still open with what the user decided",
+            # in Claude Code one list by number holds the open and the closed ones, each with the user's decision
+            "all the findings by their numbers, open and closed"
+            if skills == CLAUDE
+            else "the findings still open with what the user decided",
             "the reviewers that did not finish",
             "After a compaction, and whenever you are not sure which round this is, read it first",
             # the review of 09.12: by the file's age a finished review came back for a day and a waiting one was lost

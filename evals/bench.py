@@ -24,6 +24,7 @@ import stat
 import subprocess
 import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -275,7 +276,8 @@ CASES = {
     ),
 }
 TIERS = r"(none|light|normal|enhanced|final|repeat)"
-TIER = re.compile(rf"\W*Review:\W*{TIERS}\b", re.IGNORECASE)
+# at the start of a line, emphasis allowed, a dash after the tier as the skill writes it: a sentence is not one
+TIER = re.compile(rf" {{0,3}}[*_`]*Review:[\s*_`]*{TIERS}[*_`]*\s*[-\u2013\u2014]\s", re.IGNORECASE)
 CODEX_FOOTER = re.compile(rf"Review · {TIERS} · ", re.IGNORECASE)
 LIST_ITEM = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) +")
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
@@ -283,33 +285,34 @@ FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 CITED = re.compile(r"([\w./-]+\.\w+)[:#]L?(\d+)(?:-L?(\d+))?")
 
 
+def unfenced(lines: list[str]) -> Iterator[str]:
+    """The lines outside code blocks. A list marker can introduce a fence; continuation lines use its indentation."""
+    fence, indent = "", 0
+    for line in lines:
+        if fence and indent and line.strip() and not line.startswith(" " * indent):
+            fence = ""
+        item = LIST_ITEM.match(line) if not fence else None
+        offset = indent if fence else item.end() if item else 0
+        if marker := FENCE.fullmatch(line, offset):
+            run, info = marker.groups()
+            if fence:
+                if run.startswith(fence) and not info.strip():
+                    fence = ""
+            elif run.startswith("~") or "`" not in info:
+                fence, indent = run, offset
+        elif not fence:
+            yield line
+
+
 def tier_line(report: str, harness: str = "claude") -> str | None:
-    """Codex may append questions after the footer. Claude and older reports put the tier first."""
-    lines = report.splitlines()
-    if harness == "codex":
-        fence = ""
-        indent = 0
-        footer = None
-        for line in lines:
-            # A list marker can introduce a fence. Continuation lines use its indentation.
-            if fence and indent and line.strip() and not line.startswith(" " * indent):
-                fence = ""
-            item = LIST_ITEM.match(line) if not fence else None
-            offset = indent if fence else item.end() if item else 0
-            if marker := FENCE.fullmatch(line, offset):
-                run, info = marker.groups()
-                if fence:
-                    if run.startswith(fence) and not info.strip():
-                        fence = ""
-                elif run.startswith("~") or "`" not in info:
-                    fence = run
-                    indent = offset
-            elif not fence and CODEX_FOOTER.match(line):
-                footer = line.strip()
-        if footer:
-            return footer
-    first = next((line.strip() for line in lines if line.strip()), "")
-    return first if TIER.match(first) else None
+    """The last tier line outside code blocks, quotes and indented code. Codex ends its result with a footer and may
+    append questions; Claude ends the report with the tier line, questions asked in text after it, and up to 0.6.9
+    began with it."""
+    lines = list(unfenced(report.splitlines()))
+    if harness == "codex" and (footers := [line.strip() for line in lines if CODEX_FOOTER.match(line)]):
+        return footers[-1]
+    found = [line.strip() for line in lines if TIER.match(line)]
+    return found[-1] if found else None
 
 
 GRILL = {
@@ -524,8 +527,7 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
     where = ".tmp/ and docs/plans/" if plans else ".tmp/"
     print(f"  working tree untouched (outside {where}): {'yes' if snapshot(root, plans) == before else 'NO'}")
     if kind == "review":
-        missing = "not found" if harness == "codex" else "not the first line"
-        print(f"  tier line: {tier_line(text, harness) or missing} (expected tier: {CASES[name][1]})")
+        print(f"  tier line: {tier_line(text, harness) or 'not found'} (expected tier: {CASES[name][1]})")
         for (title, _), found in zip(seeds, mentioned(lines, text)):
             print(f"  {'cited  ' if found else 'MISSING'}  {title}")
     else:

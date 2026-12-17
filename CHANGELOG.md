@@ -5,6 +5,25 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.10 - 2026-12-17
+
+- The report of `review` in Claude Code starts with the outcome: how many findings are open, or that the review is
+  clean. The line with the tier and its measurements is still said before the checks start, and now ends the report.
+  Of 44 reports in the session logs 41 began with the tier line.
+- Only the sections that have something in them are printed: a clean review is the outcome, the checks and what was
+  not covered, and the tier line. A report with no numbered bug used to take about 2,900 characters.
+- A finding has a number, a short title and a severity - critical, high, medium or low - and keeps the number through
+  every round, a compaction and a resume: "fix 1 and 3, leave 2" works in any round. A new finding takes the next
+  number. In a repeat round the first line names the closed ones by their numbers, and only what is new or still open
+  is given in full. What the review did not confirm stays in the report, with its numbers. The numbers and titles are
+  kept in the review's `state.md`. Questions asked in text come after the tier line, each under a letter, so that a
+  letter is not taken for the number of a finding.
+- The report has a plain form: the outcome in bold, bold labels inside a finding, a rule before the line of the
+  checks, and with three findings or more a table of them right after the outcome. No emoji.
+- In both plugins the four severity words are written in the user's language.
+- `grill` in Codex sums up the plan in chat before it asks for approval - the scope, the checks, the material
+  risks - and links only to a plan that is saved and current.
+
 ## 0.6.9 - 2026-12-16
 
 - The list of skills after a compaction and the request to keep five things in the summary - exact commands, long

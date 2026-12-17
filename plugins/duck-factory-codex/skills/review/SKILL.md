@@ -259,9 +259,9 @@ Distinguish a skipped review, accepted risks and unresolved questions from a pas
 - Merge duplicates across reviewers. Give each distinct finding a number for this review, in order of impact.
   Keep it across rounds, compaction and resume. Give new findings the next number and never renumber or reuse
   a number, even when severity, order, location or status changes.
-- For each finding show **number, short title and severity** (critical, high, medium or low). In one sentence
-  give the trigger and consequence. Add the verification mark, brief evidence or reason, and a clickable
-  `file:line` for each affected place. Label security issues. Keep unchecked or disputed claims distinct
+- For each finding show **number, short title and severity** (critical, high, medium or low - these four words,
+  in the user's language). In one sentence give the trigger and consequence. Add the verification mark, brief
+  evidence or reason, and a clickable `file:line` for each affected place. Label security issues. Keep unchecked or disputed claims distinct
   from confirmed bugs. Include plan gaps and quality notes only when present.
 - On repeat, summarize which numbers were fixed or accepted. Detail only new and unresolved findings,
   including failed fixes under their original numbers. Do not repeat closed descriptions.
