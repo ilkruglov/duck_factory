@@ -1,5 +1,5 @@
 {
-  "description": "Brings the active plan back after a compaction, and names the active plans and handoff files when a session starts; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions; asks about a rule left untouched after its code changed, and about the decisions of a plan just closed.",
+  "description": "Restore plans, reviews and trusted project rules. Check related instructions and documentation, including changes visible to Git.",
   "hooks": {
     "SessionStart": [
       {
@@ -23,6 +23,17 @@
             "additionalContextLimit": 1024
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/scripts/area_rules.py\"",
+            "timeout": 10,
+            "additionalContextLimit": 16384
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -37,24 +48,26 @@
         ]
       },
       {
-        "matcher": "apply_patch|Edit|Write",
+        "matcher": "^(apply_patch|Edit|Write|Bash)$",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${PLUGIN_ROOT}/scripts/docs_hooks.py\"",
-            "timeout": 10
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/scripts/area_rules.py\"",
+            "timeout": 10,
+            "additionalContextLimit": 16384
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "apply_patch|Edit|Write",
+        "matcher": "^(apply_patch|Edit|Write|Bash)$",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${PLUGIN_ROOT}/scripts/docs_hooks.py\"",
-            "timeout": 10
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/scripts/area_rules.py\"",
+            "timeout": 10,
+            "additionalContextLimit": 16384
           }
         ]
       }
@@ -64,7 +77,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"${PLUGIN_ROOT}/scripts/docs_hooks.py\"",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/scripts/area_rules.py\"",
             "timeout": 10
           }
         ]

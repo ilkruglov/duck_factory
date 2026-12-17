@@ -12,10 +12,12 @@ PLUGIN = ROOT / "plugins/duck-factory"
 CODEX = ROOT / "plugins/duck-factory-codex"
 
 
-def test_the_two_plugins_carry_the_same_scripts() -> None:
+def test_the_two_plugins_carry_the_same_shared_scripts() -> None:
     # One script, two copies: a fix in one plugin that does not reach the other is a bug waiting.
-    names = sorted(path.name for path in (CODEX / "scripts").glob("*.py"))
-    assert names == sorted(path.name for path in (PLUGIN / "scripts").glob("*.py"))
+    names = {path.name for path in (PLUGIN / "scripts").glob("*.py")}
+    codex = {path.name for path in (CODEX / "scripts").glob("*.py")}
+    assert codex - names == {"area_rules.py", "docs_changes.py"}
+    assert not names - codex
     for name in names:
         assert (PLUGIN / "scripts" / name).read_bytes() == (CODEX / "scripts" / name).read_bytes(), name
 

@@ -39,6 +39,11 @@ def test_docs_shared_instructions_stay_in_sync() -> None:
     start = codex.index("## Project instructions for Codex")
     shared = codex[:start] + codex[codex.index("## Where each kind", start) :]
     shared = shared.replace("**Codex** by default loads", "**Codex** loads", 1)
+    shared = shared.replace(
+        "every rule.\n  Keep this manual fallback when the Codex rules hook is unavailable.",
+        "every rule;\n  without it Codex never sees the rules.",
+        1,
+    )
     own = claude.index("## The project's `CLAUDE.md`")  # the part of each version on its own entry file
     claude = claude[:own] + claude[claude.index("## Where each kind", own) :]
     assert shared.replace(first + "\n\n", "", 1) == claude
@@ -87,7 +92,10 @@ def test_docs_says_where_each_kind_lives_and_when_to_update_it() -> None:
         reads = between(text, "## What each agent reads", "## When to update")
         assert "a rule from `.claude/rules/` when it touches a file its `paths:` cover" in reads, skills
         assert "`AGENTS.override.md` in place of it" in reads and "32 KiB" in reads, skills
-        assert "without it Codex never sees the rules" in reads, skills
+        if skills == CODEX:
+            assert "Keep this manual fallback when the Codex rules hook is unavailable." in reads
+        else:
+            assert "without it Codex never sees the rules" in reads
         assert "carry a change into the other in its own style, do not copy" in reads, skills
         update = between(text, "## When to update", "## Rules for every document")
         for event in ("a plan closed", "a deploy, a version, hardware, a config value", "code removed or moved"):
@@ -998,7 +1006,10 @@ def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -
     hooks = json.loads((codex / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     assert "PreCompact" not in hooks  # Codex ignores what a PreCompact hook prints
     assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "Stop"}  # the other scripts, tested with them
-    starting, review_state = hooks["SessionStart"]
+    starting, review_state, area = hooks["SessionStart"]
+    assert area["hooks"][0]["command"] == 'python3 -I -B "${PLUGIN_ROOT}/scripts/area_rules.py"'
+    assert set(area["matcher"].split("|")) == {"startup", "compact", "resume"}
+    assert area["hooks"][0]["additionalContextLimit"] * 4 >= 65536
     assert "review_state.py" in review_state["hooks"][0]["command"]
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     (hook,) = starting["hooks"]

@@ -139,8 +139,13 @@ def test_both_plugins_carry_the_same_script_on_its_events() -> None:
     assert (codex / "scripts" / "docs_hooks.py").read_bytes() == SCRIPT.read_bytes()
     for plugin, root_var in ((ROOT / "plugins" / "duck-factory", "CLAUDE_PLUGIN_ROOT"), (codex, "PLUGIN_ROOT")):
         hooks = json.loads((plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
-        command = f'python3 -I "${{{root_var}}}/scripts/docs_hooks.py"'
-        edits = "Edit|Write|MultiEdit" if root_var == "CLAUDE_PLUGIN_ROOT" else "apply_patch|Edit|Write"
+        if plugin == codex:
+            command = 'python3 -I -B "${PLUGIN_ROOT}/scripts/area_rules.py"'
+            edits = "^(apply_patch|Edit|Write|Bash)$"
+            assert len(hooks["Stop"]) == len(hooks["Stop"][0]["hooks"]) == 1
+        else:
+            command = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/docs_hooks.py"'
+            edits = "Edit|Write|MultiEdit"
         for event in ("PreToolUse", "PostToolUse", "Stop"):
             groups = [g for g in hooks[event] if command in [hook["command"] for hook in g["hooks"]]]
             assert len(groups) == 1, (plugin, event)

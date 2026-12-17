@@ -28,6 +28,17 @@ Keep the effective file current when commands, boundaries or area rules change. 
 reveals a missing project rule, propose a short prevention rule with evidence. Ask before adding a new
 constraint or designating a critical or security path. Keep personal preferences out of project files.
 
+After a user correction or repeated error, check the existing rule and a counterexample before proposing
+a durable project rule. Explain the trigger, action and exception. A one-off request stays with the task.
+Keep personal feedback out of shared rules. Respect the host's memory controls and only write a personal
+memory on explicit request. Never claim a preference was saved without checking the stored record.
+
+The Codex hook supplies general and matching rules in trusted projects. If a patch is paused for rules,
+read the guidance, finish any required file reads, reconsider the patch and retry it yourself if still
+appropriate. Do not bypass the pause with a shell write. For shell changes, check applicable rules first.
+Before finishing, check the actual diff and any commits against the affected documents. Limit edits to
+the approved work. Another session's changes can appear in the same working tree.
+
 ## Where each kind of fact lives
 
 | Kind | What it holds | Where |
@@ -57,8 +68,8 @@ to say: an empty architecture file is noise.
   working folder or above it, Claude Code by default loads the project's `AGENTS.md` in their place.
 - **Codex** by default loads `AGENTS.md` from the repository root down to its working folder (`AGENTS.override.md` in place of
   it where there is one) and the personal one, at most 32 KiB by default, and nothing else. `AGENTS.md` points to
-  the same documents and has a table "area of the code -> rule to read before working there" covering every rule;
-  without it Codex never sees the rules.
+  the same documents and has a table "area of the code -> rule to read before working there" covering every rule.
+  Keep this manual fallback when the Codex rules hook is unavailable.
 - People keep `CLAUDE.md` and `AGENTS.md` differently: carry a change into the other in its own style, do not copy.
 
 ## When to update

@@ -562,8 +562,8 @@ read it; a folder of records may be named as a whole.
 
 Claude Code loads `CLAUDE.md` and the memory index at the start of a session, and a rule from `.claude/rules/` when
 it touches a file the rule's `paths:` cover. From the repository root down to its working directory, Codex
-loads up to one instructions file per directory, up to 32 KiB in total by default. It does not automatically
-load the area rules. The project instructions include a table that points Codex to each rule.
+loads up to one instructions file per directory, up to 32 KiB in total by default. The Duck Factory hooks can supply
+area rules. Keep a short map in project instructions as a fallback.
 
 ```markdown
 | Before working in | Read |
@@ -785,18 +785,14 @@ why that agent does not need the change.
 
 ### Documents a change leaves behind
 
-A third script, `scripts/docs_hooks.py`, runs on `PreToolUse`, `PostToolUse` and `Stop` in both plugins:
+Claude Code runs `scripts/docs_hooks.py` on `PreToolUse`, `PostToolUse` and `Stop`. After an edit to
+code covered by a rule's `paths:`, it asks once per session about each untouched rule. Check whether the
+rule is still accurate. Fix it within scope or say why it needs no change. When a plan becomes
+`Status: done`, record important decisions in `docs/decisions.md`.
 
-- when the agent ends its turn after editing code that the `paths:` of a rule in `.claude/rules/` cover, and the rule
-  was not edited, it continues the turn once, with every such rule in one message: check that the rule still says
-  what the code does, fix it, or say in one line that it needs no change. Each rule is asked about once per session;
-- when a plan in `docs/plans/` turns `Status: done`, it tells the agent to record the plan's important decisions in
-  `docs/decisions.md`.
-
-It sees the edits of `Edit`, `Write`, `MultiEdit` and `apply_patch` - not `NotebookEdit`, not those made through the
-shell - and keeps the list of files edited in a session in `$XDG_CACHE_HOME/duck-factory/docs-hooks/` (by default
-`~/.cache`); a list older than two days is removed by the next hook run. It edits no file of the project. In Codex it
-runs once you approve it in `/hooks`.
+The shared edit tracker sees `Edit`, `Write`, `MultiEdit` and `apply_patch`, not `NotebookEdit` or shell
+writes. It logs paths and plan status in `$XDG_CACHE_HOME/duck-factory/docs-hooks/` (default cache root
+`~/.cache`). A later run removes logs older than two days. Codex adds the checks below.
 
 ## Codex
 
@@ -832,6 +828,28 @@ Before asking for approval, `grill` summarizes the plan in chat. It explains wha
 what will stay the same, how it will check the result and any significant risks or costs. It includes
 a link only if the current plan is saved, then asks one short approval question. In Plan mode the full
 plan appears in the final answer.
+
+### Project rules in Codex
+
+Approve the Duck Factory hooks in `/hooks` after installation or updates. `scripts/area_rules.py`
+uses the project's explicit `trust_level = "trusted"` in the user profile. It skips symlinks and does
+not inherit trust across repositories. Keep private data out of rules. They enter the model context.
+
+- At startup, rules under `.claude/rules/` without `paths:` apply generally. After a simple read such as
+  `cat src/store.py`, Codex receives matching rules. Only simple commands with literal file operands are supported.
+  Check the relevant rules yourself before shell writes or when hooks are unavailable.
+- If `apply_patch` hits a new or changed rule first, the hook pauses it once. Reconsider the change and retry.
+  Normal context messages carry up to 64 KiB of whole rules. Patch feedback stays below 9,000 bytes.
+  For longer rules the agent gets a path and must finish reading before retrying.
+  After `compact` or `resume` it reloads general rules and up to 32 recent scoped rules from disk.
+- At `Stop`, compare the initial worktree and `HEAD` with the current state. Check matching rules and
+  related docs for changes you made, including shell edits and commits. A commit limited to files with the
+  extensions `.md` and `.rst` needs no generic code reminder. Check observed active plans separately from the current
+  directory up to the project root, including ignored plans. A resume starts a fresh comparison.
+  An update in another session may also appear. Git cannot show every intermediate
+  edit, ignored source file or author. The hook neither edits files nor commits.
+- The local cache under `$XDG_CACHE_HOME/duck-factory/area-rules/` stores rule hashes, paths, file metadata,
+  Git revisions and plan statuses per project and session. Startup expires entries idle for two days.
 
 ### Project instructions in Codex
 
@@ -981,7 +999,7 @@ A new version loads in the next Claude Code session.
 - The hooks need the plan to carry `Status: active`; a plan written by a version before 0.2.0 has no such line
   and is not brought back until you add it.
 - In a headless run (`claude -p`) the question dialog is not available, and `grill` asks in text instead.
-- The hooks of `docs` see only the edits of the agent's edit tools, not those made through the shell. They read the
+- Direct edit hooks miss shell writes. Codex also checks Git at the end of the turn. Both versions read the
   forms of `paths:` the Claude Code docs show - a YAML list, a comma-separated string - and not every form of YAML:
   a comma inside quotes, a list in `[...]` over several lines and an escaped `\[` are not read. On native Windows two
   hooks writing at once may lose an edit.

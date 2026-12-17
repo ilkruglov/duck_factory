@@ -9,6 +9,12 @@ Skip unrelated memory, repository-wide checks and hook installation. Report a mi
 draft, or stale instructions with a focused diff. Make no edits until approved.
 Redact secrets throughout the report, including removed lines and context lines in any diff.
 
+In a full audit, check whether each rule still describes the code. For a rule over 16 KiB or a
+chronicle of fixes, propose a short current rule and identify the exact history to move to a plan
+or decision record. Preserve constraints, exceptions and links. Size alone never justifies deletion.
+Verify each reported missing pointer against the area map, including folder names followed by short
+file names. Check the root README and relevant nested instructions manually too.
+
 ## 1. Run the script
 
 The script lies two folders above this file, in the plugin's `scripts/`:
