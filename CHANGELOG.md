@@ -26,8 +26,10 @@ Code plugin only. The commit messages hold the measurements and the reasons in f
   9,199 characters, each finding twice: in the table and in full.
 - Codex loads the project's rules from `.claude/rules/` while it works - the general ones at the start, a scoped one
   when it patches a file the rule covers or reads it with a simple command - brings back the general ones and up to
-  32 recent scoped ones after a compaction, and at the end of a turn checks through Git the rules and documents of
-  what it changed, shell edits and commits included.
+  32 recent scoped ones after a compaction, and at the end of a turn checks the rules and documents of its own
+  patches and of the shell writes it can see in a command - a redirect, `sed -i`, a `mv` of one file, a standalone
+  `git commit`; a change of another session in the same tree is not taken for its own, and a script's writes go
+  unnoticed.
 
 ## 0.6.10 - 2026-12-17
 
