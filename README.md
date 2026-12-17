@@ -354,11 +354,11 @@ This example shows Claude Code. [Codex](#review-and-resumption) summarizes the r
 ```text
 **1 open finding, confirmed.**
 
-**1. Watching switches off for no reason · high**
-- **What breaks:** the file limit counts names that are not watched.
-- **Where:** watcher.py:474-477
-- **Verified:** .tmp/repro_limit.py - before the change enabled=True, after it enabled=False on the same four files.
-- **Found by:** the built-in review and Codex
+**High**
+
+**1. Watching switches off for no reason** - watcher.py:474-477. The file limit counts names that are not watched,
+so four files switch watching off. Verified with .tmp/repro_limit.py: before the change enabled=True, after it
+enabled=False on the same four files.
 
 **Quality notes**
 - The change removes the comment that explained why the filter comes before the count.
@@ -378,9 +378,9 @@ short title and a severity, and keeps the number through every round, a compacti
 and 3, leave 2". In a repeat round the first line names the closed ones by their numbers, and only what is new or
 still open is given in full. What the review did not confirm is listed with its numbers, so you can disagree.
 Questions asked in text come after the tier line, each under a letter, so that a letter is not taken for the number
-of a finding. The form is plain: the outcome in bold, bold labels inside a finding, a rule before the line of the
-checks, and with three findings or more a table of them - number, title, severity, status - right after the outcome.
-No emoji.
+of a finding. The form is plain: the outcome in bold, the findings under a heading for each severity - a
+critical, high or medium one as a short paragraph with its place and how it was verified, a low one in a line - and a
+rule before the line of the checks. No table and no emoji; who found a finding stays in the review's `state.md`.
 
 A finding that is a decision rather than a bug goes to you as its own question, not into the fix list.
 

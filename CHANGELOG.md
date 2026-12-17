@@ -20,6 +20,10 @@ Code plugin only. The commit messages hold the measurements and the reasons in f
   of the one it is in: a session started in the home folder goes from project to project.
 - A file git ignores no longer brings the reminder, and the rules of the home folder - the user's own, for every
   project - are no longer taken for a project's: 5 of the 22 reminders came from these.
+- The report of `review` in Claude Code has no table and does not say who found a finding - that stays in the
+  review's `state.md`. The findings go under a heading for each severity: a critical, high or medium one as a short
+  paragraph with its place and how it was verified, a low one in a line. A first round with 19 findings had taken
+  9,199 characters, each finding twice: in the table and in full.
 - Codex loads the project's rules from `.claude/rules/` while it works - the general ones at the start, a scoped one
   when it patches a file the rule covers or reads it with a simple command - brings back the general ones and up to
   32 recent scoped ones after a compaction, and at the end of a turn checks through Git the rules and documents of

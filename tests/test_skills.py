@@ -626,23 +626,26 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
         "Start with the outcome in one line",
         "is not clean",
         "only the sections that have something in them",
-        "a line with its number, a short title and its severity - critical, high, medium or low",
+        "under a heading for each severity - critical, high, medium, low",
         "**Not confirmed**: one line each, with its number, so the user can disagree",
         "The report ends with the tier line of step 1",
         "questions asked in text come after it",
         "these four words in the user's language",
-        "as in `**3. Duplicate IDs after a deletion \u00b7 high**`",  # in bold: a plain "3." is a list item
+        "as in `**3. Duplicate IDs after a deletion**`",  # in bold: a plain "3." is a list item
         "Give a number in `state.md` first and copy it from there into the report",
         "in bold, so that Markdown does not show the lines as a list and renumber them",
         "Quality notes have no numbers",
         "when an answer can be read two ways, ask again before acting",
         # 17.12, the owner: "a little formatting and beauty in the reports" - and, about Codex, "not gaudy as a circus"
         "The outcome line is in bold",
-        "a short list with bold labels",
-        "With three findings or more a table comes right after the outcome",
         "a horizontal rule after an empty line",
         "a clean review has no rule",
-        "An empty line also sets off the table and the tier line",
+        "An empty line also sets off the tier line",
+        # 17.12, later: a first round with 19 findings took 9,199 characters, each one twice - "the table is the
+        # superfluous part", and "why write who found it? what difference does it make to us?"
+        "No table and no labels: a finding reads as a paragraph; who found it stays in `state.md`",
+        "A critical, high or medium finding, and one that is a decision, is a short paragraph",
+        "A low finding is one line",
         "No emoji and no other decoration",
         "A clean review is three lines",
         "one sequence for the whole review",
@@ -654,7 +657,11 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
         assert rule in report, rule
     assert "nothing before it but the tier line" not in report
     state = between(text, "**The state of the review**", "The header, in English")
-    assert "all the findings by their numbers, open and closed - title, place, status and the user's decision" in state
+    assert (
+        "all the findings by their numbers, open and closed - title, place, severity, who found it, status and the user's decision"
+        in state
+    )
+    assert "a table comes" not in report and "found by" not in report
     assert "before you name a number" in state
     assert len((CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")) < 40_200  # already past Claude Code's cut
     codex = words(CODEX / "review" / "SKILL.md")
@@ -677,16 +684,15 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
             )
         )
         finding = next(n for n, line in enumerate(block) if line.startswith("**1. "))
-        assert block[finding].endswith(
-            " \u00b7 high**" if english else " \u00b7 \u0432\u044b\u0441\u043e\u043a\u0430\u044f**"
-        ), readme
+        assert block[finding - 2] == ("**High**" if english else "**\u0412\u044b\u0441\u043e\u043a\u0438\u0435**"), readme
+        assert "watcher.py:474" in block[finding], readme  # a paragraph: the place in it, no labels under it
         assert 0 < finding < tier == len(block) - 3 and block[-1].startswith("a. "), (readme, finding, tier)
         assert not block[0].startswith(("Review", "\u0420\u0435\u0432\u044c\u044e:")) and "1" in block[0], (
             readme
         )  # the outcome
         assert block[0].startswith("**") and block[0].endswith("**") and "---" in block, readme  # bold outcome, a rule
         assert block[tier - 1] == "" and block[block.index("---") - 1] == "", readme  # an empty line sets each off
-        assert block[finding + 1].startswith("- **"), readme  # bold labels under the finding's line
+        assert not block[finding + 1].startswith("- "), readme  # no list of labels under the finding
         letter = (
             "each under a letter"
             if english

@@ -295,8 +295,8 @@ claims a bug:
   input. Do not edit project files for this.
 
 Mark each one: **confirmed** (how: the command and its result, or the lines that prove it), **not confirmed** (why),
-or **not checked** (why not). Merge duplicates from different reviewers into one finding, name who found it and give
-it its number (step 4).
+or **not checked** (why not). Merge duplicates from different reviewers into one finding, write in `state.md` who
+found it and give it its number (step 4).
 Findings about style or simplification need no proof; keep them apart from bugs. For each confirmed bug, check the
 places where the same logic repeats - a mirrored version, another call path - and name those places with the finding,
 saying whether the bug is there too.
@@ -307,20 +307,20 @@ Start with the outcome in one line: how many findings are open and whether they 
 clean. A review with a check that did not finish is not clean: that line says what is missing. Then only the sections
 that have something in them, in this order:
 
-1. **Findings**, the most damaging first: confirmed and unchecked bugs, what the plan check found missing, extra or
+1. **Findings**, under a heading for each severity - critical, high, medium, low, these four words in the user's
+   language - the most damaging first: confirmed and unchecked bugs, what the plan check found missing, extra or
    unchecked, and findings that are a decision. A part of the plan it found missing is a finding like the others:
-   fixed after the user's yes. Each: a line with its number, a short title and its severity - critical, high, medium
-   or low, these four words in the user's language, as in `**3. Duplicate IDs after a deletion · high**`; a security
-   finding is marked as such - then what breaks and on what input, `file:line` and the places where the same logic
-   repeats, the mark from step 3, who found it.
+   fixed after the user's yes. A critical, high or medium finding, and one that is a decision, is a short paragraph:
+   its number and a short title in bold, as in `**3. Duplicate IDs after a deletion**`, then `file:line` and where
+   the same logic repeats, what breaks on what input, how it was verified (step 3); a security finding is marked as
+   such. A low finding is one line - number and title in bold, its place; the rest stays in `state.md`, given by number
+   on request.
 2. **Quality notes**: briefly; the simplification step will take most of them.
 3. **Not confirmed**: one line each, with its number, so the user can disagree.
 
-**Form.** The outcome line is in bold. Under the bold line of a finding goes a short list with bold labels - what
-breaks, where, verified, found by - in the user's language. With three findings or more a table comes right after the
-outcome - number, title, severity, status, the unconfirmed ones too - and then the open findings in full. The line of
-the checks stands under a horizontal rule after an empty line; a clean review has no rule. An empty line also sets off
-the table and the tier line. No emoji and no other decoration.
+**Form.** The outcome line is in bold. No table and no labels: a finding reads as a paragraph; who found it stays in
+`state.md`. The line of the checks stands under a horizontal rule after an empty line; a clean review has
+no rule. An empty line also sets off the tier line. No emoji and no other decoration.
 
 Then, with no heading, a line or two: the checks that ran and what was not covered - tests not run, platforms not
 checked, Codex unavailable, a reviewer that gave no result, the plan check or the security pass skipped and why. The
@@ -380,9 +380,9 @@ one more round at any time.
 **The state of the review** is kept on disk, not in your memory of the conversation. Keep
 `.tmp/review/<run>/state.md`, in the review's folder from step 1: the header below - a first line `Status: active` and
 six lines under it, no second `Status` line - and under it, after a blank line, in free words: the round's number, the
-base and the groups, the fixed places, all the findings by their numbers, open and closed - title, place, status and
-the user's decision - the reviewers that did not finish, and the path of the plan the change is checked against. Write
-it before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
+base and the groups, the fixed places, all the findings by their numbers, open and closed - title, place,
+severity, who found it, status and the user's decision - the reviewers that did not finish, and the path of the plan
+the change is checked against. Write it before you send the report of each round - the turn ends with the report - and again after the user's answer to it.
 Change the line to `Status: done` when no step of the review is left, and not before: the closing steps 4 and 5 below
 are part of it; a report that leaves nothing to fix, to simplify or to ask ends it at once. After a compaction, and
 whenever you are not sure which round this is, read it first, also before you name a number: the plugin's hook names
