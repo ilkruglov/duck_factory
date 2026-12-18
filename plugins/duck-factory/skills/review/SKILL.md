@@ -493,6 +493,10 @@ hold in full.
   Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
   the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
   Leave alone everything that was there before.
+- Before a public commit, push or release, check the proposed tree against the project's sharing choice. From the root
+  run `git ls-files -- docs/plans/ docs/decisions.md docs/decisions-archive.md` on the intended index.
+  Check outgoing commits too. If local records would be published or their status is unclear, stop and report
+  the paths. Never change tracking or rewrite history on your own.
 - Commit and push only on the user's command; a clean review is not that command.
 - Do not lower the tier to save time, do not raise it for a reason the table does not hold, and never go to
   `max` on your own.

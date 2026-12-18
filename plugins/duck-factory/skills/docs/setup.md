@@ -5,6 +5,10 @@ or both - whether other people use it as a tool or library, and, in a new projec
 answers decide the entry files, the overview and the language. A request about `CLAUDE.md` alone asks none of this:
 go to "The project's `CLAUDE.md`" below.
 
+For full setup, use "Local records" in `SKILL.md`. Reuse any prior choice. If publication is planned or the
+repository is public, include the proposed exclusions in the same approval as the setup. Do not ask again
+when the plan already covers them. Keep local records out of the entry files and check the public snapshot.
+
 ## A project with code already
 
 1. **Inventory, read only.** The top folders and their sizes; what exists of `CLAUDE.md`, `AGENTS.md`,
@@ -73,7 +77,7 @@ will create as they will be.
 - The commands to set up, run, build, test and lint, checked against the project's files and its CI, each with the
   folder to run them from, what must be installed, and what success looks like. Run the safe ones here; mark a command
   the project supports but you did not run, and say why in the report. Never deploy or spend money to check a guide.
-- Pointers to `docs/README.md`, the decisions and the glossary where they exist: a short pointer with when to read it,
+- Pointers to `docs/README.md`, shared decisions and the glossary where they exist: a short pointer with when to read it,
   not a copy of a long rule or of a config value. No list of the `.claude/rules/` files: Claude Code loads a rule by
   its `paths:`.
 - `Critical paths` and `Security paths` - these exact headings, and only for lists the user confirmed: propose a risk
@@ -108,7 +112,7 @@ Ask before changing the format on disk.
 
 ## Before editing
 
-`docs/README.md` is the map of the documents; `docs/decisions.md` holds the decisions on storage.
+`docs/README.md` is the map of the documents.
 
 ## Critical paths
 

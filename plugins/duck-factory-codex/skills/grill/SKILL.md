@@ -3,7 +3,7 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 6500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 6800 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -210,6 +210,11 @@ with scripts in `.tmp/`. Both go to
 project's choice, made in its `.gitignore` - some projects share their plans through git, some keep them local - and
 not yours to change. Plan mode allows no edits: in Plan mode, give the plan or the record in your final answer
 and write the file once the user has left Plan mode.
+
+For a new public repository or one intended for publication, follow "Local records" in the `docs` skill.
+Unless the user has already chosen, ask once as part of project setup whether to keep plans, the decision
+log and its archive local. Recommend all three and include the ignore rules in the plan for approval.
+If visibility is undecided, settle this before the first public commit. Preserve existing sharing choices.
 
 **A new project.** When work that changes program code creates a project, its documents are part of the work, not a
 favour the user has to ask for. Load the `docs` skill before you write the plan: the part "A new project" of its

@@ -191,6 +191,11 @@ project's choice, made in its `.gitignore` - some projects share their plans thr
 not yours to change. In a plan mode that forbids writing files, put the plan or the record into the plan you
 present and write the file once the mode is left.
 
+For a new public repository or one intended for publication, follow "Local records" in the `docs` skill.
+Unless the user has already chosen, ask once as part of project setup whether to keep plans, the decision
+log and its archive local. Recommend all three and include the ignore rules in the plan for approval.
+If visibility is undecided, settle this before the first public commit. Preserve existing sharing choices.
+
 **A new project.** When work that changes program code creates a project, its documents are part of the work, not a
 favour the user has to ask for. Load the `docs` skill before you write the plan: the part "A new project" of its
 `setup.md` names the documents, and what that file asks first - which agents work on the project, whether other people

@@ -5,6 +5,10 @@ as a tool or library and, in a new project, the language of its documents. Reuse
 prior answers. Ask only for missing decisions in one round.
 For a request limited to Codex instructions, go directly to "Project instructions for Codex" below.
 
+For full setup, use "Local records" in `SKILL.md`. Reuse any prior choice. If publication is planned or the
+repository is public, include the proposed exclusions in the same approval as the setup. Do not ask again
+when the plan already covers them. Keep local records out of the entry files and check the public snapshot.
+
 ## A project with code already
 
 1. **Inventory, read only.** The top folders and their sizes; what exists of `CLAUDE.md`, `AGENTS.md`,
@@ -75,7 +79,7 @@ Use `[redacted]` for display only. Apply approved edits to the original file, pr
   directory, prerequisites and observable success criteria. Run safe checks locally. Label any supported
   but untested commands and explain the gap in the report. Never run deployments or paid actions to check a guide.
 - Map each area to the rule to read before editing it. Cover each existing `.claude/rules/` file with its
-  relative path and a trigger. Link to existing docs, decisions and the glossary when useful.
+  relative path and a trigger. Link to existing shared docs, decisions and the glossary when useful.
   Prefer relative paths and short pointers over copying long rules or repeating config values.
 - Use the exact headings `Critical paths` and `Security paths` only for confirmed lists. Propose newly
   discovered risks before adding policy. Write one Git ignore pattern per line relative to this directory.
@@ -105,7 +109,7 @@ Get approval before changing the on-disk format.
 
 ## Before editing
 
-Read `docs/README.md` for the project map and `docs/decisions.md` for storage decisions.
+Read `docs/README.md` for the project map.
 
 | Area | Rule to read first |
 | --- | --- |

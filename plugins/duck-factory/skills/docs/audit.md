@@ -32,6 +32,8 @@ as "-">/memory/MEMORY.md`). Sample long files by their headings; do not read eve
 
 ## 3. Find what the script cannot
 
+- **Local records**: compare the publication choice in "Local records" of `SKILL.md` with the Git index and
+  ignore rules. Flag exposed records and links that only work in the owner's copy. Report paths without excerpts.
 - **Copied values**: versions, models, hardware, ports, counts written in a document. Compare each with its source
   in the code or config; two different values of one fact are a finding, and the fix is a pointer to the source.
 - **Contradictions** between documents, and between a document and the code it describes.

@@ -534,8 +534,19 @@ holds what the code cannot say: why, the contracts between parts, how to run and
 It runs by itself when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`,
 a rule or `docs/`, when a plan is closed, and when a plan creates a new project. On request it has two modes:
 `/duck-factory:docs audit` checks the documentation of a project and proposes fixes, `/duck-factory:docs setup`
-creates it in a project with code or in a new one. The project's own rules win over the skill, and the skill never
-edits `.gitignore`: what git tracks is the project's choice.
+creates it in a project with code or in a new one. The project's own rules win. The agent needs your approval
+to edit `.gitignore` or change which files Git tracks.
+
+**Public projects.** During setup the agent asks once whether to keep plans, decisions and their archive local.
+It recommends `/docs/plans/`, `/docs/decisions.md` and `/docs/decisions-archive.md` in the root `.gitignore`.
+It respects earlier choices, including shared records in a private project. After approval it checks the exclusions
+with `git check-ignore` and the index with `git ls-files`. Already tracked files need a separate decision.
+Removing them from the latest version leaves older commits intact.
+
+The agent still records decisions locally when you close a plan. The public index can name the optional
+`decisions.md` in backticks. Public instructions should work in a fresh clone without links to local files.
+Describe architecture for readers separately. Before publication the review skill checks the index and outgoing
+commits for local records. This is an instruction to the agent, not an automatic Git hook.
 
 ### Where each kind of fact lives
 

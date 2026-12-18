@@ -9,7 +9,7 @@ argument-hint: "audit | setup"
 Keep a project's documentation where an agent and a person will look for it, and true. The code and the tests are the
 truth about what the program does; a document says what the code cannot: why, the contract between parts, how to run
 and check it, what words mean. The project's own rules win over this skill, and what git tracks is the project's
-choice: never edit `.gitignore` for it.
+choice. Never change tracking on your own and never edit `.gitignore` without approval.
 
 On request: for an **audit** read `audit.md` next to this file and follow it; for **setup** read `setup.md`.
 A new project whose plan names its documents: read `setup.md` - its part "A new project" says what to create, and what
@@ -24,6 +24,23 @@ file alone starts no wider setup. After a compaction read that part again when i
 Keep the file true when a command, a limit or the map of the code changes. When the same mistake comes back and a
 rule of the project would have prevented it, propose a short rule with the evidence. Ask before you add a limit or
 name a critical or a security path. Personal preferences stay out of project files.
+
+## Local records
+
+For a public repository or one intended for publication, propose keeping plans, the decision log and its
+archive local by default. Follow an explicit project choice, including when a team shares records in Git.
+Keep private projects' existing policy. If visibility is unknown, keep records out of the proposed commit
+until the choice is clear. Creating a record does not authorize publishing it.
+
+With approval, add missing patterns `/docs/plans/`, `/docs/decisions.md` and `/docs/decisions-archive.md` to the
+root `.gitignore` before staging. Verify each with `git check-ignore` and check the index with `git ls-files`.
+Ignore patterns do not protect files already tracked. Report those paths and get explicit approval before
+untracking them. Preserve local copies. Removing them from the current tree leaves history intact.
+
+Keep writing local decisions on plan closure. In published documents and agent instructions, do not link to
+local records or copy their contents. In `docs/README.md` name the optional local log as `decisions.md` in
+backticks. Check links against the files in a fresh clone. Document public architecture separately, without
+private rationale or references to local plans.
 
 ## Where each kind of fact lives
 
@@ -50,7 +67,7 @@ to say: an empty architecture file is noise.
 
 - **Claude Code** loads `CLAUDE.md` (also `.claude/CLAUDE.md` and the personal one) and the memory index at the start,
   and a rule from `.claude/rules/` when it touches a file its `paths:` cover. `CLAUDE.md` points to `docs/README.md`,
-  the decisions and the glossary; it needs no list of rules. With no `CLAUDE.md` and no `CLAUDE.local.md` in the
+  shared decisions and the glossary; it needs no list of rules. With no `CLAUDE.md` and no `CLAUDE.local.md` in the
   working folder or above it, Claude Code by default loads the project's `AGENTS.md` in their place.
 - **Codex** loads `AGENTS.md` from the repository root down to its working folder (`AGENTS.override.md` in place of
   it where there is one) and the personal one, at most 32 KiB by default, and nothing else. `AGENTS.md` points to

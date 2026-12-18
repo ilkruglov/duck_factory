@@ -68,6 +68,28 @@ def test_docs_shared_instructions_stay_in_sync() -> None:
     )
 
 
+def test_public_project_records_stay_local_unless_the_project_chooses_to_share_them() -> None:
+    for skills in (CLAUDE, CODEX):
+        docs = words(skills / "docs" / "SKILL.md")
+        policy = between(docs, "## Local records", "## Where each kind")
+        for path in ("docs/plans/", "docs/decisions.md", "docs/decisions-archive.md"):
+            assert f"`/{path}`" in policy, (skills, path)
+        assert "never edit `.gitignore` without approval" in docs
+        assert "already tracked" in policy and "git ls-files" in policy and "git check-ignore" in policy
+        assert "do not link to local records" in policy and "`decisions.md`" in policy
+        assert "public architecture" in policy
+        setup = words(skills / "docs" / "setup.md")
+        assert "Local records" in setup.split("## A project with code already")[0]
+        grill = words(skills / "grill" / "SKILL.md")
+        assert "ask once" in grill and "public repository" in grill and "Local records" in grill
+        review = words(skills / "review" / "SKILL.md")
+        assert "git ls-files -- docs/plans/ docs/decisions.md docs/decisions-archive.md" in review
+    for name in ("README.md", "README.ru.md"):
+        text = words(ROOT / name)
+        assert "`/docs/decisions.md`" in text and "`/docs/decisions-archive.md`" in text
+        assert "`git ls-files`" in text and "`git check-ignore`" in text
+
+
 def test_docs_says_where_each_kind_lives_and_when_to_update_it() -> None:
     for skills in (CLAUDE, CODEX):
         text = words(skills / "docs" / "SKILL.md")
@@ -663,7 +685,7 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
     )
     assert "a table comes" not in report and "found by" not in report
     assert "before you name a number" in state
-    assert len((CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")) < 40_200  # already past Claude Code's cut
+    assert len((CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")) < 40_600  # already past Claude Code's cut
     codex = words(CODEX / "review" / "SKILL.md")
     assert "(critical, high, medium or low - these four words, in the user's language)" in codex
     for readme in ("README.md", "README.ru.md"):

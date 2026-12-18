@@ -485,6 +485,10 @@ hold in full.
   Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
   the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
   Leave alone everything that was there before.
+- Before a public commit, push or release, check the proposed tree against the project's sharing choice. From the root
+  run `git ls-files -- docs/plans/ docs/decisions.md docs/decisions-archive.md` on the intended index.
+  Check outgoing commits too. If local records would be published or their status is unclear, stop and report
+  the paths. Never change tracking or rewrite history on your own.
 - Commit and push only on the user's command. Before an authorized commit, stage only its intended
   changes and preserve unrelated staged and unstaged changes. Use a separate index if needed.
   Inspect the staged diff, run `git diff --cached --check` and pin the exact staged tree with
