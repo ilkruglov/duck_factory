@@ -61,8 +61,10 @@ codex plugin marketplace add ilkruglov/codex-skill-restore
 codex plugin add codex-skill-restore@codex-skill-restore
 ```
 
-Then open `/hooks` in Codex and trust every hook of each plugin you installed: Codex does not run them before that, and asks again
-when an update changes a script.
+Open `/hooks` in Codex and review the installed code. For full functionality,
+trust every hook of each plugin you installed after verifying it.
+Codex can ask again when the package changes, even if the commands stay the same.
+See [Updating Duck Factory in Codex](#updating-duck-factory-in-codex).
 
 When Codex can receive a reply during a turn, `grill` and `review` wait for it and continue in that turn.
 While you decide, the agent can do only authorized work independent of the answer. If the session cannot
@@ -853,7 +855,7 @@ plan appears in the final answer.
 
 ### Project rules in Codex
 
-Approve the Duck Factory hooks in `/hooks` after installation or updates. `scripts/area_rules.py`
+Check the Duck Factory hooks in `/hooks` after installation or manual updates. `scripts/area_rules.py`
 uses the project's explicit `trust_level = "trusted"` in the user profile. It skips symlinks and does
 not inherit trust across repositories. Keep private data out of rules. They enter the model context.
 
@@ -956,8 +958,41 @@ another model found ([Codex](BENCH.md#codex)).
 On the bench a review here took no longer than in Claude Code and found every seeded bug without changing the tree
 ([Time and cost](BENCH.md#time-and-cost)).
 
-To update, install it again: `codex plugin remove duck-factory@duck-factory`, then `codex plugin add
-duck-factory@duck-factory`.
+### Updating Duck Factory in Codex
+
+For a manual update, refresh your marketplace, run `codex plugin add duck-factory@duck-factory` again
+and review the hooks in `/hooks`. This skips the checks below.
+
+From a trusted Git checkout of this repository, check the current user's installation with
+`python3 -I scripts/update_codex.py`. This checks trust on disk only and exits with a nonzero status
+if it cannot confirm it.
+To update an enabled installation, first review the entire target package in `plugins/duck-factory-codex`,
+including the scripts. Replace `FULL_ID` with the full ID of that local commit.
+
+```bash
+uv run --isolated --no-config --no-project --with websockets==15.0.1 python -I scripts/update_codex.py --approve-commit FULL_ID
+```
+
+This authorizes the reviewed code to run. For this update, all Duck Factory hooks must already be enabled and approved
+for the previous package. Only unchanged commands qualify. The installer runs in an isolated profile.
+The command backs up the package and user config only before making changes, under `$CODEX_HOME/backups`
+(default `~/.codex/backups`). Keep the backup private. The command swaps in the verified directory if needed
+and checks trust in a fresh Codex process. The plugin can be briefly unavailable during the swap.
+
+When the local Codex control socket is present, the command asks that server to reload user settings for
+loaded chats, even if the package is already current. `uv` supplies the WebSocket client in an isolated environment.
+From a Codex chat, run the update asynchronously. Once it says `Waiting for a shell tool`, have the agent run
+`git status --short` separately in the same chat within 45 seconds. The check requires successful
+`PreToolUse` and `PostToolUse` events. A timeout or a failed hook returns a nonzero status.
+The two events must belong to the same completed shell command. Without `CODEX_THREAD_ID` the command
+reports that live execution was not checked. In a chat a missing socket is an error. If a server disappears
+during the update, retry once it is available.
+
+Codex can migrate old approvals even when reading hook status. If a plugin approval lacks a package
+hash, the command stops before contacting Codex, even if the plugin entry is gone from the settings.
+This check skips explicitly disabled plugins. Storing both hashes in one field stops the command
+even for disabled plugins. Review those permissions in `/hooks` first.
+If a check fails, inspect the installed version and `/hooks` before proceeding. The package may already have changed.
 
 ## Requirements
 
