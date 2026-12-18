@@ -18,7 +18,8 @@ def test_the_two_plugins_carry_the_same_shared_scripts() -> None:
     codex = {path.name for path in (CODEX / "scripts").glob("*.py")}
     assert codex - names == {"area_rules.py", "docs_changes.py"}
     assert names - codex == {"codex_task.py"}  # the Codex task of Claude Code's skills; Codex runs sub-agents
-    for name in names & codex:
+    # The long-plan extension and equality of the rest of context_hooks.py are tested in test_skills.
+    for name in (names & codex) - {"context_hooks.py"}:
         assert (PLUGIN / "scripts" / name).read_bytes() == (CODEX / "scripts" / name).read_bytes(), name
 
 

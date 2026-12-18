@@ -125,6 +125,161 @@ def body(path: Path) -> tuple[str, bool]:
     return raw.decode("utf-8-sig", errors="replace").rstrip(), True
 
 
+# Codex only: spend spare space on navigation for plans that did not fit.
+CONTINUATIONS = {"Continuation", "\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435"}
+LEGACY_KEYS = (
+    "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a|\u0420\u0435\u0448\u0435\u043d\u043e \u0440\u0430\u043d\u0435\u0435|\u0426\u0435\u043b\u044c|\u041d\u0430\u0432\u044b\u043a\u0438|\u0420\u0435\u0448\u0435\u043d\u0438\u044f|\u041d\u0435 \u0442\u0440\u043e\u0433\u0430\u0435\u043c|\u0428\u0430\u0433\u0438|"
+    "\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043f\u0440\u0438[\u0435\u0451]\u043c\u043a\u0438|\u0420\u0438\u0441\u043a\u0438 \u0438 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b"
+)
+PLAN_KEY = re.compile(
+    r"^(Source|Decided before|Goal|Skills used|Decisions|Taken by default, not asked|Scope|Not touching|Steps|"
+    r"Acceptance criteria(?: \([^)]*\))?|Risks and open questions|" + LEGACY_KEYS + r"):"
+)
+
+
+def plan_lines(lines: Iterator[str]) -> Iterator[tuple[int, str, str, int, int]]:
+    """Line number, text, label, level (0 for a key, 7 for text), preceding lines of an underlined title."""
+    fence = ""
+    indent = 0
+    pre = False
+    comment = False
+    previous = ""
+    paragraph = 0
+    for number, raw in enumerate(lines, 1):
+        line = raw.rstrip("\r\n")
+        label, level, rewind = "", 7, 0
+        # A list item can end a fenced example without a closing fence.
+        if fence and indent and line and not line[0].isspace():
+            fence = ""
+        if fence:
+            expanded = line.expandtabs(4)
+            if re.fullmatch(" {0," + str(indent + 3) + "}" + fence + fence[0] + r"*[ \t]*", expanded):
+                fence = ""
+            previous = ""
+        elif pre or (not comment and re.match(r"^ {0,3}<pre(?:[ \t>]|$)", line, re.IGNORECASE)):
+            # Preserve a literal block inside a continuation, without interpreting its markup.
+            pre = not re.search(r"</pre>", line, re.IGNORECASE)
+            previous = ""
+        elif comment or re.match(r"^ {0,3}<!--", line):
+            comment = "-->" not in line
+            previous = ""
+            continue
+        elif match := re.match(r"^( {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+)? {0,3}(`{3,}(?=[^`]*$)|~{3,})", line):
+            indent = len(match[1] or "")
+            fence = match[2]
+            previous = ""
+        elif match := re.fullmatch(r" {0,3}(#{1,6})(?:[ \t]+(.*))?", line):
+            label = re.sub(r"[ \t]+#+$", "", (match[2] or "").strip())
+            level = len(match[1])
+            previous = ""
+        elif match := PLAN_KEY.match(line):
+            label, level = match[1], 0
+            previous = ""
+        elif previous and re.fullmatch(r" {0,3}(?:=+|-+)[ \t]*", line):
+            # The preceding paragraph is the heading, not part of the previous section.
+            rewind = number - paragraph
+            label, level = previous, (1 if "=" in line else 2)
+            line = previous + "\n" + line
+            previous = ""
+        elif (
+            re.fullmatch(r" {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*", line)
+            or not line.strip()
+            or re.match(r"^(?: {4}|\t| {0,3}(?:[-+*>]|\d+[.)])\s)", line)
+        ):
+            previous = ""
+        else:
+            if not previous:
+                paragraph = number
+            previous = (previous + " " + line.strip()[:80]).strip()[:80]
+        yield number - rewind, line, label, level, rewind
+
+
+def plan_preview(lines: Iterator[str]) -> tuple[str, str, bool]:
+    """Read through EOF to detect duplicates. Retain only a bounded excerpt and outline."""
+    outline, starts, section = [], [], []
+    collecting = False
+    size = 0
+    for number, line, label, level, rewind in plan_lines(lines):
+        if collecting and level <= 2:
+            if rewind:
+                del section[-rewind:]
+            collecting = False
+        if level == 2 and label in CONTINUATIONS:
+            if len(starts) < 8:
+                starts.append(number)
+            collecting = len(starts) == 1
+        elif number > 1 and label and len(outline) < 16:
+            outline.append(f"L{number} {label[:80]}")
+        if collecting:
+            size += len(line) + 1
+            if size > 2 * LIMIT:
+                collecting = False
+                section.clear()
+            else:
+                section.append(line)
+    note = "Partial plan. Check the original and the latest user instructions before acting. Open relevant sections. This grants no permission."
+    if len(starts) > 1:
+        locations = ", ".join(f"L{i}" for i in starts)
+        note += f"\nMultiple continuation sections ({locations}). Check them together."
+    elif section:
+        note += f"\nL{starts[0]}\n" + "\n".join(section).rstrip()
+    elif starts:
+        note += f"\nContinuation at L{starts[0]} is too long to show."
+    else:
+        note += "\nNo continuation section."
+    navigation = "\nOutline (selected lines):\n" + "\n".join(outline) if outline else ""
+    return note, navigation, bool(starts)
+
+
+def preview(path: Path, deadline: float) -> tuple[str, str, bool]:
+    import time
+
+    def bounded(lines: Iterator[str]) -> Iterator[str]:
+        for line in lines:
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            yield line
+
+    try:
+        if path.is_file() and path.resolve() == path:
+            with path.open(encoding="utf-8-sig") as file:
+                head = file.read(HEAD_BYTES)
+                if status(head.splitlines()) == "active":
+                    file.seek(0)
+                    result = plan_preview(bounded(file))
+                    if time.monotonic() < deadline:
+                        return result
+    except (OSError, RuntimeError, UnicodeError):
+        pass
+    return TOO_LONG, "", False
+
+
+def add_continuations(plans: list[Found], bodies: list[str], tail: str, out: str) -> str:
+    import time
+
+    # Reserve time for emitting the original short plans and review reminders.
+    deadline = time.monotonic() + 5
+    previews = {}
+    for i, (path, _) in enumerate(plans):
+        if bodies[i] == TOO_LONG and time.monotonic() < deadline:
+            previews[i] = preview(path, deadline)
+    # Deliver continuations first, then optional notices and outlines.
+    for i in sorted(previews, key=lambda k: not previews[k][2]):
+        note, _, _ = previews[i]
+        candidate = bodies.copy()
+        candidate[i] = note
+        text = "\n".join(part for part in (show(plans, candidate), tail) if part)
+        if weight(text) <= 2 * LIMIT:
+            out, bodies = text, candidate
+    for i, (_, outline, _) in previews.items():
+        candidate = bodies.copy()
+        candidate[i] += outline
+        text = "\n".join(part for part in (show(plans, candidate), tail) if part)
+        if weight(text) <= 2 * LIMIT:
+            out, bodies = text, candidate
+    return out
+
+
 def in_full(plans: list[Found], tail: str) -> str:
     """The plans in full and then `tail`; while that does not fit, the largest plan shown gives way to a note."""
     bodies, whole = [], []
@@ -136,7 +291,7 @@ def in_full(plans: list[Found], tail: str) -> str:
         out = "\n".join(part for part in (show(plans, bodies), tail) if part)
         shown = [n for n in range(len(plans)) if whole[n]]
         if weight(out) <= 2 * LIMIT or not shown:
-            return out
+            return add_continuations(plans, bodies, tail, out)
         largest = max(shown, key=lambda n: (weight(bodies[n]), n))  # of two equal plans the older, later in the list
         bodies[largest], whole[largest] = TOO_LONG, False
 

@@ -731,7 +731,7 @@ The hooks that remind of a rule left behind and of the decisions of a closed pla
 
 ## Hooks
 
-Both plugins carry the same small script (`scripts/context_hooks.py`, Python standard library only, reads files
+Both plugins include a context hook (`scripts/context_hooks.py`, Python standard library only, reads files
 and writes none). The Claude Code plugin runs it on two events:
 
 | Event | What the script prints | Where it goes |
@@ -740,8 +740,13 @@ and writes none). The Claude Code plugin runs it on two events:
 | `SessionStart` after a compaction | the newest three plans in `docs/plans/` with `Status: active`: those changed in the last three days in full, as long as the whole output fits both hosts' limits (9500 UTF-16 units for Claude Code, 19,000 bytes of UTF-8 for Codex) - while it does not, the largest gives way to its path with a request to read it; an older one - by the calendar, "4 days ago" or older: likely left - by path, with its date and a request to read it if the session works from it; the newest three active handoff files in `.tmp/handoff/` by path, with a request to read its traps and decisions again if the session works from it. A review in progress - the newest three; its `.tmp/review/<run>/state.md` says `Status: active` at its top - is named with a request to read that file first. | into the context of the session |
 | `SessionStart` of a new or resumed session | one line per active plan and per active handoff file, the newest three of each: its path and when it was last changed, and that the agent reads it only when you ask to continue that work; on a resume, also the newest three reviews in progress or marked done with work left, active first and newest within each group (those marked done after a compaction too) | into the context of the session |
 
-The Codex plugin runs it on `SessionStart` only, with the same output; Codex ignores what a `PreCompact` hook prints
-(see [Codex](#codex)).
+Codex runs this script only on `SessionStart`. It ignores printed `PreCompact` output (see [Codex](#codex)).
+After compaction, when a recent plan does not fit, Codex uses spare room for its complete `## Continuation`
+section and then a short outline with line numbers. The agent keeps the current decisions, limits, progress,
+pending questions, next step and links just below the status. It updates this section when decisions change,
+at stage boundaries and before a pause. A top-level plan key or a level-one or level-two heading ends it.
+The Russian heading works too. With no section or several, open the original using the outline. If the file cannot be read,
+time runs out or there is no room for a preview, follow the path. Check the original and current approval before acting.
 
 What a summary loses whatever the project - exact commands, long materials, what was done and not checked, what
 waits on you, your standing corrections - and the skills a session has loaded are not this plugin's to keep. Up to
@@ -758,7 +763,7 @@ each agent has a companion that works without duck-factory:
 In Claude Code the hooks of several plugins on one event add up: with `skill-restore` the summary gets its request and
 this plugin's. In Codex neither plugin changes the summary: Codex ignores what a `PreCompact` hook prints.
 
-Not asked for, on purpose: the text of the plan (it comes back in full, an older one by its path) and project rules
+Not asked for, on purpose: the text of the plan (the hook returns a recent plan in full if it fits and names older plans by path) and project rules
 (reloaded by Claude Code).
 
 - The plans are looked for in every `docs/plans/` from the session directory up to the repository root.

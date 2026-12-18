@@ -5,6 +5,13 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.13 - 2026-12-19
+
+- In Codex, `grill` keeps the next step, decisions and open questions near the top of a long plan.
+  After compaction the hook uses spare space for the complete `## Continuation` section and a short
+  outline with line numbers. If several sections conflict, the agent is asked to check the original.
+- The Claude Code plugin changed only its version number.
+
 ## 0.6.12 - 2026-12-18
 
 - `review` and `grill` call Codex through `codex exec` with duck-factory's `scripts/codex_task.py`, no longer through

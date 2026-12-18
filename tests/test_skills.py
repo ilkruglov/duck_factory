@@ -345,6 +345,232 @@ def git_init(path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(path)], check=True)
 
 
+def codex_context(root: Path, source: str = "compact") -> str:
+    hook = ROOT / "plugins/duck-factory-codex/scripts/context_hooks.py"
+    event = {"cwd": str(root), "hook_event_name": "SessionStart", "source": source}
+    result = subprocess.check_output([sys.executable, "-I", str(hook)], input=json.dumps(event).encode())
+    text = result.decode()
+    assert max(len(result), len(text.encode("utf-16-le"))) <= 19000
+    return text
+
+
+@pytest.mark.parametrize(
+    "heading", ["Continuation", "\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435"]
+)
+def test_codex_long_plan_shows_only_the_continuation_and_outline(tmp_path: Path, heading: str) -> None:
+    git_init(tmp_path)
+    current = "Decision A\n\nWait for B\nSee checks.md"
+    tail = f"## {heading}\n{current}\n\n## History\n" + "old decision\n" * 2500
+    tail += "\n~~~md\n## Continuation\nexample\n~~~\n## Verification\n"
+    path = plan(tmp_path, "long.md", "active", tail=tail)
+    shown = codex_context(tmp_path)
+    assert str(path) in shown and current in shown and "old decision" not in shown
+    assert "L12" in shown and "History" in shown and "Verification" in shown
+    assert "example" not in shown and "Check the original" in shown
+    for source in ("resume", "startup"):
+        assert current not in codex_context(tmp_path, source)
+    assert current not in run_hook(tmp_path).stdout  # Claude keeps the original policy
+
+
+@pytest.mark.parametrize("second", ["## Continuation", "##\tContinuation ##"])
+def test_codex_legacy_and_ambiguous_plans_do_not_guess_a_decision(tmp_path: Path, second: str) -> None:
+    git_init(tmp_path)
+    filler = "x" * 22000
+    plan(tmp_path, "old.md", "active", tail=f"```md\n## Continuation\nwrong\n```\n{filler}\n## Evidence\n")
+    plan(tmp_path, "dupe.md", "active", tail=f"## Continuation\nyes!\n## Details\n{filler}\n{second}\nno!\n")
+    s = codex_context(tmp_path)
+    assert "wrong" not in s and "yes!" not in s and "no!" not in s
+    assert "L11" in s and "Evidence" in s and "Multiple" in s
+    assert "L6" in s and "L10" in s and "open" in s.lower()
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "~~~md\n    ~~~\n## Continuation\nBAD\n~~~",
+        "<!--\n## Continuation\nBAD\n-->",
+    ],
+)
+def test_codex_ignores_sample_continuations(tmp_path: Path, sample: str) -> None:
+    git_init(tmp_path)
+    plan(tmp_path, "example.md", "active", tail="x" * 22000 + f"\n{sample}\n## Continuation\nCURRENT")
+    shown = codex_context(tmp_path)
+    assert "CURRENT" in shown and "BAD" not in shown and "Multiple" not in shown
+
+
+@pytest.mark.parametrize("heading", ["##", "Archive\n-------", "Archive\n======="])
+def test_codex_continuation_stops_before_archive(tmp_path: Path, heading: str) -> None:
+    git_init(tmp_path)
+    plan(tmp_path, "huge.md", "active", tail="x" * 22000 + f"\n## Continuation\nCURRENT\n\n{heading}\nOLD")
+    shown = codex_context(tmp_path)
+    assert "CURRENT" in shown and "OLD" not in shown
+
+
+def test_codex_checks_the_whole_plan_for_duplicates(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    path = plan(tmp_path, "huge.md", "active", tail="## Continuation\nCURRENT\n## History\n" + "row\n" * 270000)
+    assert "CURRENT" in codex_context(tmp_path)
+    with path.open("a", encoding="utf-8") as file:
+        file.write("```inline```\n## Continuation\nOLD\n")
+    shown = codex_context(tmp_path)
+    assert "Multiple" in shown and "OLD" not in shown and "CURRENT" not in shown
+
+
+def test_codex_inline_code_does_not_hide_a_duplicate(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    tail = "x" * 22000 + "\n## Continuation\nYES\n```inline```\n## Continuation\nNO"
+    plan(tmp_path, "inline.md", "active", tail=tail)
+    shown = codex_context(tmp_path)
+    assert "Multiple" in shown and "YES" not in shown and "NO" not in shown
+
+
+@pytest.mark.parametrize("first", ["## Continuation", "Continuation\n------------"])
+def test_codex_underlined_continuation_counts_as_a_section(tmp_path: Path, first: str) -> None:
+    git_init(tmp_path)
+    path = plan(tmp_path, "dupe.md", "active", tail="x" * 22000 + f"\n\n{first}\nYES\n")
+    assert "YES" in codex_context(tmp_path)
+    with path.open("a", encoding="utf-8") as file:
+        file.write("\nContinuation\n------------\nNO\n")
+    shown = codex_context(tmp_path)
+    assert "Multiple" in shown and "YES" not in shown and "NO" not in shown
+
+
+def test_codex_indented_comment_example_cannot_hide_a_duplicate(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    tail = "x" * 22000 + "\n## Continuation\nOLD\n\n    <!--\n\n## Continuation\nNEW\n"
+    plan(tmp_path, "inline.md", "active", tail=tail)
+    shown = codex_context(tmp_path)
+    assert "Multiple" in shown and "OLD" not in shown and "NEW" not in shown
+
+
+def test_codex_multiline_archive_title_belongs_to_the_outline(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    tail = "x" * 22000 + "\n## Continuation\nCURRENT\n\nArchive first line\nsecond\n---\nOLD"
+    plan(tmp_path, "inline.md", "active", tail=tail)
+    shown = codex_context(tmp_path)
+    section, _, outline = shown.partition("Outline (selected lines)")
+    assert "CURRENT" in section and "Archive" not in section and "OLD" not in shown
+    assert "L10 Archive first line second" in outline
+
+
+@pytest.mark.parametrize("start,end", [("- ~~~md", "  ~~~"), ("1. ```md", "   ```")])
+def test_codex_list_fence_keeps_wait_and_duplicate(tmp_path: Path, start: str, end: str) -> None:
+    git_init(tmp_path)
+    sample = f"{start}\n  ## Sample\n{end}"
+    path = plan(
+        tmp_path, "list.md", "active", tail=f"## Continuation\n- CURRENT\n{sample}\n- WAIT\nSource: " + "x" * 22000
+    )
+    assert "- WAIT" in codex_context(tmp_path)
+    with path.open("a", encoding="utf-8") as f:
+        f.write("\n## Continuation\n- NEW")
+    assert "Multiple" in codex_context(tmp_path)
+
+
+def test_codex_rule_and_pre_do_not_change_heading_identity(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    path = plan(
+        tmp_path, "hidden.md", "active", tail="<pre>\n## Continuation\nEXAMPLE\n</pre>\n\n## History\n" + "x" * 22000
+    )
+    assert "EXAMPLE" not in codex_context(tmp_path)
+    with path.open("a", encoding="utf-8") as f:
+        f.write("\n## Continuation\nOLD\nSource: a\n\n---\nContinuation\n---\nNEW")
+    out = codex_context(tmp_path)
+    assert "Multiple" in out and "OLD" not in out and "NEW" not in out
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "Not touching",
+        "\u0420\u0435\u0448\u0435\u043d\u0438\u044f",
+        "\u0426\u0435\u043b\u044c",
+        "\u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043f\u0440\u0438\u0451\u043c\u043a\u0438",
+    ],
+)
+def test_codex_prior_template_keys_end_the_section(tmp_path: Path, key: str) -> None:
+    git_init(tmp_path)
+    plan(tmp_path, "old.md", "active", tail=f"## Continuation\nKEEP\n{key}: " + "x" * 22000)
+    shown = codex_context(tmp_path)
+    assert "KEEP" in shown and f"L8 {key}" in shown
+
+
+def test_codex_preview_deadline_and_space_preserve_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = importlib.util.spec_from_file_location("codex_context_hook", CODEX.parent / "scripts/context_hooks.py")
+    assert spec and spec.loader
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    a = plan(tmp_path, "old.md", "active", tail="x" * 21000)
+    b = plan(tmp_path, "next.md", "active", tail="## Continuation\nWAIT\n## History\n" + "x" * 21000)
+    paths = [(a, 2.0), (b, 1.0)]
+    single = m.in_full(paths[::-1], "")
+    reserve = 9500 - len(single.split(f"--- {a}")[0]) - len(f"--- {a} ---\n{m.TOO_LONG}\n\n")
+    assert "WAIT" in m.in_full(paths, "t" * reserve)
+    tiny = plan(tmp_path, "tiny.md", "active", tail="KEEP")
+    ticks = iter([0, 60])
+    monkeypatch.setattr(time, "monotonic", lambda: next(ticks, 60))
+    out = m.in_full([(tiny, 3.0), *paths], "REVIEW")
+    assert "KEEP" in out and "REVIEW" in out and str(b) in out and "WAIT" not in out
+
+
+def test_codex_pre_keeps_the_whole_instruction(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    block = "<pre>\nWAIT\n## Example\n</pre>"
+    plan(tmp_path, "pre.md", "active", tail=f"## Continuation\n{block}\n## History\n" + "x" * 22000)
+    assert block in codex_context(tmp_path)
+
+
+@pytest.mark.parametrize("sample", ["- ~~~\n  code\n", "- ~~~\n  code\n\t~~~", "<pre>\n<!--\n</pre>"])
+def test_codex_example_end_cannot_hide_a_duplicate(tmp_path: Path, sample: str) -> None:
+    git_init(tmp_path)
+    tail = f"## Continuation\nOLD\nSource: x\n\n{sample}\n\n## Continuation\nNEW\nScope: " + "x" * 22000
+    plan(tmp_path, "two.md", "active", tail=tail)
+    shown = codex_context(tmp_path)
+    assert "Multiple" in shown and "OLD" not in shown and "NEW" not in shown
+
+
+def test_codex_deadline_during_short_scan_keeps_review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = importlib.util.spec_from_file_location("codex_context_hook", CODEX.parent / "scripts/context_hooks.py")
+    assert spec and spec.loader
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    p = plan(tmp_path, "big.md", "active", tail="## Continuation\nWAIT\n## History\n" + "x" * 22000)
+    ticks = iter([0, 0, 0, 11])
+    monkeypatch.setattr(time, "monotonic", lambda: next(ticks, 11))
+    result = m.in_full([(p, 1.0)], "REVIEW")
+    assert "REVIEW" in result and str(p) in result and "WAIT" not in result
+
+
+def test_both_context_notes_preserve_the_age_condition() -> None:
+    for filename, recent, older in (
+        ("README.md", "recent plan", "names older plans by path"),
+        (
+            "README.ru.md",
+            "\u043d\u0435\u0434\u0430\u0432\u043d\u0438\u0439 \u043f\u043b\u0430\u043d",
+            "\u0441\u0442\u0430\u0440\u044b\u0439 \u043d\u0430\u0437\u044b\u0432\u0430\u0435\u0442 \u043f\u043e \u043f\u0443\u0442\u0438",
+        ),
+    ):
+        note = (
+            words(ROOT / filename)
+            .split("skill-restore](https://github.com/ilkruglov/claude-skill-restore)")[-1]
+            .split("PreCompact", 1)[-1]
+        )
+        assert recent in note.split("docs/plans/")[0] and older in note.split("docs/plans/")[0]
+
+
+def test_codex_large_plan_preserves_other_context_and_never_slices_a_section(tmp_path: Path) -> None:
+    git_init(tmp_path)
+    brief = "token-" + "\u044f" * 1300 + "-end"
+    plan(tmp_path, "all.md", "active", tail=f"## Continuation\n{brief}\nDecisions:\n" + "archive\n" * 3000)
+    plan(tmp_path, "big.md", "active", tail="## Continuation\nNEVER-SLICE" + "a" * 24000)
+    short = plan(tmp_path, "tiny.md", "active", tail="preserve this")
+    review = tmp_path / ".tmp/review/one/state.md"
+    review.parent.mkdir(parents=True)
+    review.write_text("Status: active\n")
+    text = codex_context(tmp_path)
+    assert brief in text and "archive" not in text and "NEVER-SLICE" not in text
+    assert short.read_text() in text and str(review) in text and "big.md" in text
+
+
 def test_hook_prints_only_active_plans(tmp_path: Path) -> None:
     active = plan(tmp_path, "export.md", "active")
     plan(tmp_path, "old.md", "done")
@@ -1030,9 +1256,12 @@ def test_hooks_are_registered() -> None:
     assert set(hooks) == {"SessionStart", "PreCompact", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"}
 
 
-def test_the_codex_plugin_carries_the_same_context_script_and_no_pre_compact() -> None:
+def test_the_codex_plugin_carries_the_shared_context_logic_and_no_pre_compact() -> None:
     codex = ROOT / "plugins" / "duck-factory-codex"
-    assert (codex / "scripts" / "context_hooks.py").read_bytes() == HOOK.read_bytes()  # one script, two copies
+    script = (codex / "scripts" / "context_hooks.py").read_text(encoding="utf-8")
+    extra = script[script.index("# Codex only:") : script.index("def in_full(")]
+    shared = script.replace(extra, "").replace("return add_continuations(plans, bodies, tail, out)", "return out")
+    assert shared == HOOK.read_text(encoding="utf-8")
     hooks = json.loads((codex / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     assert "PreCompact" not in hooks  # Codex ignores what a PreCompact hook prints
     assert set(hooks) == {"SessionStart", "PreToolUse", "PostToolUse", "Stop"}  # the other scripts, tested with them

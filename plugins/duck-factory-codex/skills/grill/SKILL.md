@@ -3,7 +3,7 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 6800 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 7000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -287,6 +287,13 @@ Acceptance criteria:
 Write the `Status:` line in English, exactly as shown, right under the title, whatever the language of the plan: it marks the plan to re-read after a compaction or in a new session.
 Its values are `active`, `done` and `dropped`. A criterion that only a person can judge - how a text reads, how a
 picture looks, whether a setup is convenient - is checked by showing it to the user: name what you will show.
+
+For a long plan keep one short `## Continuation` section just after the status. Use bullets for current
+decisions and constraints, where work stopped, pending answers, the next step and links to the evidence.
+End it with the next plan key at the start of a line or a new level-two heading. Update it when a decision
+changes, at each completed stage and before a pause. Keep the history elsewhere in the plan. After compaction
+open the relevant original sections and check the latest user instructions. The section grants no permission.
+Verify the source and current approval before any irreversible action.
 
 ### Review of the plan by a fresh reader
 

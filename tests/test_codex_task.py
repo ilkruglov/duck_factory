@@ -120,7 +120,10 @@ def gone(pid: int) -> bool:
 
 def test_the_answer_comes_out_and_the_session_goes_to_the_archive(codex: dict[str, str], tmp_path: Path) -> None:
     prompt = tmp_path / "brief.md"
-    prompt.write_text("Проверь `git diff` и ответь по-русски.", encoding="utf-8")
+    prompt.write_text(
+        "\u041f\u0440\u043e\u0432\u0435\u0440\u044c `git diff` \u0438 \u043e\u0442\u0432\u0435\u0442\u044c \u043f\u043e-\u0440\u0443\u0441\u0441\u043a\u0438.",
+        encoding="utf-8",
+    )
     env = dict(codex, FAKE_EVENTS=json.dumps([started(), message("first I read the diff"), message("the answer")]))
 
     done = run(env, "900", "--effort", "medium", "--prompt-file", str(prompt), cwd=tmp_path)
@@ -140,7 +143,10 @@ def test_the_answer_comes_out_and_the_session_goes_to_the_archive(codex: dict[st
         'model_reasoning_effort="medium"',
         "-",
     ]
-    assert call["stdin"] == "Проверь `git diff` и ответь по-русски."
+    assert (
+        call["stdin"]
+        == "\u041f\u0440\u043e\u0432\u0435\u0440\u044c `git diff` \u0438 \u043e\u0442\u0432\u0435\u0442\u044c \u043f\u043e-\u0440\u0443\u0441\u0441\u043a\u0438."
+    )
     assert [entry["archive"] for entry in calls(env, "archive")] == [[SESSION]]
     assert f"Codex session {SESSION} moved to the archive" in done.stderr
 
@@ -316,7 +322,7 @@ class Closed(io.StringIO):
 def test_a_narrow_output_gets_the_answer_with_replaced_letters(
     module: ModuleType, monkeypatch: pytest.MonkeyPatch, codex: dict[str, str]
 ) -> None:
-    monkeypatch.setenv("FAKE_EVENTS", json.dumps([started(), message("Ответ: ok")]))
+    monkeypatch.setenv("FAKE_EVENTS", json.dumps([started(), message("\u041e\u0442\u0432\u0435\u0442: ok")]))
     raw = io.BytesIO()
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252", errors="strict"))
 
