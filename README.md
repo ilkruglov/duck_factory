@@ -298,10 +298,13 @@ tokens and so stay for the final review only ([Reviewers](BENCH.md#reviewers)).
 
 - **Built-in review**: Claude Code's `/code-review` at the tier's level. It also checks the diff against your
   `CLAUDE.md`.
-- **Codex**: a second opinion from another model, through the `codex@openai-codex` plugin, as a task with the brief
-  below for the whole change. From the normal tier its adversarial review runs alongside, with a focus taken from
-  the diff: silent failures, ordering and concurrency, the migration and its rollback, whether the tests would fail
-  without the change.
+- **Codex**: a second opinion from another model, through `codex exec`, as a task with the brief below for the whole
+  change. From the normal tier an adversarial review runs alongside: the same brief, which then asks Codex to prove
+  the change broken in the directions of a focus taken from the diff - silent failures, ordering and concurrency, the
+  migration and its rollback, whether the tests would fail without the change - and to reproduce each finding.
+  `scripts/codex_task.py` runs every task read-only, stops it at its limit with all it started, and moves its session
+  to Codex's archive when it ends, so reviews and plan checks leave no sessions in Codex's list (`codex unarchive
+  <id>` brings one back).
 - **Plan check**: what the plan asked for and is missing, what was done beyond the plan, which acceptance
   criteria nothing checks. It uses the plan `grill` wrote in this session, or one named in the handoff file or
   passed as an argument; with no plan it is skipped, and the report says so.
@@ -323,9 +326,8 @@ different steps, that disagree ([Final review](BENCH.md#final-review)).
   the code it tests. One group under 100 code lines or for 1-2 files, two under 500 lines, then one per three files
   rounded up, from two to four. Outside a final review the groups set the pairs of a repeat round and,
   without Codex, one more reviewer; Codex gets the brief for the whole change. In a
-  final review each group gets Codex (a `task` with the brief below) and a fresh Claude subagent with the same brief,
-  all in parallel, plus Codex's adversarial review with `--base`, which sees the commits only (before the first
-  commit, with `--scope working-tree`); the built-in
+  final review each group gets Codex (a task with the brief below) and a fresh Claude subagent with the same brief,
+  all in parallel, plus Codex's adversarial review of the whole change since the base; the built-in
   `/code-review` does not run then: it takes the whole uncommitted diff, not a group and not the commits since a base
   (with `max` it still runs, on the whole change). Briefs go to Codex as files (`--prompt-file`), never on the command
   line, where the shell would run their backticks. Each review keeps its briefs in a folder of its own, so that two
@@ -997,18 +999,15 @@ If a check fails, inspect the installed version and `/hooks` before proceeding. 
 ## Requirements
 
 - Claude Code with the built-in `/code-review`.
-- For the second opinion and the plan check: the `codex@openai-codex` plugin, logged in. Without it `review` works
-  with Claude only. Codex runs the model from its own configuration: `~/.codex/config.toml` and a trusted project's
-  `.codex/config.toml`; the skill sets the level of reasoning of each Codex reviewer: `high` at the enhanced tier,
-  `medium` elsewhere and in the repeat rounds and the simplification (the helper's adversarial review takes no level
-  and runs at the configured one; in the Codex version the adversarial pass is a sub-agent and gets its level;
-  [BENCH.md](BENCH.md#reviewers)).
+- For the second opinion and the plan check: the Codex CLI, `codex` on PATH, logged in; the Codex plugin of Claude
+  Code is not needed. Without `codex` `review` works with Claude only. Codex runs the model from its own
+  configuration: `~/.codex/config.toml` and a trusted project's `.codex/config.toml`; the skill sets the level of
+  reasoning of each Codex reviewer, the adversarial review included: `high` at the enhanced tier, `medium` elsewhere
+  and in the repeat rounds and the simplification ([BENCH.md](BENCH.md#reviewers)).
 - `python3` 3.12 or later on PATH: it runs the hooks.
-- `timeout` from coreutils (`gtimeout` on macOS): every Codex call runs under it.
-- On native Windows, Git for Windows: Claude Code then runs its commands in Git Bash, which has GNU `timeout`;
-  without it Claude Code uses PowerShell, where the Codex commands of `review` do not run
-  ([setup](https://code.claude.com/docs/en/setup)). The hooks need `python3` on PATH there too. In WSL everything
-  works as on Linux. Not checked on Windows.
+- On native Windows, Git for Windows: Claude Code then runs its commands in Git Bash; without it Claude Code uses
+  PowerShell, where the Codex commands of `review` do not run ([setup](https://code.claude.com/docs/en/setup)).
+  The hooks need `python3` on PATH there too. In WSL everything works as on Linux. Not checked on Windows.
 - Projects keep `.tmp/` in `.gitignore`: handoff files and reproduction scripts go there.
 
 ## Adjusting
@@ -1019,9 +1018,9 @@ The skills are plain Markdown; after an edit bump the version and reinstall, or 
   `scripts/review_measure.py`: `LIGHT_LINES`, `LIGHT_FILES`, `ENHANCED_FILES`; the limits on call sites stand in
   that table and in the last line the script prints.
 - **Codex model**: `model` in `~/.codex/config.toml`; the skills pass none. The level of the Codex reviewers:
-  `--effort` in the `task` commands of `skills/review/SKILL.md` and `reasoning_effort` in the Codex version; the
-  helper's adversarial review takes `model_reasoning_effort` of the configuration, and `grill`'s plan check takes the
-  level of the configuration in Claude Code, and in Codex the level Codex's configuration gives sub-agents.
+  `--effort` in the `codex_task.py` commands of `skills/review/SKILL.md` and `reasoning_effort` in the Codex version;
+  `grill`'s plan check takes the level of the configuration in Claude Code, and in Codex the level Codex's
+  configuration gives sub-agents.
 - **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.
 - **Critical paths** go under `Critical paths` in `CLAUDE.md` for Claude Code. For Codex use the active `AGENTS.override.md`, `AGENTS.md` or a file selected through `project_doc_fallback_filenames`.

@@ -85,8 +85,28 @@ Tokens are counted with cache reads, from Codex's session logs; without them a r
 and one bug behind. All 8 runs together - 16 reviews of one change each - found 15 of the 24. A run of the Codex brief
 found about twice as many important bugs as a run of the built-in review of Claude in the table above. In November the
 same brief on `gpt-6.2-astra` found 16 of the 24 in its one run, but the list was built from the November reports: a new
-run is matched against bugs the old runs named, and the new runs named more outside the list. The adversarial review was
-not measured: the plugin that runs it takes no level.
+run is matched against bugs the old runs named, and the new runs named more outside the list.
+
+The adversarial review was measured apart on 18 December 2026, on the same two changes and against the same list,
+matched by hand, two runs of each variant of `evals/reviewers.py`: the Codex plugin's own (`codex-adversarial`, at the
+level of the settings, `high`); its prompt and output schema, built by the plugin's code, through `codex exec` at
+`medium` (`codex-exec-adv-medium`); and the group brief with the sentence of the adversarial review
+(`codex-brief-adv-medium`; on the bench the sentence named the enhanced tier as its reason). The last one replaced the
+plugin's: the skills no longer need the plugin.
+
+| Adversarial review | Runs | Important bugs found, per run | Distinct ones over its runs | Beyond the brief at `medium` | Codex tokens per run | Minutes, the longer change |
+|---|---|---|---|---|---|---|
+| the plugin's, `high` | 2 | 9, 6 | 9 | 0 | not recorded | 4.8, 3.9 |
+| its prompt through `codex exec`, `medium` | 2 | 6, 5 | 6 | 0 | 1.4M | 1.9, 1.6 |
+| the brief with the sentence, `medium` | 2 | 9, 7 | 10 | 2 | 7.1M | 5.0, 4.5 |
+
+"Beyond the brief" counts the important bugs that none of the three runs of the brief at `medium` above found. The
+plugin does not record the tokens of its review. Tokens are counted with cache reads; without them a run took 0.19M and
+0.32M. The brief with the sentence found as many important bugs as the plugin's review, and two that the three runs of
+the brief at `medium` above had not: MPRIS commands that can run in reverse order, and an endless stream that retries
+forever; no run of the Codex brief had found the second. The plugin's prompt through `codex exec` read less - under two
+minutes a change - and found fewer; it ran at `medium` and the plugin at `high`, so the level and the way of running are
+not told apart. Two runs a variant: the two runs of the plugin's review differ by three bugs.
 
 ## Final review
 

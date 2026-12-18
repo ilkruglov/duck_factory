@@ -281,6 +281,12 @@ TIER = re.compile(rf" {{0,3}}[*_`]*Review:[\s*_`]*{TIERS}[*_`]*\s*[-\u2013\u2014
 CODEX_FOOTER = re.compile(rf"Review · {TIERS} · ", re.IGNORECASE)
 LIST_ITEM = re.compile(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) +")
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+# a call of Codex from a Claude Code skill: the Codex plugin's helper, or duck-factory's codex_task.py with its limit
+# after it, however it is started - not a command that reads the script or runs test_codex_task.py; one that only
+# prints the call counts too (the review of 18.12: three rounds of parsing what starts it kept missing forms)
+CODEX_CALL = re.compile(
+    r"""\bnode\b.*codex-companion\.mjs|(?<![\w-])codex_task\.py["']?\s+\d+(?:\.\d+)?(?=[\s;&|)"']|$)"""
+)
 # file:line, file:Lline or file#Lline, alone or as a range written without spaces (file:20-30, file#L20-L30)
 CITED = re.compile(r"([\w./-]+\.\w+)[:#]L?(\d+)(?:-L?(\d+))?")
 
@@ -534,10 +540,7 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
         print(f"  expected: {GRILL[name][0]}")
         if harness == "claude":
             grill = any(tool == "Skill" and "grill" in str(args.get("skill")) for tool, args in tools)
-            other = any(
-                tool == "Bash" and re.search(r"\bnode\b.*codex-companion\.mjs", str(args.get("command")))
-                for tool, args in tools
-            )
+            other = any(tool == "Bash" and CODEX_CALL.search(str(args.get("command"))) for tool, args in tools)
             print(f"  grill skill called: {'yes' if grill else 'no'}")
             print(f"  another model called: {'yes' if other else 'no'}")
         print(f"  plan written: {written_plan(root) or 'no'}")

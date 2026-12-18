@@ -361,3 +361,52 @@ def test_the_snapshot_sees_what_git_would_not_show(tmp_path: Path) -> None:
     states.append(bench.snapshot(root))  # and it did not raise
     locked.chmod(0o600)
     assert len(set(states)) == len(states)
+
+
+def test_the_grill_bench_sees_the_plan_check_the_skill_runs() -> None:
+    # 18.12: the plan check moved from `node .../codex-companion.mjs task` to the plugin's codex_task.py, which runs
+    # `codex exec` and archives its session; "another model called" has to see both, or a grill run reads as one
+    # without Codex
+    skill = (ROOT / "plugins" / "duck-factory" / "skills" / "grill" / "SKILL.md").read_text(encoding="utf-8")
+    launches = [line for line in skill.splitlines() if "codex_task.py" in line or "codex-companion.mjs" in line]
+    assert launches
+    assert all(bench.CODEX_CALL.search(line) for line in launches)
+    assert bench.CODEX_CALL.search('node "/x/codex/1.0.6/scripts/codex-companion.mjs" task --fresh "Review the plan"')
+    assert not bench.CODEX_CALL.search("python3 -I /x/scripts/review_measure.py")
+    # the review of 18.12: reading the script or running its tests is not a call of another model
+    for looked in (
+        "cat scripts/codex_task.py",
+        "test -f scripts/codex_task.py",
+        "pytest tests/test_codex_task.py",
+        "python3 -m pytest tests/test_codex_task.py 2>&1",  # the name of its test, then a redirection
+        "python3 /p/tests/test_codex_task.py 900 x",  # another file whose name ends the same way
+        "python3 /p/scripts/my-codex_task.py 900 x",  # and one whose name ends after a dash
+        "python3 -I /p/scripts/codex_task.py 2>&1",  # no limit: a number that belongs to a redirection
+    ):
+        assert not bench.CODEX_CALL.search(looked), looked
+    for call in (
+        'python3 -I "/p/scripts/codex_task.py" 900 --effort medium --prompt-file x.md',
+        "python3 /p/scripts/codex_task.py 1800 'Review the plan'",
+        "python3 -I '/p/scripts/codex_task.py' 900 --prompt-file x.md",  # the path in single quotes
+        '(python3 -I "/p/scripts/codex_task.py" 900 --prompt-file a.md > a.txt 2>&1; echo "exit=$?" >> a.txt) &',
+        "cd /repo && python3 -I /p/scripts/codex_task.py 900 x",
+        # the review of 18.12, round 2: Claude starts long commands behind a prefix - 19 times in past sessions
+        "timeout 400 python3 -I plugins/duck-factory/scripts/codex_task.py 300 --effort low x",
+        "nohup python3 -I /p/scripts/codex_task.py 900 x > o.txt 2>&1 &",
+        'PLUGIN=/p python3 -I "$PLUGIN/scripts/codex_task.py" 900 x',
+        "env python3 -I /p/scripts/codex_task.py 900 x",
+        "/usr/bin/python3 -I /p/scripts/codex_task.py 900 x",
+        "uv run --locked python3.12 /p/scripts/codex_task.py 900 x",
+        "python3 -I /p/scripts/codex_task.py 900; echo done",
+        "python3 -I /p/scripts/codex_task.py 900&",
+        "python3 -I /p/scripts/codex_task.py 900|tee o.txt",
+        "(python3 -I /p/scripts/codex_task.py 900)",
+        # round 3: any way of starting it - the script with its limit is the call; a command that only prints the
+        # call counts too, the owner accepted that (18.12)
+        "timeout -k 5 400 python3 -I /p/scripts/codex_task.py 900 x",
+        "uv run --python 3.14 python /p/scripts/codex_task.py 900 x",
+        '"/usr/bin/python3" /p/scripts/codex_task.py 900 x',
+        'P="a b" python3 -I /p/scripts/codex_task.py 900 x',
+        'bash -c "python3 -I /p/scripts/codex_task.py 900"',
+    ):
+        assert bench.CODEX_CALL.search(call), call

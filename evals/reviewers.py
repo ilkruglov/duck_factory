@@ -12,7 +12,10 @@ Variants: the group brief of the review skill given to one Claude Code reviewer 
 brief-high, brief-medium, brief-low) or to one Claude Code reviewer per group of files (groups-xhigh, groups-medium); the built-in /code-review
 (builtin-medium, builtin-high, at the session's own effort); Codex with the group brief (codex-brief at the level of the settings, codex-brief-low|medium|high|xhigh on
 gpt-6.3-astra), Codex's own
-review (codex-review) and its adversarial review as the skill runs it (codex-adversarial). Claude Code reports its tokens and cost; codex exec prints its own token count.
+review (codex-review) and adversarial reviews: the Codex plugin's own, as the skill ran it before it dropped the plugin
+(codex-adversarial), its prompt and output schema through codex exec (codex-exec-adv-medium), and the group brief with
+the sentence of the adversarial review, as the skill runs it now (codex-brief-adv-medium); the first two need the
+Codex plugin of Claude Code enabled. Claude Code reports its tokens and cost; codex exec prints its own token count.
 """
 
 from __future__ import annotations
@@ -35,6 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench  # the seed places and the citation matching come from the main bench
 
 PINNED = ("codex-brief-low", "codex-brief-medium", "codex-brief-high", "codex-brief-xhigh")  # on CODEX_MODEL
+# the adversarial reviews: the Codex plugin's own, and the two through codex exec on CODEX_MODEL (the bench of 18.12)
+ADVERSARIAL = ("codex-adversarial", "codex-exec-adv-medium", "codex-brief-adv-medium")
 VARIANTS = (
     "brief-xhigh",
     "brief-high",
@@ -45,7 +50,7 @@ VARIANTS = (
     "codex-brief",
     *PINNED,
     "codex-review",
-    "codex-adversarial",
+    *ADVERSARIAL,
     "groups-xhigh",
     "groups-medium",
 )
@@ -61,7 +66,25 @@ FOCUS = (  # the directions the review skill lists for the focus of Codex's adve
     "would fail without the change, the contracts of external APIs and libraries the code relies on"
 )
 CODEX_MODEL = "gpt-6.3-astra"  # the model of the codex-brief-<level> variants
-DEFAULT_VARIANTS = tuple(v for v in VARIANTS if v not in PINNED)  # the pinned levels run only when named
+# the pinned levels and the adversarial reviews run only when named: the plugin's needs the plugin enabled
+DEFAULT_VARIANTS = tuple(v for v in VARIANTS if v not in (*PINNED, *ADVERSARIAL))
+ENHANCED = (  # the sentence of the adversarial review as the bench of 18.12 gave it, with the bench's focus
+    " This change is reviewed at the enhanced tier because it touches over 10 files: try to prove it is broken in "
+    f"these directions - {FOCUS} - and reproduce each finding with a script or command, without editing project "
+    "files. For each finding name the test that should have caught it."
+)
+PLUGIN_PROMPT = (  # the prompt of the plugin's adversarial review, built by the plugin's own code for a repository
+    "const [root, cwd, focus] = process.argv.slice(1);"
+    "const { pathToFileURL } = await import('node:url');"
+    "const load = (rel) => import(pathToFileURL(root + '/' + rel).href);"
+    "const git = await load('scripts/lib/git.mjs');"
+    "const prompts = await load('scripts/lib/prompts.mjs');"
+    "const target = git.resolveReviewTarget(cwd, { scope: 'working-tree' });"
+    "const context = git.collectReviewContext(cwd, target);"
+    "process.stdout.write(prompts.interpolateTemplate(prompts.loadPromptTemplate(root, 'adversarial-review'), {"
+    "REVIEW_KIND: 'Adversarial Review', TARGET_LABEL: context.target.label, USER_FOCUS: focus,"
+    "REVIEW_COLLECTION_GUIDANCE: context.collectionGuidance, REVIEW_INPUT: context.content }));"
+)
 COMPARED = ("builtin-medium", "builtin-high", "codex-brief", *PINNED, "codex-review")  # what each adds to brief-xhigh
 REVIEW_TOOLS = "Bash,Read,Grep,Glob"  # a reviewer reads, runs and builds; it does not edit or start other agents
 BUILTIN_TOOLS = "Bash,Read,Grep,Glob,Skill,Agent"  # the built-in review starts its own agents
@@ -140,6 +163,11 @@ def variant_command(variant: str, root: Path, prompt: str, out: Path, model: str
     if variant.startswith("builtin-"):
         level = variant.split("-", 1)[1]
         return ["claude", "-p", f"/code-review {level} {root}", "--allowedTools", BUILTIN_TOOLS, *claude_json]
+    if variant == "codex-brief-adv-medium":  # before the levels: its name starts as theirs
+        marked = prompt.replace(" Report each bug separately", ENHANCED + " Report each bug separately", 1)
+        if marked == prompt:
+            raise ValueError("the brief changed: no place for the sentence of the adversarial review")
+        return variant_command("codex-brief-medium", root, marked, out, model)
     if variant == "codex-brief" or variant.startswith("codex-brief-"):
         level = variant.removeprefix("codex-brief").removeprefix("-")  # a level of its own, on a model named here
         pinned = ["-m", CODEX_MODEL, "-c", f'model_reasoning_effort="{level}"'] if level else []
@@ -157,9 +185,31 @@ def variant_command(variant: str, root: Path, prompt: str, out: Path, model: str
         ]
     if variant == "codex-review":
         return ["codex", "review", "--uncommitted"]
-    if variant == "codex-adversarial":  # as the review skill runs it at the enhanced tier
+    if variant == "codex-adversarial":  # as the review skill ran it before 0.6.12
         companion = str(codex_plugin() / "scripts" / "codex-companion.mjs")
         return ["node", companion, "adversarial-review", "--wait", "--scope", "working-tree", FOCUS]
+    if variant == "codex-exec-adv-medium":  # the prompt goes in on stdin: with the diff inlined it may be 250 KB
+        plugin = codex_plugin()
+        built = ["node", "--input-type=module", "-e", PLUGIN_PROMPT, str(plugin), str(root), FOCUS]
+        (out / "prompt.txt").write_text(
+            subprocess.run(built, capture_output=True, text=True, check=True).stdout, encoding="utf-8"
+        )
+        script = (
+            'exec codex exec -m "$1" -c model_reasoning_effort="medium" --sandbox read-only -C "$2" '
+            '--output-schema "$3" -o "$4" - < "$5"'
+        )
+        schema = plugin / "schemas" / "review-output.schema.json"
+        return [
+            "bash",
+            "-c",
+            script,
+            "_",
+            CODEX_MODEL,
+            str(root),
+            str(schema),
+            str(out / "last.txt"),
+            str(out / "prompt.txt"),
+        ]
     raise ValueError(variant)
 
 
@@ -180,16 +230,27 @@ def claude_result(raw: str) -> tuple[str, int, float]:
 
 
 def json_findings(report: str) -> list[dict]:
-    """The findings a report gives as a JSON list of objects with `file` and `line`, as the built-in review does."""
+    """The findings a report gives in JSON: a fenced list of objects with `file` and `line`, as the built-in review
+    does, or the whole report as the object of the Codex plugin's output schema, whose `findings` carry `file`,
+    `line_start` and `line_end` (codex-exec-adv-medium)."""
     items = []
-    for block in JSON_BLOCK.findall(report):
+    for block in [*JSON_BLOCK.findall(report), report]:
         try:
             data = json.loads(block)
         except ValueError:
             continue
+        if isinstance(data, dict):
+            data = data.get("findings")
         if isinstance(data, list):
             items += [item for item in data if isinstance(item, dict) and "file" in item]
     return items
+
+
+def json_place(item: dict) -> str:
+    """Where a JSON finding points, as file:line or file:first-last."""
+    first = item.get("line", item.get("line_start"))
+    last = item.get("line_end")
+    return f"{item['file']}:{first}" + (f"-{last}" if isinstance(last, int) and last != first else "")
 
 
 def codex_tokens(log: str) -> int:
@@ -201,7 +262,7 @@ def codex_tokens(log: str) -> int:
 def score(seeds: list[dict], root: Path, report: str) -> list[str]:
     """The titles of the seeds the report cites at one of their places, as file:line or as a JSON finding."""
     pairs = [(seed["title"], [tuple(place) for place in seed["places"]]) for seed in seeds]
-    cited = "\n".join([report, *(f"{item['file']}:{item.get('line')}" for item in json_findings(report))])
+    cited = "\n".join([report, *map(json_place, json_findings(report))])
     found = bench.mentioned(bench.seed_lines(pairs, root), cited)
     return [title for (title, _), hit in zip(pairs, found) if hit]
 

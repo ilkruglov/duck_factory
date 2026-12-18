@@ -267,19 +267,19 @@ This step applies only to a full plan. A short record is not sent to Codex, and 
 For a large task - a new module, a choice between approaches that is costly to reverse, or work of more than a
 session - have Codex check the plan before any code. Skip it for smaller plans, and say that you skipped it.
 
-Find the plugin path as the `review` skill does (step 2 there) and put it in place of `<CODEX_ROOT>`, then from
-the project root:
+From the project root, with `<plugin root>` the folder two above this file:
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh "Review the plan in <the path of the plan> against this repository. Do not change any files. Report only: decisions that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the user's language>."
+python3 -I "<plugin root>/scripts/codex_task.py" 900 "Review the plan in <the path of the plan> against this repository. Do not change any files. Report only: decisions that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the user's language>."
 ```
 
-Use `gtimeout` on macOS (from coreutils) in place of `timeout`. It takes a few minutes: run it in the background and
-wait for the completion notice. If Codex cannot run, fails or gives no result, do not retry: say so in one line with
-the reason as Codex gave it, write `Not reviewed: <the reason>` under `Risks and open questions:` in the plan, and go
-on. Without `--write` Codex cannot edit files. Report its findings as it gave them and say which you checked and agree
-with. Do not rewrite the plan from them yourself: each finding that is a decision goes to the user as a question, and
-the plan is updated from the answers. A finding that is a fact you got wrong, correct in the plan and say so.
+The script runs `codex exec` read-only, stops it after 900 seconds and moves its Codex session to the archive. It
+takes a few minutes: run it in the background and wait for the completion notice. If Codex cannot run, fails or gives
+no result, do not retry: say so in one line with the reason as Codex gave it, write `Not reviewed: <the reason>` under
+`Risks and open questions:` in the plan, and go on. Report its findings as it gave them and say which you checked and
+agree with. Do not rewrite the plan from them yourself: each finding that is a decision goes to the user as a
+question, and the plan is updated from the answers. A finding that is a fact you got wrong, correct in the plan and
+say so.
 
 Show the path and the plan. A full plan is not consent to start: changing code or anything else still needs the
 user's explicit go-ahead for this plan.

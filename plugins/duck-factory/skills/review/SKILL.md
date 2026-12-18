@@ -45,8 +45,7 @@ again; a file you take out neither counts nor touches a critical path. It counts
   its whole name - a table the pipeline reads, a fixture, a schema, a prompt - counts line for line, and its bugs are
   bugs: a wrong value there breaks the program like a wrong line of code.
 - **No commit yet.** In a repository before its first commit every file is new and the base is the empty tree: use the
-  base the script prints wherever a command below says `HEAD` or `<base>`, the script's own `--base` included. Codex's
-  adversarial review needs a commit: there it runs with `--scope working-tree` in a final review too.
+  base the script prints wherever a command below says `HEAD` or `<base>`, the script's own `--base` included.
 
 The rest needs judgement and stays with you; the higher tier wins:
 
@@ -140,41 +139,32 @@ the reviewers in "Reviewers per group" and Codex's adversarial review.
 **Built-in review.** Skill tool, skill `code-review`, args `<level> <absolute path of the repository root>`, the level
 from the tier table, or `max` when the user asked for it. Never with `--fix`.
 
-**Codex.** Find the plugin (the path changes with its version):
+**Codex.** Every Codex task runs through `codex_task.py` in duck-factory's `scripts/`, the `<plugin root>` of step 1:
+it runs `codex exec` read-only on the brief, prints Codex's answer and moves its Codex session to the archive. Its
+first argument is the limit: 1800 seconds for `codex.md` and `adversarial.md` - on a large change they take longer
+than 15 minutes - and 900 for the rest. A task past its limit is stopped with all it started, exit code 124: a reviewer that gave no result
+("When Codex is not available" says what follows).
 
-```bash
-claude plugin list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).find(x=>x.id==="codex@openai-codex"&&x.enabled);if(!p){console.error("codex@openai-codex is not enabled here");process.exit(1)}process.stdout.write(p.installPath)})'
-```
-
-It prints the plugin's path. Shell variables do not survive between Bash calls: put that path in place of
-`<CODEX_ROOT>` into every command below. Every Codex command runs under `timeout 900` (15 minutes; `gtimeout` from
-coreutils on macOS), and the task with the brief for the whole change under `timeout 1800`: on a large change it
-takes longer than 15 minutes. When it ends by the timeout, the Codex job may still run behind the helper: find it with
-`codex-companion.mjs status` and stop it with `codex-companion.mjs cancel <job-id>`: it is then a reviewer that gave
-no result ("When Codex is not available" says what follows).
-
-From the repository root, in the background (`run_in_background: true`):
+From the repository root, in the background (`run_in_background: true`), each brief written to its file in
+`.tmp/review/<run>/` (never put it into the command line: it has backticks, and the shell would run them):
 
 - every tier, outside a final review: the group brief below for the whole change - all its files are the reviewer's
-  part - written to `.tmp/review/<run>/codex.md` (never put it into the command line: it has backticks, and the shell
-  would run them):
-  `timeout 1800 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/codex.md`
-- normal and enhanced, and alongside it: `timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" adversarial-review --wait --scope working-tree '<focus>'`;
-  in a final review `adversarial-review --wait --base <base> '<focus>'`, which sees only the commits since the base:
-  say so when the change has uncommitted files. With no commit yet it stays `--scope working-tree`.
-  The focus names what this diff puts at risk, from its content: error handling and silent failures, concurrency
-  and ordering, the migration and its rollback, whether the tests would fail without the change, the contracts of
-  external APIs and libraries the code relies on.
-  The focus goes in single quotes, with no single quote, backtick or `$` inside it.
+  part - in `codex.md`:
+  `python3 -I "<plugin root>/scripts/codex_task.py" 1800 --effort <codex-level> --prompt-file .tmp/review/<run>/codex.md`
+- normal and enhanced, alongside it, the adversarial review - in a final review, for the whole change since the base:
+  the same brief with its bracketed sentence, in `adversarial.md`:
+  `python3 -I "<plugin root>/scripts/codex_task.py" 1800 --effort <codex-level> --prompt-file .tmp/review/<run>/adversarial.md`
+  The focus names what this diff puts at risk, from its content: error handling and silent failures, concurrency and
+  ordering, the migration and its rollback, whether the tests would fail without the change, the contracts of external
+  APIs and libraries the code relies on.
 
 Codex runs the model from its own configuration (`~/.codex/config.toml` and a trusted project's `.codex/config.toml`);
 do not pass a model. The level of reasoning is set by the command: `<codex-level>` is `high` at the enhanced tier - in a final
 review, when the table puts the whole change there - and `medium` at every other, and the repeat rounds and the
 simplification run at `medium` - on the benchmark `medium` found as many important bugs as `high` and `xhigh` for two
-fifths of the tokens of `high` and a third of those of `xhigh`, while the level of the configuration may be any. The
-adversarial review takes no level: it runs at the level of Codex's configuration. Its output ends with a `# Codex
-Adversarial Review` block. Outside a final review both cover every uncommitted file, including changes that are not
-yours: say so when such files are in `git status`.
+fifths of the tokens of `high` and a third of those of `xhigh`, while the level of the configuration may be any.
+Outside a final review both cover every uncommitted file, including changes that are not yours: say so when such files
+are in `git status`.
 
 **Waiting for Codex.** A Codex command is a background call of its own. Several tasks of one round may share one
 background call: each is started with `&` and writes its output and then its exit code into a file of its own in
@@ -186,8 +176,8 @@ own notice. Write the briefs before the call. Never wait in a loop over `pgrep`,
 own command line and never ends, and nobody learns that the reviewers are done.
 
 ```bash
-(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
-(timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-2.md > .tmp/review/<run>/repeat-<round>-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-2-out.txt) &
+(python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
+(python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-2.md > .tmp/review/<run>/repeat-<round>-2-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-2-out.txt) &
 wait
 ```
 
@@ -196,7 +186,7 @@ them in one message. Codex: write the brief to `.tmp/review/<run>/group-<number>
 backticks, and the shell would run them - and run in the background (several such tasks run in parallel):
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/group-<number>.md
+python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort <codex-level> --prompt-file .tmp/review/<run>/group-<number>.md
 ```
 
 Claude: a Claude subagent with a fresh context (Agent tool, `general-purpose`) with the same brief. The built-in
@@ -213,9 +203,9 @@ upstream, not since the base, so say in the report when the two differ.
 > every new or changed type, value, message or command that crosses a function or module boundary, find the code that
 > consumes it - often outside the change - and check that it handles it rather than dropping it. Check the code
 > against the contracts of the external APIs, operating-system calls and libraries it relies on, from their
-> documentation or source. `<At the enhanced tier: This change is reviewed at the enhanced tier because <the reason
-> from the tier line>: try to prove it is broken in these directions - <focus> - and reproduce each finding with a
-> script or command, without editing project files. For each finding name the test that should have caught it.>` If
+> documentation or source. `<In the adversarial review, and per group in a final review at the enhanced tier: Try to
+> prove this change is broken in these directions - <focus> - and reproduce each finding with a script or command,
+> without editing project files. For each finding name the test that should have caught it.>` If
 > you cannot do this as written - a file is missing, a command fails, a tool you need is not there - say so in the
 > first line of your answer. Report each bug separately: what breaks and on what input, file:line, and how you
 > verified it. Number the findings. Answer in <the user's language>.
@@ -229,7 +219,7 @@ questions at the end of the report (step 4). On yes, write the brief below to `.
 it in the background:
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/security.md
+python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort <codex-level> --prompt-file .tmp/review/<run>/security.md
 ```
 
 > Look for security vulnerabilities in the changes in the repository at `<path>` since `<base>` (`git diff <base>`
@@ -255,7 +245,7 @@ one by its date. No such plan, or several and none named: skip the check and say
 Write this brief to `.tmp/review/<run>/plan-check.md` and run in the background:
 
 ```bash
-timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/plan-check.md
+python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort <codex-level> --prompt-file .tmp/review/<run>/plan-check.md
 ```
 
 > Compare the uncommitted changes (in a final review: the changes since `<base>`) in the repository at `<path>` with
@@ -268,7 +258,7 @@ timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effor
 
 ### When Codex is not available
 
-A limit, no login, a model error or `[codex] Turn failed.`: do not retry and never switch the model. Say it in one line with the reason as Codex gave it, and for the rest of this session review
+A limit, no login, a model error or a `[codex] Turn failed` line: do not retry and never switch the model. Say it in one line with the reason as Codex gave it, and for the rest of this session review
 with Claude only:
 
 - at the light tier the built-in review goes one level up, `low` to `medium`; the other tiers keep theirs;
@@ -278,7 +268,7 @@ with Claude only:
 - the plan check and the security pass are done by a subagent with a fresh context and the same brief;
 - do not call Codex again in this session unless the user says it is back.
 
-If the Codex plugin is not enabled in this project, that is the same case.
+No `codex` command - the script says so and exits with 127 - is the same case.
 
 **A reviewer that gave no result** for another reason than those above - it died, or gave nothing in its time limit and
 was stopped - has checked nothing: that is not a clean pass, and alone it does not make Codex unavailable. Start it once
@@ -363,7 +353,7 @@ security pass, are fixed after the user has seen them and said yes. In this orde
    `.tmp/review/<run>/repeat-<round>-<group number>.md` and run it in the background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-<group number>.md
+   python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-<group number>.md
    ```
 
    Without Codex, the subagent alone. Drop findings the previous round already reported and the user already decided
@@ -436,7 +426,7 @@ steps, once for the whole work:
    behaviour stays the same. Number them. Answer in <the user's language>." Run it in the background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify-find.md
+   python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort medium --prompt-file .tmp/review/<run>/simplify-find.md
    ```
 
    Wait for Codex's list before you edit: your edits would move its line numbers. From Codex's list drop taste - a
@@ -451,7 +441,7 @@ steps, once for the whole work:
    background:
 
    ```bash
-   timeout 900 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify.md
+   python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort medium --prompt-file .tmp/review/<run>/simplify.md
    ```
 
 The repeat brief:

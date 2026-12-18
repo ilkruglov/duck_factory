@@ -5,6 +5,22 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.12 - 2026-12-18
+
+- `review` and `grill` call Codex through `codex exec` with duck-factory's `scripts/codex_task.py`, no longer through
+  the Codex plugin of Claude Code: the plugin is not needed, and neither is `timeout` or `gtimeout`. The script runs
+  each task read-only, stops it at its limit with all it started (exit code 124; 127 when there is no `codex`), and
+  moves its session to Codex's archive as soon as it ends, so reviews and plan checks no longer pile up in Codex's
+  list - the plugin had left 683 sessions there by 18 December. `codex unarchive <id>` brings one back.
+- The adversarial review of the normal and enhanced tiers is now the review's own brief with one more sentence: prove
+  the change broken in the directions of the focus and reproduce each finding. It runs at the tier's level and, in a
+  final review, over the whole change since the base, uncommitted files included. On the bench of 18 December it
+  found 9 and 7 important bugs a run against 9 and 6 of the plugin's adversarial review, 10 distinct against 9, two
+  of them found by no run of the brief alone.
+- The bench gained the two adversarial variants and scores the JSON report of the plugin's output schema; the grill
+  bench counts a plan check run through the script, however it is started.
+- The Codex plugin did not change apart from its version.
+
 ## 0.6.11 - 2026-12-17
 
 - In Claude Code the hook that asks about a rule left untouched after its code changed now sees code changed by a

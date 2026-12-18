@@ -1166,7 +1166,7 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
         line
         for path in CLAUDE.rglob("SKILL.md")
         for line in path.read_text(encoding="utf-8").splitlines()
-        if "codex-companion.mjs" in line
+        if "codex-companion.mjs" in line or "codex_task.py" in line
     ]
     assert launches
     for line in launches:  # the model comes from ~/.codex/config.toml
@@ -1175,8 +1175,8 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
     # third of their tokens; the owner kept `high` for the enhanced tier. The level of the settings was `xhigh`, and of a user who set
     # none, the catalogue's default: the skill names it. Only `review` sets it; grill's plan check is out of scope.
     review = (CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")
-    tasks = [line for line in review.splitlines() if "codex-companion.mjs" in line and " task " in line]
-    first = ("codex.md", "group-<number>.md", "security.md", "plan-check.md")
+    tasks = [line for line in review.splitlines() if "codex_task.py" in line and "--prompt-file" in line]
+    first = ("codex.md", "adversarial.md", "group-<number>.md", "security.md", "plan-check.md")
     later = (
         "repeat-<round>-1.md",
         "repeat-<round>-2.md",
@@ -1184,16 +1184,17 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
         "simplify-find.md",
         "simplify.md",
     )
+    names = set()
     for line in tasks:
         name = line.split(".tmp/review/<run>/")[1].split(".md")[0] + ".md"
+        names.add(name)
         level = "--effort <codex-level>" if name in first else "--effort medium" if name in later else None
-        assert level and f"task --fresh {level} --prompt-file" in line, line
-    assert {line.split(".tmp/review/<run>/")[1].split(".md")[0] + ".md" for line in tasks} == set(first) | set(later)
-    for line in review.splitlines():
-        if "adversarial-review" in line:  # the final review's form names no helper path on its line
-            assert "--effort" not in line, line  # the helper takes no level for it
-    for line in tasks:
+        assert level and re.search(rf'codex_task\.py" (900|1800) {level} --prompt-file', line), line
         assert line.count("--effort") == 1, line  # a second one would override the first
+    assert names == set(first) | set(later)
+    # 18.12: the adversarial review is the group brief with its sentence through codex_task.py, at the tier's level;
+    # the Codex plugin's own, which took no level, is gone with the plugin
+    assert "adversarial-review" not in review
     assert "for a third of the tokens" not in review
     assert "for a third of the tokens" not in words(CODEX / "review" / "SKILL.md")
     rule = " ".join(review.split())
@@ -1202,12 +1203,12 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
         "`<codex-level>` is `high` at the enhanced tier - in a final review, when the table puts the whole change there - and `medium` at every other"
         in rule
     )
-    assert "The adversarial review takes no level: it runs at the level of Codex's configuration" in rule
+    assert "takes no level" not in rule
     assert "reasoning_effort" not in words(CODEX / "grill" / "SKILL.md")  # its plan check takes the configured level
     grill = [
         line
         for line in (CLAUDE / "grill" / "SKILL.md").read_text(encoding="utf-8").splitlines()
-        if "codex-companion.mjs" in line
+        if "codex_task.py" in line
     ]
     assert grill and not any("--effort" in line for line in grill)
     codex = words(CODEX / "review" / "SKILL.md")
@@ -1234,9 +1235,10 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
         flat = words(ROOT / readme)
         english = readme == "README.md"
         assert (
-            "the skill sets the level of reasoning of each Codex reviewer: `high` at the enhanced tier, `medium` elsewhere"
+            "the skill sets the level of reasoning of each Codex reviewer, the adversarial review included: `high` at the"
+            " enhanced tier, `medium` elsewhere"
             if english
-            else "\u043d\u0430\u0432\u044b\u043a \u0441\u0430\u043c \u0437\u0430\u0434\u0430\u0451\u0442 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u0440\u0430\u0441\u0441\u0443\u0436\u0434\u0435\u043d\u0438\u044f \u043a\u0430\u0436\u0434\u043e\u043c\u0443 \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e\u0449\u0435\u043c\u0443 Codex: `high` \u043d\u0430 \u0443\u0441\u0438\u043b\u0435\u043d\u043d\u043e\u0439 \u0441\u0442\u0443\u043f\u0435\u043d\u0438, `medium` \u043d\u0430 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445"
+            else "\u043d\u0430\u0432\u044b\u043a \u0441\u0430\u043c \u0437\u0430\u0434\u0430\u0451\u0442 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u0440\u0430\u0441\u0441\u0443\u0436\u0434\u0435\u043d\u0438\u044f \u043a\u0430\u0436\u0434\u043e\u043c\u0443 \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e\u0449\u0435\u043c\u0443 Codex, \xab\u0430\u0434\u0432\u043e\u043a\u0430\u0442\u0443 \u0434\u044c\u044f\u0432\u043e\u043b\u0430\xbb \u0442\u043e\u0436\u0435: `high` \u043d\u0430 \u0443\u0441\u0438\u043b\u0435\u043d\u043d\u043e\u0439 \u0441\u0442\u0443\u043f\u0435\u043d\u0438, `medium` \u043d\u0430 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445"
         ) in flat, readme
 
 
@@ -1270,7 +1272,7 @@ def test_review_splits_a_large_change_into_groups_with_one_brief() -> None:
         assert "consumes it" in brief, skills  # the other side of a boundary, often outside the change
         assert "external APIs" in brief, skills  # the contracts the code relies on
     claude = words(CLAUDE / "review" / "SKILL.md")
-    assert "a Claude subagent" in claude and "task --fresh" in claude
+    assert "a Claude subagent" in claude and 'codex_task.py" 900 --effort' in claude
 
 
 def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_in_on_the_whole_change() -> None:
@@ -1293,19 +1295,28 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
     assert rows["enhanced"][:2] == ["`high`", "the group brief and adversarial, with a focus"]
     assert "adversarial since the base" in rows["final"][1]
     assert 'codex-companion.mjs" review' not in text  # Codex's own review found 10 of 22 important bugs, our brief 15
+    # 18.12: the adversarial review is our brief with its sentence; on the bench it found as many important bugs as the
+    # Codex plugin's (9 and 7 a run against 9 and 6) and two the brief alone had not
+    assert "adversarial-review" not in text and "sees only the commits" not in text
+    adversarial = between(text, "normal and enhanced, alongside it, the adversarial review", "Codex runs the model")
+    assert "the same brief with its bracketed sentence, in `adversarial.md`" in adversarial
+    assert "for the whole change since the base" in adversarial  # a final review: the brief takes uncommitted files too
     assert (
-        "adversarial-review --wait --scope working-tree" in text and "adversarial-review --wait --base <base>" in text
+        'python3 -I "<plugin root>/scripts/codex_task.py" 1800 --effort <codex-level> --prompt-file'
+        " .tmp/review/<run>/adversarial.md" in adversarial
     )
-    assert "sees only the commits" in text  # --base compares base...HEAD (lib/git.mjs of the Codex plugin)
+    assert "<In the adversarial review, and per group in a final review at the enhanced tier: Try to" in text
     per_group = between(text, "**Reviewers per group**", "> Review the changes")
     assert "final review" in per_group
     without = between(text, "### When Codex is not available", "## 3.")
     assert "one Claude subagent with a fresh context and the group brief for the whole change" in without
+    # 18.12: `codex exec` exits with 1 when its turn fails, so 1 cannot mean that there is no `codex`
+    assert "the script says so and exits with 127" in without
     repeat = between(text, "3. A **repeat**", "When a round leaves")
     assert 'effort `medium` (Agent tool, `effort: "medium"`)' in repeat
     # the brief for a whole large change took 11.8 and 15.1 minutes on the bench and was cut at 15 in a live run
     assert (
-        'timeout 1800 node "<CODEX_ROOT>/scripts/codex-companion.mjs" task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/codex.md'
+        'python3 -I "<plugin root>/scripts/codex_task.py" 1800 --effort <codex-level> --prompt-file .tmp/review/<run>/codex.md'
         in text
     )
     assert "its own brief" not in description(CLAUDE / "review" / "SKILL.md")  # read as Codex's own review
@@ -1363,11 +1374,8 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
             "`high` at the enhanced tier, `medium` elsewhere and in the repeat rounds and the simplification",
             "`high` \u043d\u0430 \u0443\u0441\u0438\u043b\u0435\u043d\u043d\u043e\u0439 \u0441\u0442\u0443\u043f\u0435\u043d\u0438, `medium` \u043d\u0430 \u043e\u0441\u0442\u0430\u043b\u044c\u043d\u044b\u0445, \u0432 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u044b\u0445 \u043a\u0440\u0443\u0433\u0430\u0445 \u0438 \u0432 \u0443\u043f\u0440\u043e\u0449\u0435\u043d\u0438\u0438",
         ), readme
-        assert says(
-            "the helper's adversarial review takes no level and runs at the configured one; in the Codex version the"
-            " adversarial pass is a sub-agent and gets its level",
-            "\u00ab\u0430\u0434\u0432\u043e\u043a\u0430\u0442 \u0434\u044c\u044f\u0432\u043e\u043b\u0430\u00bb \u0447\u0435\u0440\u0435\u0437 \u043f\u043e\u0441\u0440\u0435\u0434\u043d\u0438\u043a \u0443\u0440\u043e\u0432\u043d\u044f \u043d\u0435 \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 \u0438 \u0438\u0434\u0451\u0442 \u043d\u0430 \u043d\u0430\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u043e\u043c; \u0432 \u0432\u0435\u0440\u0441\u0438\u0438 \u0434\u043b\u044f Codex \u00ab\u0430\u0434\u0432\u043e\u043a\u0430\u0442\u00bb \u2014 \u0441\u0443\u0431\u0430\u0433\u0435\u043d\u0442 \u0438 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u043f\u043e\u043b\u0443\u0447\u0430\u0435\u0442",
-        ), readme
+        # 18.12: the helper is gone; its adversarial review, which took no level, with it
+        assert "the helper" not in flat and "\u043f\u043e\u0441\u0440\u0435\u0434\u043d\u0438\u043a" not in flat, readme
         assert says(
             "`grill`'s plan check takes the level of the configuration in Claude Code, and in Codex the level Codex's"
             " configuration gives sub-agents",
@@ -1377,12 +1385,7 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
         adjusting = between(
             flat, "**Codex model**" if english else "**\u041c\u043e\u0434\u0435\u043b\u044c Codex**", "**"
         )
-        helper = (
-            "the helper's adversarial review takes `model_reasoning_effort` of the configuration"
-            if english
-            else "\u00ab\u0430\u0434\u0432\u043e\u043a\u0430\u0442 \u0434\u044c\u044f\u0432\u043e\u043b\u0430\u00bb \u0447\u0435\u0440\u0435\u0437 \u043f\u043e\u0441\u0440\u0435\u0434\u043d\u0438\u043a \u0431\u0435\u0440\u0451\u0442 `model_reasoning_effort` \u0438\u0437 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438"
-        )
-        assert helper in adjusting, readme
+        assert "`codex_task.py`" in adjusting and "model_reasoning_effort" not in adjusting, readme
         log = words(ROOT / readme.replace("README", "CHANGELOG"))
         entry = between(log, "## 0.6.6", "## 0.6.5")
         assert says(
@@ -1484,7 +1487,7 @@ def test_review_fixes_from_the_first_review_in_groups() -> None:
     claude = words(CLAUDE / "review" / "SKILL.md")
     assert "--prompt-file" in claude  # a brief inside "..." would be run by the shell: it has backticks
     assert "15 minutes" in claude
-    assert "into every command" in claude  # a shell variable does not survive between Bash calls
+    assert "<CODEX_ROOT>" not in claude  # no plugin path to find: codex_task.py runs `codex exec`
     assert "at `max` on the whole change" in claude
 
 
@@ -1549,11 +1552,17 @@ def test_second_round_fixes_in_the_skills() -> None:
         assert "adding a delete command is reversible" in text, skills  # what a one-way door is not
         assert "the commit hash, not the word `HEAD`" in text, skills
     claude = words(CLAUDE / "review" / "SKILL.md")
-    assert "CODEX_ROOT=" not in claude  # the command prints the path, the agent puts it into every command
-    launch = 'node "<CODEX_ROOT>/scripts/codex-companion.mjs"'
-    limited = claude.count("timeout 900 " + launch) + claude.count("timeout 1800 " + launch)
-    assert claude.count(launch) == limited > 0  # every Codex command has its limit
-    assert "in single quotes" in claude  # the focus of an enhanced review: no backticks, no $
+    # 18.12: the Codex plugin saved the session of every task, and 683 of them stood in Codex's list next to the user's
+    # own; the skills now run every Codex task through codex_task.py, which runs `codex exec` and archives the session,
+    # with the limit as its first argument
+    task = 'python3 -I "<plugin root>/scripts/codex_task.py" '
+    for skill in CLAUDE.rglob("SKILL.md"):
+        text = words(skill)
+        assert "codex-companion" not in text and "claude plugin list" not in text, skill
+        assert "--fresh" not in text and "timeout 900" not in text, skill  # the script keeps the limit
+        assert all(re.match(r"(900|1800) ", rest) for rest in text.split(task)[1:]), skill
+    assert claude.count(task) == 10 and words(CLAUDE / "grill" / "SKILL.md").count(task) == 1
+    assert "in single quotes" not in claude  # the focus goes into the brief's file, not onto a command line
     assert "$CODEX_ROOT" not in words(CLAUDE / "grill" / "SKILL.md")
     assert "all the changed files" in words(CODEX / "review" / "SKILL.md")
 
@@ -1673,6 +1682,16 @@ TO_CODEX = (
         ),
     ),
     ("`Not touching:` section", "`Scope:` section"),
+    (  # Claude Code runs the adversarial review beside the brief from the normal tier; Codex, at the enhanced, instead
+        (
+            "<In the adversarial review, and per group in a final review at the enhanced tier: Try to prove this change"
+            " is broken in these directions"
+        ),
+        (
+            "<At the enhanced tier: This change is reviewed at the enhanced tier because <the reason from the tier"
+            " line>: try to prove it is broken in these directions"
+        ),
+    ),
 )
 
 
@@ -1694,7 +1713,8 @@ def test_readmes_cover_the_whole_review() -> None:
     for readme in ("README.md", "README.ru.md"):
         text = (ROOT / readme).read_text(encoding="utf-8")
         assert "Security paths" in text and "SECURITY.md" in text, readme
-        assert "gtimeout" in text, readme  # the timeout command the Codex calls need
+        assert "gtimeout" not in text, readme  # 18.12: codex_task.py keeps the limit, no `timeout` command is needed
+        assert "codex@openai-codex" not in text, readme  # the Codex plugin of Claude Code is no longer needed
     english = (ROOT / "README.md").read_text(encoding="utf-8")
     review_row = tool_rows(ROOT / "README.md")["`review`"]
     assert "final review" in review_row and "group" in review_row
@@ -1774,7 +1794,10 @@ def test_grill_takes_only_the_users_decisions_from_accepted_plans() -> None:
     assert "even when only one question is asked" in defaults and "into the explanation before the next" in defaults
     change = between(text, "When the user changes a decision during the work", "- A defect")
     assert "`Decisions:`" in change and "acceptance criteria" in change and "Taken by default" in change
-    assert "`gtimeout` on macOS" in between(text, "timeout 900 node", "Show the path")
+    check = between(text, "### Review of the plan by Codex", "Show the path")
+    assert 'python3 -I "<plugin root>/scripts/codex_task.py" 900 "Review the plan in' in check
+    assert "runs `codex exec` read-only" in check and "--write" not in check
+    assert "timeout" not in check.replace("900", "")  # the script keeps the limit: no `timeout` or `gtimeout` needed
 
 
 def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
@@ -1785,7 +1808,7 @@ def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
             (
                 "AskUserQuestion",
                 "is not available",
-                "task --fresh --effort <codex-level> --prompt-file .tmp/review/<run>/security.md",
+                "900 --effort <codex-level> --prompt-file .tmp/review/<run>/security.md",
             ),
         ),
         (CODEX, ('fork_turns="none"', "end of the report")),  # Offer it with the findings, before any repair.
@@ -1841,7 +1864,7 @@ def test_simplification_joins_a_fresh_list_with_the_agents_own_pass() -> None:
         assert dropped in codex, dropped  # what the agent drops from the sub-agent's list
     claude = between(words(CLAUDE / "review" / "SKILL.md"), "4. Simplify the change", "5. The project's tests")
     assert (
-        "task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify-find.md" in claude
+        "900 --effort medium --prompt-file .tmp/review/<run>/simplify-find.md" in claude
     )  # Codex lists, changes nothing
     assert "Do not change any files" in claude and "go through the diff yourself" in claude
     for dropped in ("taste", "changes behaviour", "code the change did not touch"):
@@ -2101,9 +2124,8 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
         assert "Answer in <the user's language>" in check, skills
     claude = words(CLAUDE / "review" / "SKILL.md")
     assert "repeat-<round>-<group number>.md" in claude and "repeat-<group number>.md" not in claude
-    # before the first commit `adversarial-review --base` has no commit to take
-    assert "there it runs with `--scope working-tree` in a final review too" in claude
-    assert "With no commit yet it stays `--scope working-tree`" in between(claude, "## 2.", "**Waiting for Codex.**")
+    # 18.12: the adversarial review is a brief that reads `git diff <base>`, the empty tree before the first commit
+    assert "--scope working-tree" not in claude
     for name in ("README.md", "README.ru.md"):
         adjusting = (ROOT / name).read_text(encoding="utf-8")
         assert "`LIGHT_LINES`, `LIGHT_FILES`, `ENHANCED_FILES`" in adjusting, name  # the thresholds live in the script
@@ -2170,12 +2192,7 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
             else "\u0430\u0433\u0435\u043d\u0442 \u0447\u0438\u0442\u0430\u0435\u0442 \u043e\u0431\u0430 \u0441\u043f\u0438\u0441\u043a\u0430 \u0438 \u043f\u0435\u0440\u0435\u0434\u0430\u0451\u0442 \u043f\u0443\u0442\u0438 \u0441\u043a\u0440\u0438\u043f\u0442\u0443"
         )
         assert told in " ".join(adjusting.split()), name  # the lists are written for people, in any form
-        first = (
-            "before the first commit, with `--scope working-tree`"
-            if name == "README.md"
-            else "\u0434\u043e \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u043a\u043e\u043c\u043c\u0438\u0442\u0430 \u2014 \u0441 `--scope working-tree`"
-        )
-        assert first in " ".join(adjusting.split()), name  # `--base` has no commit to take there
+        assert "--scope working-tree" not in adjusting, name  # 18.12: the adversarial review reads `git diff <base>`
     assert "whose whole change is whitespace is counted in full" in words(ROOT / "README.md")
     assert "the last line the script prints" in words(ROOT / "README.md")
     # `git diff -w` counts the `if`, and in a language with braces the closing line too
@@ -2262,7 +2279,7 @@ def test_a_repeat_checks_only_the_fixes_and_simplify_runs_once() -> None:
     repeat = between(fixes, "3. A **repeat**", "When a round leaves")
     assert "repeat-<round>-<group number>.md" in repeat and "in the background" in repeat  # one file per group
     assert (
-        "task --fresh --effort medium --prompt-file .tmp/review/<run>/simplify.md" in fixes
+        "900 --effort medium --prompt-file .tmp/review/<run>/simplify.md" in fixes
     )  # never the brief on the command line
     assert "a Claude subagent with a fresh context" in between(fixes, "5. The project's tests", "The repeat brief")
     assert "same reviewers per group" not in text  # no full review of every group after a fix

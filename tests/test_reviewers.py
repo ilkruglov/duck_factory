@@ -96,7 +96,7 @@ def test_the_brief_of_codex_runs_at_a_level_on_a_pinned_model(tmp_path: Path) ->
     assert not any(v.startswith("codex-brief-") for v in reviewers.DEFAULT_VARIANTS)
     assert set(reviewers.DEFAULT_VARIANTS) | {
         f"codex-brief-{level}" for level in ("low", "medium", "high", "xhigh")
-    } == set(reviewers.VARIANTS)
+    } | {"codex-adversarial", "codex-exec-adv-medium", "codex-brief-adv-medium"} == set(reviewers.VARIANTS)
     assert all(f"codex-brief-{level}" in reviewers.COMPARED for level in ("low", "medium", "high", "xhigh"))
 
 
@@ -153,6 +153,30 @@ def test_the_json_list_of_the_built_in_review_is_scored_and_counted(tmp_path: Pa
     repo = case_repo(tmp_path)
     seeds = [{"title": "x is unused", "places": [["src/audio/player.rs", "let x = 1"]]}]
     report = 'Summary.\n\n```json\n[\n  {"file": "src/audio/player.rs", "line": 2, "summary": "x"},\n  {"file": "src/ui/gui.rs", "line": 1, "summary": "y"}\n]\n```\n'
+    assert reviewers.score(seeds, repo, report) == ["x is unused"]
+    assert reviewers.count_findings(report) == 2
+
+
+def test_the_report_of_the_plugin_schema_is_scored_and_counted(tmp_path: Path) -> None:
+    # the review of 18.12: codex-exec-adv-medium answers with the object of the Codex plugin's output schema, with no
+    # fence and with line_start and line_end, and every run of it was scored as 0 findings
+    repo = case_repo(tmp_path)
+    seeds = [
+        {"title": "x is unused", "places": [["src/audio/player.rs", "let x = 1"]]},
+        {"title": "redraw gets zero", "places": [["src/ui/gui.rs", "redraw(0)"]]},
+    ]
+    finding = {"severity": "high", "title": "t", "body": "b", "confidence": 0.9, "recommendation": "r"}
+    report = json.dumps(
+        {
+            "verdict": "needs-attention",
+            "summary": "Two problems.",
+            "findings": [
+                {**finding, "file": "src/audio/player.rs", "line_start": 1, "line_end": 3},  # a range around line 2
+                {**finding, "file": "src/ui/gui.rs", "line_start": 1, "line_end": 1},
+            ],
+            "next_steps": [],
+        }
+    )
     assert reviewers.score(seeds, repo, report) == ["x is unused"]
     assert reviewers.count_findings(report) == 2
 
@@ -327,3 +351,40 @@ def test_the_adversarial_review_of_codex_runs_as_the_skill_runs_it(tmp_path: Pat
     skill = " ".join((ROOT / "plugins" / "duck-factory" / "skills" / "review" / "SKILL.md").read_text().split())
     assert argv[6] in skill  # the directions the skill names, not ones written with the seeds in mind
     assert not set("'`$") & set(argv[6])
+
+
+def test_the_adversarial_reviews_of_the_bench_of_18_12(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 18.12: the skill dropped the Codex plugin; its adversarial review was measured against two runs of codex exec
+    root, out = tmp_path / "repo", tmp_path / "out"
+    out.mkdir()
+    brief = reviewers.brief(root, "abc123", ["a.py"])
+    plain = reviewers.variant_command("codex-brief-medium", root, brief, out, model="opus")
+    marked = reviewers.variant_command("codex-brief-adv-medium", root, brief, out, model="opus")
+    assert marked[:-1] == plain[:-1]  # the same codex exec at medium on the pinned model, another prompt
+    assert marked[-1] == brief.replace(" Report each bug", reviewers.ENHANCED + " Report each bug", 1) != brief
+    assert reviewers.FOCUS in marked[-1] and "reproduce each finding" in marked[-1]
+    with pytest.raises(ValueError, match="no place"):
+        reviewers.variant_command("codex-brief-adv-medium", root, "BRIEF", out, model="opus")
+    assert {"codex-adversarial", "codex-exec-adv-medium", "codex-brief-adv-medium"}.isdisjoint(
+        reviewers.DEFAULT_VARIANTS
+    )  # the plugin's needs the plugin enabled; the rest run when named
+    monkeypatch.setattr(reviewers, "codex_plugin", lambda: Path("/plugins/codex/1.0.6"))
+    built: list[list[str]] = []
+
+    def node(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        built.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="THE PLUGIN'S PROMPT", stderr="")
+
+    monkeypatch.setattr(reviewers.subprocess, "run", node)
+    argv = reviewers.variant_command("codex-exec-adv-medium", root, brief, out, model="opus")
+    assert built[0][:3] == ["node", "--input-type=module", "-e"]
+    assert built[0][4:] == ["/plugins/codex/1.0.6", str(root), reviewers.FOCUS]
+    assert (out / "prompt.txt").read_text(encoding="utf-8") == "THE PLUGIN'S PROMPT"
+    assert argv[:2] == ["bash", "-c"] and "--output-schema" in argv[2] and "--sandbox read-only" in argv[2]
+    assert argv[4:] == [
+        "gpt-6.3-astra",
+        str(root),
+        "/plugins/codex/1.0.6/schemas/review-output.schema.json",
+        str(out / "last.txt"),
+        str(out / "prompt.txt"),
+    ]
