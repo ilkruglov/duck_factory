@@ -66,10 +66,11 @@ trust every hook of each plugin you installed after verifying it.
 Codex can ask again when the package changes, even if the commands stay the same.
 See [Updating Duck Factory in Codex](#updating-duck-factory-in-codex).
 
-When Codex can receive a reply during a turn, `grill` and `review` wait for it and continue in that turn.
-While you decide, the agent can do only authorized work independent of the answer. If the session cannot
-wait, the final message lists the questions still open. A timeout never grants approval. After compaction
-or resume, the agent checks pending decisions against your latest replies.
+When Codex can receive a reply during a turn, `grill` and `review` wait for it and continue in that turn; only a reply
+to the pending question that asks about it or says you do not follow ends the turn, with the answer. While you decide,
+the agent can do only authorized work independent of the answer. If the session cannot wait, the final message lists the
+questions still open, except after a question you asked back or an "I do not follow". A timeout never grants approval.
+After compaction or resume, the agent checks pending decisions against your latest replies.
 
 Lines for your `AGENTS.override.md` or `AGENTS.md`, so the skills run by themselves:
 
@@ -143,12 +144,16 @@ How a session goes:
    to four options, the recommended one first. The other options are told there and not in the explanation - under the
    question, where it comes in text - each named by what you get, with what you get and what you give up. A choice
    about how something looks or reads comes with a sample of each option, not a description. If you answer with a
-   question, the agent first answers it in text, says whether that changes its recommendation, and only then asks
-   again. After your answer the next explanation starts with one line - which topic is settled and roughly how many
-   decisions are left; the word "enough" settles the rest by the agent's recommendations, and the answers you gave
-   stand. A decision that comes up during the work, or a finding of a review that is a decision, is asked by the same
-   rules. With text-only delivery, the topics that do not hang on your answers come in one message, each question
-   under its explanation, numbered and worded so that "yes" accepts the recommendation.
+   question or say you do not follow, the agent answers it in text, says whether that changes its recommendation and
+   what a "yes" takes, and ends the turn with that answer: until your next message it asks nothing, and a turn that a
+   hook or a finished background task starts does not count as your message. Your next message is the choice: another
+   question or "I still do not follow" is answered the same way, and the question comes again only when your answer to
+   it leaves the choice unclear. After your answer the next explanation starts with one line - which topic is settled
+   and roughly how many decisions are left; the word "enough" settles the rest by the agent's recommendations, and the
+   answers you gave stand. A decision that comes up during the work, or a finding of a review that is a decision, is
+   asked by the same rules; when the same turn also reports work done, the report comes first and the explanation stands
+   apart from it, right above the question. With text-only delivery, the topics that do not hang on your answers come in
+   one message, each question under its explanation, numbered and worded so that "yes" accepts the recommendation.
 4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work
    without code it shows the short record itself, and your yes starts the work.
 5. **The plan** in `docs/plans/<slug>.md`. Whether that folder is in git is your project's choice: leave it tracked

@@ -5,6 +5,18 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.14 - 2026-12-22
+
+- `grill` and `review`: when you answer a question with a question of your own or say you do not follow, the agent
+  answers in text, says whether its recommendation changes and what a "yes" takes, and ends the turn with that answer.
+  Until your next message it asks nothing, and a turn that a hook or a background task starts does not count as your
+  message; this rule outranks the ones that put a question, a plan or a report at the end of a turn. It no longer asks
+  the same question again in that turn; another question or "I still do not follow" is answered the same way. In Codex,
+  of the replies that come during a turn, only such a reply to the pending question ends it. In real sessions since 6
+  December, after a question typed into the dialog the next dialog came with no text in 8 cases of 22.
+- `grill` and `review`: a question asked during the work no longer hides inside a report of the work: the report comes
+  first, the explanation apart from it, right above the question.
+
 ## 0.6.13 - 2026-12-19
 
 - In Codex, `grill` keeps the next step, decisions and open questions near the top of a long plan.

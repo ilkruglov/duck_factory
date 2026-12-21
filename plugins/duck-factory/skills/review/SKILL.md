@@ -462,18 +462,23 @@ After the third repeat round, when it too confirmed a bug, stop and ask before a
 approach, or accept what is left; say how many real bugs each round brought. Do not fix in circles.
 
 Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in five or six
-sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after
-a change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them,
-and what you did not check when the proposal rests on it. The other options go into the options - where the question
-is asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what
-stops breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the
-user answers with a question or says they do not follow, answer it or explain again in other words, in your reply
-text, say whether it changes your proposal, and only then ask again. A finding that is a decision is asked the same
-way; where nothing breaks, say in place of the failure what the change does differently from before. The other
-questions of this skill - the base of a final review, the security pass, whether to fix - stay as short as they are,
-in the same plain words. These are the `grill` skill's rules for a question to the user - its parts "The reader", "The
-explanation", "The question" and "When the user answers with a question"; when that skill is in your context, they
-hold in full.
+sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after a
+change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them, and
+what you did not check when the proposal rests on it. The other options go into the options - where the question is
+asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what stops
+breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the user
+answers any question of this skill with a question or says they do not follow, answer it or explain again in other words
+and with another example, in your reply text, say whether it changes your proposal and what a "yes" takes, and end the
+turn with that answer as the last thing you write: ask nothing more until their next message - a turn that a hook or a
+background task starts is no message of theirs. This outranks every other rule of this skill that would ask something in
+that turn or put a question or a report at its end. Their next message is the choice; one that asks again or says they
+still do not follow is answered the same way, and only one meant as an answer whose choice you cannot tell brings the
+question again. When the report and the question share a turn, the explanation stands after the report, apart from it,
+right above the question. A finding that is a decision is asked the same way; where nothing breaks, say in place of the
+failure what the change does differently from before. The other questions of this skill - the base of a final review,
+the security pass, whether to fix - stay as short as they are, in the same plain words. These are the `grill` skill's
+rules for a question to the user - its parts "The reader", "The explanation", "The question" and "When the user answers
+with a question"; when that skill is in your context, they hold in full.
 
 ## Rules
 

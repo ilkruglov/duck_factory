@@ -152,11 +152,15 @@ choice cannot be made from a description. After an answer, start the next explan
 is settled - named, not retold - roughly how many decisions are left, and that the word "enough" settles the rest by
 your recommendations.
 
-**When the user answers with a question.** An answer that asks something of its own, or says the user does not
-follow, is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to
-look - not in your reasoning, where the user does not see it, and not folded into the wording of the next question.
-When they did not follow, explain again in other words and with another example. Then say in one line whether this
-changes your recommendation, and only then ask the same question again.
+**When the user answers with a question.** An answer that asks something of its own, or says the user does not follow,
+is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to look - not in
+your reasoning, where the user does not see it, and not folded into the wording of the next question. When they did not
+follow, explain again in other words and with another example. Then say in one line whether this changes your
+recommendation and what a "yes" takes, and end the turn with that answer as the last thing you write: ask nothing more,
+this question or another, until their next message - a turn that a hook or a background task starts is no message of
+theirs. This outranks every other rule of this skill that would ask something in that turn or put a question, a plan or
+a report at its end. Their next message is the choice; one that asks again or says they still do not follow is answered
+the same way, and only for one meant as an answer whose choice you cannot tell, ask the same question again.
 
 Ask with the **AskUserQuestion** tool, never as a numbered list in text. If the tool is not available in this
 session (a headless run), ask in text by the same rules, the whole frontier in one message: each topic's questions
@@ -300,7 +304,9 @@ user's explicit go-ahead for this plan.
   a finding of a review that is a decision - is asked as in the interview: "The reader", "The explanation", "The
   question" and "When the user answers with a question" hold for it. When it is about a problem, say whether it
   happens on the user's setup today, only after a change they may never make, or that you could not tell, and what
-  would tell. By then the user is further from the details than they were in the interview.
+  would tell. When the same turn also reports work done, the report comes first, as its own rules have it, and the
+  explanation follows apart from it, right above the question: inside a report it is read as more of the report. By
+  then the user is further from the details than they were in the interview.
 - When the work is done, go through the acceptance criteria one by one in the report: the command or test you ran
   and its result, what you are showing the user to look at, or "not checked" with the reason.
 - When the user has accepted the result, change the plan's `Status: active` to `Status: done`; when the work is

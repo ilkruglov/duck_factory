@@ -2564,10 +2564,9 @@ def test_review_counts_no_asset_as_code() -> None:
 
 
 def test_grill_answers_a_question_of_the_user_before_asking_again() -> None:
-    # 03.12 in osinara, 4 times of 4: the owner answered the dialog with a question ("what are old photos?", "when did
-    # we write our proxy, and what for?") and got the same dialog back, the answer packed into the question or left in
-    # the agent's reasoning after a git log. On short replays the rule held 20 of 20; in the long session it was lost:
-    # the rule stands on its own, under its own name, and says where the answer goes.
+    # 03.12, 4 times of 4: the user answered the dialog with a question and got the same dialog back, the answer packed
+    # into the question or left in the agent's reasoning after a git log. On short replays the rule held 20 of 20; in
+    # the long session it was lost: the rule stands on its own, under its own name, and says where the answer goes.
     for skills in (CLAUDE, CODEX):
         raw = (skills / "grill" / "SKILL.md").read_text(encoding="utf-8")
         text = words(skills / "grill" / "SKILL.md")
@@ -2587,11 +2586,83 @@ def test_grill_answers_a_question_of_the_user_before_asking_again() -> None:
         assert longest <= 12, (skills, longest)
 
 
+def test_grill_ends_the_turn_after_answering_a_question_of_the_user() -> None:
+    # 21.12, a long session: the user typed "I do not follow" into the dialog twice; the agent explained once, then
+    # opened the same dialog twice with no text at all, the explanation moved into the question. The rule above was in
+    # the context, brought back after each of 8 compactions. In real sessions since 6 December, after a question typed
+    # into a dialog the next dialog came with no text in 8 cases of 22. The reviews of 21 and 22 December found the
+    # rule "end the turn" in conflict, place by place, with every rule that puts a question, a plan or a report at the
+    # end of a turn, and with a choice made together with a question: one rule that outranks them replaced the
+    # exceptions, and the texts are pinned whole, since a check of single phrases let reworded rules through.
+    rule = '**When the user answers with a question.** An answer that asks something of its own, or says the user does not follow, is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to look - not in your reasoning, where the user does not see it, and not folded into the wording of the next question. When they did not follow, explain again in other words and with another example. Then say in one line whether this changes your recommendation and what a "yes" takes, and end the turn with that answer as the last thing you write: ask nothing more, this question or another, until their next message - a turn that a hook or a background task starts is no message of theirs. This outranks every other rule of this skill that would ask something in that turn or put a question, a plan or a report at its end. Their next message is the choice; one that asks again or says they still do not follow is answered the same way, and only for one meant as an answer whose choice you cannot tell, ask the same question again.'
+    work = "When the same turn also reports work done, the report comes first, as its own rules have it, and the explanation follows apart from it, right above the question: inside a report it is read as more of the report."
+    review = 'When the user answers any question of this skill with a question or says they do not follow, answer it or explain again in other words and with another example, in your reply text, say whether it changes your proposal and what a "yes" takes, and end the turn with that answer as the last thing you write: ask nothing more until their next message - a turn that a hook or a background task starts is no message of theirs. This outranks every other rule of this skill that would ask something in that turn or put a question or a report at its end. Their next message is the choice; one that asks again or says they still do not follow is answered the same way, and only one meant as an answer whose choice you cannot tell brings the question again. When the report and the question share a turn, the explanation stands after the report, apart from it, right above the question.'
+    wait = "Apply the user's reply and continue in the same turn; only a reply to the pending question that asks about it or says they do not follow ends it, as {how} says."
+    gone = (
+        "except in a turn that answers a question the user asked back",
+        "none in a turn that answers a question the user asked back",
+        "meanwhile - except",
+        "with no choice in it",
+        "asks something besides",
+        "asks besides",
+        "A hook that continues the turn",
+        "each question by name",
+    )
+    for skills in (CLAUDE, CODEX):
+        grill = words(skills / "grill" / "SKILL.md")
+        end = "the same question again."
+        assert between(grill, "**When the user answers with a question.**", end) + end == rule, skills
+        assert work in grill, skills
+        assert review in words(skills / "review" / "SKILL.md"), skills
+        for skill in ("grill", "review"):
+            text = words(skills / skill / "SKILL.md")
+            for phrase in gone:
+                assert phrase not in text, (skills, skill, phrase)
+    ask = between(words(CODEX / "grill" / "SKILL.md"), "**How to ask.**", "**The way out.**")
+    assert wait.format(how='"When the user answers with a question"') in ask
+    waiting = between(
+        words(CODEX / "review" / "SKILL.md"), "After a successful asynchronous send", "Never infer approval"
+    )
+    assert wait.format(how="the end of step 5") in waiting
+    readme, readme_ru = words(ROOT / "README.md"), words(ROOT / "README.ru.md")
+    for phrase in (
+        'If you answer with a question or say you do not follow, the agent answers it in text, says whether that changes its recommendation and what a "yes" takes, and ends the turn with that answer: until your next message it asks nothing, and a turn that a hook or a finished background task starts does not count as your message. Your next message is the choice: another question or "I still do not follow" is answered the same way, and the question comes again only when your answer to it leaves the choice unclear.',
+        "When Codex can receive a reply during a turn, `grill` and `review` wait for it and continue in that turn; only a reply to the pending question that asks about it or says you do not follow ends the turn, with the answer.",
+        'If the session cannot wait, the final message lists the questions still open, except after a question you asked back or an "I do not follow".',
+        "the report comes first and the explanation stands apart from it, right above the question.",
+    ):
+        assert phrase in readme, phrase
+    for phrase in (
+        "\u0415\u0441\u043b\u0438 \u0442\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c \u0438\u043b\u0438 \u043d\u0430\u043f\u0438\u0441\u0430\u043b, \u0447\u0442\u043e \u043d\u0435 \u043f\u043e\u043d\u044f\u043b, \u0430\u0433\u0435\u043d\u0442 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u0442\u0435\u043a\u0441\u0442\u043e\u043c, \u0433\u043e\u0432\u043e\u0440\u0438\u0442, \u043c\u0435\u043d\u044f\u0435\u0442 \u043b\u0438 \u044d\u0442\u043e \u0435\u0433\u043e \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0430\u0446\u0438\u044e \u0438 \u0447\u0442\u043e \u043f\u0440\u0438\u043c\u0435\u0442 «\u0434\u0430», \u0438 \u0437\u0430\u043a\u0430\u043d\u0447\u0438\u0432\u0430\u0435\u0442 \u0445\u043e\u0434 \u044d\u0442\u0438\u043c \u043e\u0442\u0432\u0435\u0442\u043e\u043c: \u0434\u043e \u0442\u0432\u043e\u0435\u0433\u043e \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0433\u043e \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f \u043e\u043d \u043d\u0438 \u043e \u0447\u0451\u043c \u043d\u0435 \u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442, \u0430 \u0445\u043e\u0434, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u043d\u0430\u0447\u0430\u043b\u0438 \u0445\u0443\u043a \u0438\u043b\u0438 \u0437\u0430\u043a\u043e\u043d\u0447\u0438\u0432\u0448\u0430\u044f\u0441\u044f \u0444\u043e\u043d\u043e\u0432\u0430\u044f \u0437\u0430\u0434\u0430\u0447\u0430, \u0442\u0432\u043e\u0438\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c \u043d\u0435 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f. \u0412\u044b\u0431\u043e\u0440 — \u0442\u0432\u043e\u0451 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0435 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435: \u043d\u0430 \u043d\u043e\u0432\u044b\u0439 \u0432\u043e\u043f\u0440\u043e\u0441 \u0438\u043b\u0438 «\u0432\u0441\u0451 \u0440\u0430\u0432\u043d\u043e \u043d\u0435 \u043f\u043e\u043d\u044f\u043b» \u0430\u0433\u0435\u043d\u0442 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u0442\u0430\u043a \u0436\u0435, \u0430 \u0442\u043e\u0442 \u0436\u0435 \u0432\u043e\u043f\u0440\u043e\u0441 \u0437\u0430\u0434\u0430\u0451\u0442 \u0441\u043d\u043e\u0432\u0430, \u0442\u043e\u043b\u044c\u043a\u043e \u0435\u0441\u043b\u0438 \u0438\u0437 \u043e\u0442\u0432\u0435\u0442\u0430 \u043d\u0430 \u043d\u0435\u0433\u043e \u043d\u0435 \u044f\u0441\u043d\u043e, \u043a\u0430\u043a\u043e\u0439 \u0432\u044b\u0431\u043e\u0440 \u0441\u0434\u0435\u043b\u0430\u043d.",
+        "\u0415\u0441\u043b\u0438 Codex \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u0438\u043d\u044f\u0442\u044c \u043e\u0442\u0432\u0435\u0442 \u0432\u043e \u0432\u0440\u0435\u043c\u044f \u0440\u0430\u0431\u043e\u0442\u044b, `grill` \u0438 `review` \u0434\u043e\u0436\u0438\u0434\u0430\u044e\u0442\u0441\u044f \u0435\u0433\u043e \u0438 \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u044e\u0442 \u0432 \u0442\u043e\u043c \u0436\u0435 \u0445\u043e\u0434\u0435; \u0445\u043e\u0434 \u0437\u0430\u043a\u0430\u043d\u0447\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043d\u0430 \u043e\u0442\u0432\u0435\u0442\u0435 \u043d\u0430 \u043e\u0436\u0438\u0434\u0430\u0435\u043c\u044b\u0439 \u0432\u043e\u043f\u0440\u043e\u0441, \u0433\u0434\u0435 \u0442\u044b \u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0448\u044c \u043e \u043d\u0451\u043c \u0438\u043b\u0438 \u043f\u0438\u0448\u0435\u0448\u044c «\u043d\u0435 \u043f\u043e\u043d\u044f\u043b», — \u0430\u0433\u0435\u043d\u0442 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u0442\u0435\u043a\u0441\u0442\u043e\u043c.",
+        "\u0415\u0441\u043b\u0438 \u0436\u0434\u0430\u0442\u044c \u0432 \u0442\u0435\u043a\u0443\u0449\u0435\u043c \u0445\u043e\u0434\u0435 \u043d\u0435\u043b\u044c\u0437\u044f, \u0430\u0433\u0435\u043d\u0442 \u043e\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u0442 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0432 \u0438\u0442\u043e\u0433\u043e\u0432\u043e\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0438, \u043a\u0440\u043e\u043c\u0435 \u0445\u043e\u0434\u0430 \u0441 \u043e\u0442\u0432\u0435\u0442\u043e\u043c \u043d\u0430 \u0442\u0432\u043e\u0439 \u0432\u0441\u0442\u0440\u0435\u0447\u043d\u044b\u0439 \u0432\u043e\u043f\u0440\u043e\u0441 \u0438\u043b\u0438 «\u043d\u0435 \u043f\u043e\u043d\u044f\u043b».",
+        "\u0441\u043d\u0430\u0447\u0430\u043b\u0430 \u0438\u0434\u0451\u0442 \u043e\u0442\u0447\u0451\u0442, \u0430 \u043e\u0431\u044a\u044f\u0441\u043d\u0435\u043d\u0438\u0435 — \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e \u043e\u0442 \u043d\u0435\u0433\u043e, \u043f\u0440\u044f\u043c\u043e \u043d\u0430\u0434 \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c.",
+    ):
+        assert phrase in readme_ru, phrase
+    for text in (readme, readme_ru):
+        for phrase in gone + (
+            "only a message that is neither",
+            "\u043d\u0438 \u0442\u043e \u043d\u0438 \u0434\u0440\u0443\u0433\u043e\u0435",
+        ):
+            assert phrase not in text, phrase
+    for name, entry in (
+        (
+            "CHANGELOG.md",
+            '- `grill` and `review`: when you answer a question with a question of your own or say you do not follow, the agent answers in text, says whether its recommendation changes and what a "yes" takes, and ends the turn with that answer. Until your next message it asks nothing, and a turn that a hook or a background task starts does not count as your message; this rule outranks the ones that put a question, a plan or a report at the end of a turn. It no longer asks the same question again in that turn; another question or "I still do not follow" is answered the same way. In Codex, of the replies that come during a turn, only such a reply to the pending question ends it. In real sessions since 6 December, after a question typed into the dialog the next dialog came with no text in 8 cases of 22. - `grill` and `review`: a question asked during the work no longer hides inside a report of the work: the report comes first, the explanation apart from it, right above the question.',
+        ),
+        (
+            "CHANGELOG.ru.md",
+            "- `grill` \u0438 `review`: \u0435\u0441\u043b\u0438 \u0442\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u043d\u0430 \u0432\u043e\u043f\u0440\u043e\u0441 \u0441\u0432\u043e\u0438\u043c \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c \u0438\u043b\u0438 \u043d\u0430\u043f\u0438\u0441\u0430\u043b, \u0447\u0442\u043e \u043d\u0435 \u043f\u043e\u043d\u044f\u043b, \u0430\u0433\u0435\u043d\u0442 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u0442\u0435\u043a\u0441\u0442\u043e\u043c, \u0433\u043e\u0432\u043e\u0440\u0438\u0442, \u043c\u0435\u043d\u044f\u0435\u0442\u0441\u044f \u043b\u0438 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0430\u0446\u0438\u044f \u0438 \u0447\u0442\u043e \u043f\u0440\u0438\u043c\u0435\u0442 «\u0434\u0430», \u0438 \u0437\u0430\u043a\u0430\u043d\u0447\u0438\u0432\u0430\u0435\u0442 \u0445\u043e\u0434 \u044d\u0442\u0438\u043c \u043e\u0442\u0432\u0435\u0442\u043e\u043c. \u0414\u043e \u0442\u0432\u043e\u0435\u0433\u043e \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0433\u043e \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f \u043e\u043d \u043d\u0438 \u043e \u0447\u0451\u043c \u043d\u0435 \u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442, \u0430 \u0445\u043e\u0434, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u043d\u0430\u0447\u0430\u043b\u0438 \u0445\u0443\u043a \u0438\u043b\u0438 \u0444\u043e\u043d\u043e\u0432\u0430\u044f \u0437\u0430\u0434\u0430\u0447\u0430, \u0442\u0432\u043e\u0438\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c \u043d\u0435 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f; \u044d\u0442\u043e \u043f\u0440\u0430\u0432\u0438\u043b\u043e \u0441\u0438\u043b\u044c\u043d\u0435\u0435 \u0442\u0435\u0445, \u0447\u0442\u043e \u043a\u043b\u0430\u0434\u0443\u0442 \u0432 \u043a\u043e\u043d\u0435\u0446 \u0445\u043e\u0434\u0430 \u0432\u043e\u043f\u0440\u043e\u0441, \u043f\u043b\u0430\u043d \u0438\u043b\u0438 \u043e\u0442\u0447\u0451\u0442. \u0422\u043e\u0442 \u0436\u0435 \u0432\u043e\u043f\u0440\u043e\u0441 \u0432 \u044d\u0442\u043e\u043c \u0445\u043e\u0434\u0435 \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0437\u0430\u0434\u0430\u0451\u0442\u0441\u044f; \u043d\u0430 \u043d\u043e\u0432\u044b\u0439 \u0432\u043e\u043f\u0440\u043e\u0441 \u0438\u043b\u0438 «\u0432\u0441\u0451 \u0440\u0430\u0432\u043d\u043e \u043d\u0435 \u043f\u043e\u043d\u044f\u043b» \u0430\u0433\u0435\u043d\u0442 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u0442\u0430\u043a \u0436\u0435. \u0412 Codex \u0438\u0437 \u043e\u0442\u0432\u0435\u0442\u043e\u0432, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u043f\u0440\u0438\u0445\u043e\u0434\u044f\u0442 \u0432\u043e \u0432\u0440\u0435\u043c\u044f \u0445\u043e\u0434\u0430, \u0445\u043e\u0434 \u0437\u0430\u043a\u0430\u043d\u0447\u0438\u0432\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0442\u0430\u043a\u043e\u0439 \u043e\u0442\u0432\u0435\u0442 \u043d\u0430 \u0441\u0430\u043c \u043e\u0436\u0438\u0434\u0430\u0435\u043c\u044b\u0439 \u0432\u043e\u043f\u0440\u043e\u0441. \u0412 \u043d\u0430\u0441\u0442\u043e\u044f\u0449\u0438\u0445 \u0441\u0435\u0441\u0441\u0438\u044f\u0445 \u0441 6 \u0434\u0435\u043a\u0430\u0431\u0440\u044f \u043f\u043e\u0441\u043b\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u0430, \u0432\u043f\u0438\u0441\u0430\u043d\u043d\u043e\u0433\u043e \u0432 \u043e\u043a\u043d\u043e, \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0435 \u043e\u043a\u043d\u043e \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u043b\u043e \u0431\u0435\u0437 \u0442\u0435\u043a\u0441\u0442\u0430 \u0432 8 \u0441\u043b\u0443\u0447\u0430\u044f\u0445 \u0438\u0437 22. - `grill` \u0438 `review`: \u0432\u043e\u043f\u0440\u043e\u0441 \u0432\u043e \u0432\u0440\u0435\u043c\u044f \u0440\u0430\u0431\u043e\u0442\u044b \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u043f\u0440\u044f\u0447\u0435\u0442\u0441\u044f \u0432 \u043e\u0442\u0447\u0451\u0442 \u043e \u043d\u0435\u0439: \u0441\u043d\u0430\u0447\u0430\u043b\u0430 \u043e\u0442\u0447\u0451\u0442, \u043f\u043e\u0442\u043e\u043c \u043e\u0431\u044a\u044f\u0441\u043d\u0435\u043d\u0438\u0435 \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e \u043e\u0442 \u043d\u0435\u0433\u043e, \u043f\u0440\u044f\u043c\u043e \u043d\u0430\u0434 \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c.",
+        ),
+    ):
+        head = "## 0.6.14 - 2026-12-22"
+        assert between(words(ROOT / name), head, "## 0.6.13")[len(head) :].strip() == entry, name
+
+
 def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> None:
-    # 04.12 in osinara, after a review: "Pictures from tools on protocols other than Responses: on Chat Completions
-    # they go to the model as a base64 string. What do we do?" with no explanation. The owner: "which cases are
-    # these?", got the same dialog with the answer packed into the question, then: "will you tell me when this
-    # happens or not?". It never happened on his setup. The rules for a question lived only in the interview.
+    # 04.12, after a review: a question on a finding came with no explanation. The user asked which cases these were,
+    # got the same dialog with the answer packed into the question, then asked whether the agent would say when it
+    # happens. It never happened on the user's setup. The rules for a question lived only in the interview.
     parts = '"The reader", "The explanation", "The question" and "When the user answers with a question"'
     for skills in (CLAUDE, CODEX):
         grill = words(skills / "grill" / "SKILL.md")
@@ -2613,9 +2684,10 @@ def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> 
         assert "which inputs will keep failing, listed" in rule and "which behaviour goes away" in rule, skills
         assert "what you propose, what it costs them, and what you did not check" in rule, skills
         assert "where the question is asked in text, under the question" in rule, skills
-        steps = ("in your reply text", "say whether it changes your proposal", "only then ask again")
-        assert all(step in rule for step in steps), skills
-        assert [rule.index(step) for step in steps] == sorted(rule.index(step) for step in steps), skills
+        # 21.12: the rule for a question answered with a question is pinned whole in
+        # test_grill_ends_the_turn_after_answering_a_question_of_the_user
+        assert "When the user answers any question of this skill with a question" in rule, skills
+        assert "only then ask again" not in rule, skills
         assert "or says they do not follow" in rule and "explain again in other words" in rule, skills
         # the shape of a decision is not stretched over the short questions: the base, the security pass, the fix
         assert "A finding that is a decision is asked the same way" in rule, skills
@@ -2662,9 +2734,9 @@ def test_readme_and_changelog_promise_what_the_question_rules_say() -> None:
 
 
 def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
-    # 30.11 in osinara the questions came with no explanation: "how would I understand, if I do not understand what
-    # it is about! I do not need a summary, I need an explanation". Text rounds were "not convenient", an explanation
-    # inside the question a wall of text, and the explanations of a whole round scroll away from their questions.
+    # 30.11 the questions came with no explanation, and the user asked for an explanation, not a summary. Text rounds
+    # were inconvenient to answer, an explanation inside the question a wall of text, and the explanations of a whole
+    # round scroll away from their questions.
     for skills in (CLAUDE, CODEX):
         text = words(skills / "grill" / "SKILL.md")
         rule = between(text, "**One topic at a time.**", "**The way out.**")

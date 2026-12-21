@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Also use for commit requests on already reviewed work, including in a new session. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies findings by impact, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks for this skill by name. It only finds - fixes come after the user agrees. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a request to check changes) - then just review.
 ---
 
-Read this whole file before you act - about 10200 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
+Read this whole file before you act - about 10500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the report and the steps after the user agrees are in the second half.
 
 # Review
 
@@ -325,7 +325,8 @@ user the relevant findings before asking for approval. Save the pending decision
 After a successful asynchronous send, if the session supports mid-turn replies, wait in this turn.
 Do only authorized independent work. When idle, use an interruptible wait such as `clock.sleep`.
 A receipt or timeout is not an answer. Check for new input on wake and wait again if still pending.
-Respect stops and changes of scope. Apply the user's reply and continue in the same turn. Keep unanswered
+Respect stops and changes of scope. Apply the user's reply and continue in the same turn; only a reply to the
+pending question that asks about it or says they do not follow ends it, as the end of step 5 says. Keep unanswered
 items pending and do not resend a question still awaiting a reply.
 If waiting is unavailable or delivery fails, stop dependent work. When a question must go in text, keep the full
 report in the final message and append only unresolved questions. If a decision blocks the review itself, ask for it without inventing a report.
@@ -465,18 +466,23 @@ If no issue remains after the closing check, mark the review done immediately. A
 in the report. Do not start another simplification or request another round by default.
 
 Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in five or six
-sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after
-a change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them,
-and what you did not check when the proposal rests on it. The other options go into the options - where the question
-is asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what
-stops breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the
-user answers with a question or says they do not follow, answer it or explain again in other words, in your reply
-text, say whether it changes your proposal, and only then ask again. A finding that is a decision is asked the same
-way; where nothing breaks, say in place of the failure what the change does differently from before. The other
-questions of this skill - the base of a final review, the security pass, whether to fix - stay as short as they are,
-in the same plain words. These are the `grill` skill's rules for a question to the user - its parts "The reader", "The
-explanation", "The question" and "When the user answers with a question"; when that skill is in your context, they
-hold in full.
+sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after a
+change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them, and
+what you did not check when the proposal rests on it. The other options go into the options - where the question is
+asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what stops
+breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the user
+answers any question of this skill with a question or says they do not follow, answer it or explain again in other words
+and with another example, in your reply text, say whether it changes your proposal and what a "yes" takes, and end the
+turn with that answer as the last thing you write: ask nothing more until their next message - a turn that a hook or a
+background task starts is no message of theirs. This outranks every other rule of this skill that would ask something in
+that turn or put a question or a report at its end. Their next message is the choice; one that asks again or says they
+still do not follow is answered the same way, and only one meant as an answer whose choice you cannot tell brings the
+question again. When the report and the question share a turn, the explanation stands after the report, apart from it,
+right above the question. A finding that is a decision is asked the same way; where nothing breaks, say in place of the
+failure what the change does differently from before. The other questions of this skill - the base of a final review,
+the security pass, whether to fix - stay as short as they are, in the same plain words. These are the `grill` skill's
+rules for a question to the user - its parts "The reader", "The explanation", "The question" and "When the user answers
+with a question"; when that skill is in your context, they hold in full.
 
 ## Rules
 

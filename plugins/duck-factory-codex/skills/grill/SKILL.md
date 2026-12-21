@@ -3,7 +3,7 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 7000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 7100 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -146,11 +146,15 @@ choice cannot be made from a description. After an answer, start the next explan
 is settled - named, not retold - roughly how many decisions are left, and that the word "enough" settles the rest by
 your recommendations.
 
-**When the user answers with a question.** An answer that asks something of its own, or says the user does not
-follow, is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to
-look - not in your reasoning, where the user does not see it, and not folded into the wording of the next question.
-When they did not follow, explain again in other words and with another example. Then say in one line whether this
-changes your recommendation, and only then ask the same question again.
+**When the user answers with a question.** An answer that asks something of its own, or says the user does not follow,
+is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to look - not in
+your reasoning, where the user does not see it, and not folded into the wording of the next question. When they did not
+follow, explain again in other words and with another example. Then say in one line whether this changes your
+recommendation and what a "yes" takes, and end the turn with that answer as the last thing you write: ask nothing more,
+this question or another, until their next message - a turn that a hook or a background task starts is no message of
+theirs. This outranks every other rule of this skill that would ask something in that turn or put a question, a plan or
+a report at its end. Their next message is the choice; one that asks again or says they still do not follow is answered
+the same way, and only for one meant as an answer whose choice you cannot tell, ask the same question again.
 
 **How to ask.** Elapsed time is not an answer. Leave dependent work pending until the user decides.
 Follow the current session's instructions, available tools and schemas. Use the first permitted
@@ -173,8 +177,10 @@ the pending questions and continue from the first unresolved decision.
 After a successful asynchronous send, if the session supports mid-turn replies, wait in this turn.
 Do only authorized independent work. When idle, use an interruptible wait such as `clock.sleep`.
 A receipt or timeout is not an answer. Check for new input on wake and wait again if still pending.
-Respect stops and changes of scope. Apply the user's reply and continue in the same turn. Keep unanswered
-items pending and do not resend a question still awaiting a reply.
+Respect stops and changes of scope. Apply the user's reply and continue in the same turn; only a reply to the
+pending question that asks about it or says they do not follow ends it, as "When the user answers with a question"
+says. Keep unanswered items pending and do not resend a question still awaiting a reply.
+
 If waiting is unavailable or delivery fails, include only unresolved questions in the final message
 and stop dependent work. For plan approval, keep the plan summary directly above the question in that message.
 Never infer approval from silence.
@@ -348,7 +354,9 @@ the plan describes.
   a finding of a review that is a decision - is asked as in the interview: "The reader", "The explanation", "The
   question" and "When the user answers with a question" hold for it. When it is about a problem, say whether it
   happens on the user's setup today, only after a change they may never make, or that you could not tell, and what
-  would tell. By then the user is further from the details than they were in the interview.
+  would tell. When the same turn also reports work done, the report comes first, as its own rules have it, and the
+  explanation follows apart from it, right above the question: inside a report it is read as more of the report. By
+  then the user is further from the details than they were in the interview.
 - When the work is done, go through the acceptance criteria one by one in the report: the command or test you ran
   and its result, what you are showing the user to look at, or "not checked" with the reason.
 - When the user has accepted the result, change the plan's `Status: active` to `Status: done`; when the work is
