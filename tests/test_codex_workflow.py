@@ -48,12 +48,9 @@ def test_review_can_finish_without_a_question() -> None:
     assert "Only if step 4 changed files" in text
     assert "without asking the user to accept them" not in text
     rare = text.split("In a repeat round the reviewers mark")[1].split("When a round leaves")[0]
-    assert "one numbered question" in rare and "all, selected items or none" in rare
-    assert "which to verify and fix if confirmed" in rare
-    assert "Record one pending decision until the user chooses" in rare
-    assert "unless the user has limited consent to verification" in rare
-    assert "Verify each selected item before fixing it" in rare
-    assert "Never infer acceptance from report-only mode" in rare
+    assert "Never put a security risk or broken core behavior on the rare list" in rare
+    assert "question" not in rare  # 22.12: the list no longer waits for the user
+    assert "A failed fix or ineffective regression test is still open: fix it again" in stop and "consent" not in stop
     assert "every pass was made by the same model" not in text
     assert "actual model and reasoning effort" in text
     assert "`AGENTS.override.md`" in text.split("**Critical paths**")[1].split("**Final review.**")[0]
@@ -63,7 +60,12 @@ def test_report_only_finishes_without_queuing_repairs_or_questions() -> None:
     text = instructions("review")
     security = text.split("**Security pass - only after the user says yes.**")[1].split("> Look for security")[0]
     assert "skip the offer" in security and "explicitly requested" in security
-    report = text.split("## 4. Report")[1].split("## 5.")[0]
+    entry = text.split("## 1.")[0]
+    assert "make it report-only: then apply the exception in step 5" in entry
+    # 22.12, a live run: "the change is finished, review it" was read as "change nothing"
+    assert "A plain request to review the change in this project asks for the whole skill, fixes included" in entry
+    report = text.split("## 5. Report")[1].split("## Rules")[0]
+    assert "This overrides step 4" in report  # the step that fixes
     assert "Report only" in report and "ask no questions" in report and "unresolved choices" in report
     state = text.split("Count unanswered required questions")[1].split("In a repeat round")[0]
     assert "no pending decisions or fixes" in state and "Simplification: skipped" in state

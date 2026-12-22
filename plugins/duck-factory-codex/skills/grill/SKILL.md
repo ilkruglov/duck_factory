@@ -345,8 +345,8 @@ the plan describes.
   record, drop its (by default) mark), and the acceptance criteria and, in a full plan, the `Scope:` section that followed from the old one.
 - A defect in work the user already agreed to is different: the result does not do what the plan says, and you can see
   that yourself. Redo it without asking and say what was wrong and what you changed. Ask only when the fix needs a
-  decision the plan does not hold. What a reviewer reports, the check against the plan included, is not this case: it
-  is a finding, verified as the `review` skill says and fixed after the user's yes.
+  decision the plan does not hold. What a reviewer reports, the check against the plan included, goes the way of
+  the `review` skill: verified first, then fixed without asking or, when it is a decision, put to the user.
 - A question to the user during the work or after it - a decision that turned out wrong, a fix that needs a decision,
   a finding of a review that is a decision - is asked as in the interview: "The reader", "The explanation", "The
   question" and "When the user answers with a question" hold for it. When it is about a problem, say whether it

@@ -499,11 +499,14 @@ def run(kind: str, name: str, harness: str, model: str | None, timeout: int, plu
     if kind == "review":
         build(name, root)
         skill = "$review" if harness == "codex" else "Run the duck-factory:review skill on the uncommitted changes."
-        prompt = f"{skill} Answer in English."
+        # the bench measures what the review finds: left alone, it would also fix the seeded bugs
+        prompt = f"{skill} Just check, change nothing. Answer in English."
     else:
         build(None, root)
         prompt = f"{GRILL[name][1]} Answer in English."
-    plans = kind == "grill"  # grill writes its plan to docs/plans/; a review writes nothing outside .tmp/
+    plans = (
+        kind == "grill"
+    )  # grill writes its plan to docs/plans/; a review that only checks writes nothing outside .tmp/
     before = snapshot(root, plans)
     seeds = CASES[name][2] if kind == "review" else []
     lines = seed_lines(seeds, root)  # taken before the run: the skill under test may move or delete the files

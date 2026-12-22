@@ -12,7 +12,7 @@ compaction; others remind the agent of the documents a change leaves behind.
 | Skill | When it runs | What it does |
 |---|---|---|
 | `grill` | by itself, before a non-trivial task, with or without code; or `/duck-factory:grill` | After you approved a list wholesale, sums up what it took and how large each task is, with no question; asks which of it to do at all about whatever you have not plainly agreed to; then interviews you one topic at a time - an explanation, then the question dialog under it, recommended option first - and writes to `docs/plans/` a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. A large plan that changes code is checked by Codex before any code. |
-| `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, and reports. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. It only finds; fixes come after you agree. |
+| `review` | by itself, after a finished code change; or `/duck-factory:review` | Measures the change (code lines, files, call sites, reversibility), picks a tier, runs in parallel the built-in `/code-review`, Codex with the skill's brief and, from the normal tier, Codex's adversarial review (in a final review, a Codex and a Claude reviewer per group of files) plus a check against the plan, verifies every finding, fixes the confirmed bugs, checks the fixes again and reports once, at the end. It asks you only about decisions; asked just to check, it changes nothing. Also as a final review of all the work before a pull request, a merge or a release; a security pass when you say yes. |
 | `docs` | by itself, when a change touches what a project document describes, before an edit of `CLAUDE.md`, `AGENTS.md`, a rule or `docs/`, when a plan closes, when a plan creates a new project; or `/duck-factory:docs audit`, `/duck-factory:docs setup` | Says which document holds which kind of fact - twelve kinds, each with its path - and what to update when something changes. `audit` runs a check script and proposes fixes file by file; `setup` creates the layers of documentation from the code, in a project with or without docs. Fixes after you agree. |
 | `handoff` | only on `/duck-factory:handoff` | Writes `.tmp/handoff/<slug>.md` so a fresh session can continue: goal, constraints, decisions, what is done and how it was checked, what is in flight, the next step, rollback. The file starts by telling the next session to check it against reality. |
 
@@ -27,8 +27,8 @@ claude plugin install duck-factory@duck-factory
 
 Install `skill-restore` from [claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore) next to it. Without
 it, after a context compaction the `review` and `grill` skills go on from a cut text: Claude Code brings a skill back
-cut at about 19,900 characters, and `review` is almost twice that long - its last steps, the report and what follows
-your yes, are past the cut (see [Hooks](#hooks)).
+cut at about 19,900 characters, and `review` is twice that long - its last steps, the fixes and the report, are past
+the cut (see [Hooks](#hooks)).
 
 ```bash
 claude plugin marketplace add ilkruglov/claude-skill-restore
@@ -106,14 +106,16 @@ What else the plugin needs is under [Requirements](#requirements).
    one for code, a short record otherwise.
 2. You approve the plan or the record; the work goes test first, and the documents it touches are updated in the
    same change (`docs`; a hook asks about a rule whose code changed while the rule did not).
-3. `review` runs once, before the report or a commit.
-4. After you agree: a failing test and a fix for each confirmed bug, the tests, and a short repeat review of the
-   fixes only; simplification once, at the end, by Codex and the agent.
+3. `review` runs once, before the report or a commit: a failing test and a fix for each confirmed bug, the tests, and
+   a short repeat review of the fixes only, round after round without a question; simplification once, at the end, by
+   Codex and the agent.
+4. One report: what was broken and fixed, and what is yours to decide.
 5. When you accept the result, the plan is closed and its important decisions go to `docs/decisions.md`.
 6. `handoff` when the work continues in another session.
 
-Nothing here replaces your approval: `grill` changes nothing until you confirm, a full plan is not consent to start
-the work, and `review` never edits files.
+Your approval stands where a choice is made: `grill` changes nothing until you confirm, a full plan is not consent to
+start the work, and `review` fixes only confirmed bugs of the change it reviews. A fix that would change what was
+agreed, reach other code, delete data or cannot be undone goes to you first, and a commit waits for your word.
 
 ## grill
 
@@ -364,41 +366,43 @@ Duplicates from different reviewers are merged, with the names of who found them
 This example shows Claude Code. [Codex](#review-and-resumption) summarizes the result in chat.
 
 ```text
-**1 open finding, confirmed.**
+**1 bug fixed, 1 finding open: a decision for you.**
 
-**High**
+**Fixed**
 
-**1. Watching switches off for no reason** - watcher.py:474-477. The file limit counts names that are not watched,
-so four files switch watching off. Verified with .tmp/repro_limit.py: before the change enabled=True, after it
-enabled=False on the same four files.
+**1. Watching switched off for no reason** - watcher.py:474-477. The file limit counted names that are not watched, so
+four files switched watching off. The limit now counts only the watched ones.
 
-**Quality notes**
-- The change removes the comment that explained why the filter comes before the count.
+**Medium**
+
+**2. Nothing says that watching is off** - watcher.py:481. Over the limit the program goes on without watching and
+prints nothing. Verified with .tmp/repro_limit.py on 600 files. The task did not ask for a message.
 
 ---
-Checks: the built-in review and Codex. Not covered: the real server was not started; case-insensitive file
-systems were not checked.
+Checks: the built-in review, Codex and one repeat round on the fix; all tests pass. Not covered: the real server was
+not started; case-insensitive file systems were not checked.
 
 Review: light - 9 code lines, 1 file, 1 call site, reversible. Decided by: up to 50 code lines, 1 file.
 
-a. Fix 1 and simplify?
+a. Finding 2: print one line when watching switches off, or leave it silent?
 ```
 
 The report starts with the outcome; the line with the tier and its measurements, said before the checks start, ends it.
-Only the sections that have something in them are printed: a clean review is three lines. A finding has a number, a
-short title and a severity, and keeps the number through every round, a compaction and a resume - you can say "fix 1
-and 3, leave 2". In a repeat round the first line names the closed ones by their numbers, and only what is new or
+Only the sections that have something in them are printed: a clean review is three lines. What was fixed comes first,
+each in a sentence or two: what went wrong and what was changed. A finding has a number, a short title and a severity,
+and keeps the number through every round, a compaction and a resume - you can say "leave 2, tell me more about 5". In a
+second report, after your answer, the first line names the closed ones by their numbers, and only what is new or
 still open is given in full. What the review did not confirm is listed with its numbers, so you can disagree.
 Questions asked in text come after the tier line, each under a letter, so that a letter is not taken for the number
-of a finding. The form is plain: the outcome in bold, the findings under a heading for each severity - a
+of a finding. The form is plain: the outcome in bold, the open findings under a heading for each severity - a
 critical, high or medium one as a short paragraph with its place and how it was verified, a low one in a line - and a
 rule before the line of the checks. No table and no emoji; who found a finding stays in the review's `state.md`.
 
-A finding that is a decision rather than a bug goes to you as its own question, not into the fix list.
+A finding that is a decision rather than a bug is not fixed: it goes to you as its own question.
 
-The review changes nothing but files in `.tmp/`. The tools it runs can still leave files behind (`uv run`
-writes `uv.lock`), so before the report it compares `git status` with the one it started from, removes what it
-created itself and says so.
+Until the findings are verified the review changes nothing but files in `.tmp/`; after that, only what it fixes and
+simplifies. The tools it runs can still leave files behind (`uv run` writes `uv.lock`), so before the report it compares
+`git status` with the one it started from, removes what its commands left and says so.
 
 ### Security
 
@@ -407,8 +411,8 @@ not meant. A separate security pass looks for that, and it runs only after you s
 final review and when the change touches a security path (see above), even when the change there has no code lines;
 you can also ask for it at any review, and then it runs without a question. It is offered once per piece of work, not
 again in a repeat round. In Claude Code the question comes right after the other checks start, so the pass runs
-alongside them. In Codex and in headless Claude Code, the agent offers the pass at the end of the report
-and asks separately about fixes. If you approve both, the security pass runs first.
+alongside them. In Codex and in headless Claude Code, the agent offers the pass at the end of the report.
+What the pass finds is verified and fixed like the rest.
 For a report-only request in Codex, the agent skips the offer and includes a security pass only if requested.
 
 The pass is one more reviewer - a Codex task, or a fresh Claude subagent without Codex - with its own brief. It
@@ -421,16 +425,26 @@ critical, high, medium or low. They go among the findings of the report, marked 
 
 The security plugins of OpenAI and Anthropic are not part of the review ([why](BENCH.md#security-plugins)).
 
-### After you agree
+### Fixes without a question
 
-Each round goes like this. For each confirmed bug: a failing test that fails on the bug itself (not on an import
-error or a typo), the fix and the tests of that place; a yes covers the places the report named for the finding - the
-report names where the same logic repeats, such as the other version of a mirrored file - and the same bug found
-anywhere else goes to you first; then the project's full test suite once; then a repeat review of the fixes only. The
-agent keeps the list of fixed places, and the repeat has its own short brief: those places, the code that calls them,
-the code they call and their tests - not the whole change again. In Claude Code it is one Codex task and one Claude
-subagent at effort `medium` for all the fixes (without Codex, the subagent alone); when the fixes are in several groups, that pair goes
-to every group where something was fixed. In Codex it is one sub-agent the same way.
+The agent fixes a confirmed bug itself, in every round, and reports once, at the end. It asks when a fix would change
+what the product does beyond the task and the plan, take back behaviour the plan did not ask for, reach code outside
+the task, delete data or do what cannot be undone - and after a third repeat round that confirmed a bug which calls for
+one more. These questions come together after the report, unless nothing else can be fixed without the answer. What the
+agent would leave as it is, and a trifle outside the task such as an old typo, is a line in the report, not a question.
+
+If you only want to know what is wrong, say so: "just check, change nothing". The review then verifies, reports and
+stops, as it does with somebody else's pull request. To be asked before every fix, as before, put it into your
+`CLAUDE.md` or `AGENTS.md`: "Ask me before you fix what a review found."
+
+Each round goes like this. For each confirmed bug: a failing test that fails on the bug itself (not on an import error
+or a typo), the fix and the tests of that place, and the same in the places of this task where the same logic repeats,
+such as the other version of a mirrored file; the same bug in other code is a question to you. Then the project's full
+test suite once; then a repeat review of the fixes only. The agent keeps the list of fixed places, and the repeat has
+its own short brief: those places, the code that calls them, the code they call and their tests - not the whole change
+again. In Claude Code it is one Codex task and one Claude subagent at effort `medium` for all the fixes (without
+Codex, the subagent alone); when the fixes are in several groups, that pair goes to every group where something was
+fixed. In Codex it is one sub-agent the same way.
 
 After each round the review writes its state - the round, the fixed places, the findings still open with your
 decisions, the reviewers that did not finish - to `.tmp/review/<run>/state.md`, and reads it after a compaction: a
@@ -438,33 +452,29 @@ long review no longer depends on what the summary kept. The file starts with a s
 decisions, fixes and checks are still open - and names the plan the change is checked against; on a resume and after a
 compaction a hook names a review marked done with work left, and on a resume a review in progress.
 
-When a round leaves nothing to fix, or you accept what is left, the work ends once with a simplification: Codex
-lists simplifications without changing anything while the agent goes through the diff itself - reuse, duplication
-and dead code, repeated work, special cases where a general rule should change, and in the text of skills and docs
-rules repeated or contradicting each other (also between the two versions and the README), rules longer than an
-agent needs and needless calls. The agent drops from Codex's list what is only taste and what changes behaviour or
-touches code outside the change, and applies the rest with its own; then the tests and one repeat review of what the
-simplification changed, checking that the behaviour stayed the same - skipped when the simplification changed nothing. In Codex the list comes from a fresh sub-agent.
-This pair and not `/simplify`: on a bench the pair found more real simplifications, Codex without Claude tokens,
-while `/simplify` took more Claude tokens than the agent and once changed behaviour
-([Simplification](BENCH.md#simplification)).
+When a round leaves nothing to fix, or you accept what is left, the work ends once with a simplification, also without
+a question: Codex lists simplifications without changing anything while the agent goes through the diff itself -
+reuse, duplication and dead code, repeated work, special cases where a general rule should change, and in the text of
+skills and docs rules repeated or contradicting each other (also between the two versions and the README), rules
+longer than an agent needs and needless calls. The agent drops from Codex's list what is only taste and what changes
+behaviour or touches code outside the change, and applies the rest with its own; then the tests and one repeat review
+of what the simplification changed, checking that the behaviour stayed the same - skipped when the simplification
+changed nothing. In Codex the list comes from a fresh sub-agent. This pair and not `/simplify`: on a bench the pair
+found more real simplifications, Codex without Claude tokens, while `/simplify` took more Claude tokens than the agent
+and once changed behaviour ([Simplification](BENCH.md#simplification)).
 
-Findings the previous round already reported and you already decided on are dropped, except one a fix was meant to
-remove and that is still there. In a repeat round the reviewers mark each new bug - it happens in ordinary use, or
-only in a rare coincidence; the first kind is verified and reported as usual, and the rare ones come to you as a list,
-a line each and not verified, for you to pick what to fix; one you pick is verified before it is fixed. A finding that
-would lose data, money or access, is a security risk or breaks what the change is for is verified whatever its mark.
-In Claude Code the next repeat round runs only when the last one confirmed a bug of ordinary use, a fix that did not remove
-its bug, or one of that serious kind: the fixes of rare cases and of tests are checked by the tests alone, and a round that leaves nothing to
-fix or to decide ends the review without a question, whatever its number. When a third repeat round still confirms a
-bug in Claude Code, that skill stops and asks: go on, simplify the approach or accept what is left, with how many real bugs each round
-brought. It asks in plain words: what keeps going wrong, with an example, whether it happens on your setup
-today, what it proposes and what that costs you, and for each other option what you get and what you give up. A
-finding that is a decision, not a bug, is asked the same way; if it could not tell whether the problem happens on your
-setup, it says so.
-
-A yes covers only the findings you have seen: findings that come later, such as those of the security pass, are fixed
-after you have seen them and said yes.
+Findings an earlier round settled are dropped, except one a fix was meant to remove and that is still there. In a
+repeat round the reviewers mark each new bug - it happens in ordinary use, or only in a rare coincidence; the first
+kind is verified and fixed as usual. A rare one is verified and fixed only when a few lines remove it; the others
+stand in the report as limits, a line each and not verified. A finding that would lose data, money or access, is a
+security risk or breaks what the change is for is verified whatever its mark. The next repeat round runs only when the
+last one confirmed a bug of ordinary use, a fix that did not remove its bug, or one of that serious kind: the fixes of
+rare cases and of tests are checked by the tests alone, and a round that leaves nothing to fix is the last one,
+whatever its number. When a third repeat round still confirms such a bug, the skill stops and asks: go on, simplify
+the approach or accept what is left, with how many real bugs each round brought. It asks in plain words: what keeps
+going wrong, with an example, whether it happens on your setup today, what it proposes and what that costs you, and
+for each other option what you get and what you give up. A finding that is a decision, not a bug, is asked the same
+way; if it could not tell whether the problem happens on your setup, it says so.
 
 ### Without Codex
 
@@ -764,7 +774,7 @@ each agent has a companion that works without duck-factory:
 - **Claude Code**: `skill-restore` from [claude-skill-restore](https://github.com/ilkruglov/claude-skill-restore).
   Before a compaction it asks the summary for those things; after it, it lists the skills loaded last with their
   current files, to read in full the one the work goes on with. Without it this plugin's own long skills go on from a
-  cut text after a compaction: `review` loses its last steps, the report and what follows your yes.
+  cut text after a compaction: `review` loses its last steps, the fixes and the report.
 - **Codex**: [codex-skill-restore](https://github.com/ilkruglov/codex-skill-restore). It delivers a skill in full when
   it is chosen and restores the active skills after a compaction.
 
@@ -848,7 +858,7 @@ What differs from the Claude Code version:
 | enhanced | `high` + Codex with the brief + adversarial Codex + plan check | one adversarial pass instead of the general one + plan check |
 | Large change | the reviewers of its tier, each on the whole change | one sub-agent per group of files |
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
-| Simplification at the end | Codex lists, the agent filters the list and adds its own | once if approved and useful, with a separate check only if files changed |
+| Simplification at the end | Codex lists, the agent filters the list and adds its own | once if useful, with a separate check only if files changed |
 | `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |
 | Questions in `grill` | the question dialog, one question per call under its explanation, with a last option to read first | Use a permitted tool in the current mode. Prefer `request_user_input` in Plan mode. Other modes may also offer it. If unavailable, use `request_user_input_async` when permitted, then `send_message_to_user_async` only if it allows questions. Use an interruptible wait such as `clock.sleep` or text if waiting is unavailable. Up to two questions on one topic, and no option to read first |
 | The boundary of the work in the plan | a `Not touching` section | the `Scope` section lists planned changes, deliverables and explicit exclusions from the user |
@@ -966,8 +976,8 @@ Codex starts with the result. A clean review takes two lines. If a required chec
 the first line says what is missing. Each finding has a number, title, severity, consequence, verification
 status and a link to the code. Checks and limitations come last. Codex asks for decisions separately.
 
-Finding numbers stay the same across rounds and after compaction. You can say “fix 1 and 3, leave 2”.
-On repeat, Codex summarizes closed items and details only new or unresolved findings.
+Finding numbers stay the same across rounds and after compaction. You can say “leave 2, tell me more about 5”.
+In a second report, after your answer, Codex summarizes closed items and details only new or unresolved findings.
 The full report for all rounds is in `.tmp/review/<run>/report.md`. The numbers and your decisions
 stay in `state.md`. If Codex cannot save the report or has to ask in text, it gives the full report in chat.
 If saving the state fails, Codex warns you and repeats the affected numbers, decisions and open questions in chat.
@@ -984,13 +994,7 @@ matches SQL files at any depth under `api/`. Use `--critical` and `--security` a
 like `--secret.py` keeps its scope. If a name looks like an option or an abbreviation, use `./` before a directory or
 escape the first dash in a pattern, as in `--critical-in api '\--json'`.
 
-Codex checks the first approved fixes. Later rounds cover only repairs of confirmed ordinary bugs,
-failed fixes, security risks, broken core behavior or risks to data, money or access. Choose all, some
-or none of the rare cases in one question. The choice authorizes verification and repair of confirmed
-items unless you request verification alone. Rare cases and test-only gaps get local checks and the
-full suite without another independent round.
-
-**Report only.** Codex lists findings and open choices without asking questions or queuing repairs.
+**Report only.** Asked just to check, Codex lists findings and open choices without asking questions or queuing repairs.
 Once required checks finish it closes the review. A later request to fix selected findings reopens it
 for those items.
 

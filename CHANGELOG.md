@@ -5,6 +5,24 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.16 - 2026-12-22
+
+- `review` fixes confirmed bugs without asking, in every round, and reports once, at the end: what was broken and what
+  was changed, then what is yours to decide. It used to stop after each round and ask whether to fix. In four days of
+  real work there were 26 such stops: 12 needed nothing but a yes, the answer was never to leave a confirmed bug, and
+  four of them waited from two and a half to twenty hours.
+- It still asks when a fix would change what the product does beyond the task and the plan, take back behaviour the
+  plan did not ask for, reach code outside the task, delete data or do what cannot be undone, and after a third repeat
+  round that confirmed a bug which calls for one more - now in Codex too. The questions come together, after the
+  report; what the agent would leave as it is, and a trifle outside the task, is a line there and no question. The
+  security pass still needs your yes, and a commit your word.
+- What the plan asks for and the change lacks is fixed like a bug, and so is what the security pass finds. A rare case
+  that a repeat round brings is fixed when a few lines remove it; the others stand in the report as limits. The
+  simplification at the end needs no yes.
+- Asked just to check, or given somebody else's change, `review` changes nothing. To be asked before every fix, as
+  before, put it into your `CLAUDE.md` or `AGENTS.md`: "Ask me before you fix what a review found."
+- `grill` sends the findings of a review the same way.
+
 ## 0.6.15 - 2026-12-22
 
 - Codex gets the project skills of Claude Code. It does not read `.claude/skills/`, so in a trusted project the Codex

@@ -68,18 +68,17 @@ def test_a_repeat_round_runs_only_after_a_confirmed_bug_and_a_clean_round_ends_t
         "The fixes of the first round always do",
         "only when that round confirmed (step 3) a bug of ordinary use, a fix that did not remove its bug, or one that",
         "would lose data, money or access, is a security risk or breaks what the change is for",
-        "The fixes of rare ones the user picked, and of tests that did not fail without their fix, start no round",
+        "The fixes of rare ones, and of tests that did not fail without their fix, start no round",
         "their own tests (step 1) and the full suite (step 2) check them",
-        "ends the review without a question, whatever its number",
-        "the closing steps 4 and 5 below still run",
+        "A round that leaves nothing to fix is the last one, whatever its number",
         "The user can ask for one more round at any time",
     ):
         assert part in rounds, part
     stop = between(text, "After the third repeat round", "Do not fix in circles.")
-    assert "when it too confirmed a bug, stop and ask before any more fixes" in stop
+    assert "when it too confirmed a bug that starts a round, stop and ask before any more fixes" in stop
     assert "stop and ask in any case" not in text  # a clean third round has nothing to ask
     row = next(line for line in REVIEW.read_text(encoding="utf-8").splitlines() if line.startswith("| repeat |"))
-    assert "of a repeat round that confirmed a bug" in row
+    assert "after the first fixes and qualifying later fixes (step 4)" in row  # the conditions stand in one place
     rare = between(text, "In a repeat round the reviewers mark", "When a round leaves")
     assert "is not a security risk and does not break what the change is for" in rare  # never on the rare list
 
@@ -100,11 +99,12 @@ def test_a_reviewer_with_no_result_is_started_once_more_and_a_report_only_review
     wait = between(text, "**Waiting for Codex.**", "**Reviewers per group**")
     assert "A file that ends with code 0 and holds no result is a reviewer that gave no result as well" in wait
     assert "The call's notice is for those Codex tasks only" in wait and "Its notice" not in wait
-    report = between(text, "## 4. Report", "## 5.")
+    report = between(text, "## 5. Report", "## Rules")
     assert "a reviewer that gave no result" in report
-    assert "a report that leaves nothing to fix, to simplify or to ask ends without a question" in report
+    assert "A report that leaves nothing to decide ends without a question" in report
     # A rule for a report-only review stood here for three review rounds and each found a new neighbour case, while
     # without it the agent already gave a report with no question 3 of 3 times: the owner took the rule out (16.12).
+    # 22.12: the review now fixes by itself, so one sentence at the top says when it must not.
     assert "report only" not in text and "report-only" not in text
     assert "when step 4 changed nothing, skip this step" in between(text, "5. The project's tests", "The repeat brief")
 
@@ -140,8 +140,9 @@ def test_the_review_state_has_the_header_the_hook_reads_and_names_the_plan() -> 
         "the path of the plan the change is checked against",
         "on a resume or after a compaction one that says `done` with work left",
         "`Status: done` needs every count at 0 and the simplification `done` or `skipped`",
-        "`done` once step 4 has run, also when it changed nothing",
-        "or `skipped` when it does not run: the user declined it or wanted only the report, or the first report left",
+        "`done` once the closing step 4 has run, also when it changed nothing",
+        "or `skipped` when it does not run: the user wanted nothing changed, or the first round left nothing to fix",
+        "the confirmed bugs not yet fixed",
         "set the header right by the reports and the user's last answer before you go on",
     ):
         assert part in state, part
@@ -207,8 +208,9 @@ def test_the_readmes_describe_the_new_rules_in_both_languages() -> None:
     english = words(ROOT / "README.md")
     russian = words(ROOT / "README.ru.md")
     for part in (
-        "the next repeat round runs only when the last one confirmed a bug of ordinary use, a fix that did not remove",
-        "ends the review without a question, whatever its number",
+        "after a third repeat round that confirmed a bug which calls for one more",
+        "The next repeat round runs only when the last one confirmed a bug of ordinary use, a fix that did not remove",
+        "a round that leaves nothing to fix is the last one, whatever its number",
         "what it took, the size of each task and the one it would postpone",
         "For whatever you have not plainly agreed to, the first round asks which of it to do at all",
         "In both hosts the pair of `CLAUDE.md`",
@@ -226,8 +228,8 @@ def test_the_readmes_describe_the_new_rules_in_both_languages() -> None:
     ):
         assert part in english, part
     for part in (
-        "\u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u044b\u0439 \u043a\u0440\u0443\u0433 \u0438\u0434\u0451\u0442, \u0442\u043e\u043b\u044c\u043a\u043e \u0435\u0441\u043b\u0438 \u043f\u0440\u043e\u0448\u043b\u044b\u0439 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043b \u043e\u0448\u0438\u0431\u043a\u0443 \u043e\u0431\u044b\u0447\u043d\u043e\u0439 \u0440\u0430\u0431\u043e\u0442\u044b, \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435, \u043d\u0435 \u0443\u0431\u0440\u0430\u0432\u0448\u0435\u0435",
-        "\u0437\u0430\u043a\u0430\u043d\u0447\u0438\u0432\u0430\u0435\u0442 \u0440\u0435\u0432\u044c\u044e \u0431\u0435\u0437 \u0432\u043e\u043f\u0440\u043e\u0441\u0430, \u043a\u0430\u043a\u043e\u0439 \u0431\u044b \u043e\u043d \u043d\u0438 \u0431\u044b\u043b \u043f\u043e \u0441\u0447\u0451\u0442\u0443",
+        "\u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u044b\u0439 \u043a\u0440\u0443\u0433 \u0438\u0434\u0451\u0442, \u0442\u043e\u043b\u044c\u043a\u043e \u0435\u0441\u043b\u0438 \u043f\u0440\u043e\u0448\u043b\u044b\u0439 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043b \u043e\u0448\u0438\u0431\u043a\u0443 \u043e\u0431\u044b\u0447\u043d\u043e\u0439 \u0440\u0430\u0431\u043e\u0442\u044b, \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435, \u043d\u0435 \u0443\u0431\u0440\u0430\u0432\u0448\u0435\u0435",
+        "\u0430 \u043a\u0440\u0443\u0433, \u043f\u043e\u0441\u043b\u0435 \u043a\u043e\u0442\u043e\u0440\u043e\u0433\u043e \u043d\u0435\u0447\u0435\u0433\u043e \u0447\u0438\u043d\u0438\u0442\u044c, \u2014 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0439, \u043a\u0430\u043a\u043e\u0439 \u0431\u044b \u043e\u043d \u043d\u0438 \u0431\u044b\u043b \u043f\u043e \u0441\u0447\u0451\u0442\u0443",
         "\u0447\u0442\u043e \u0432\u0437\u044f\u043b, \u0440\u0430\u0437\u043c\u0435\u0440 \u043a\u0430\u0436\u0434\u043e\u0439 \u0437\u0430\u0434\u0430\u0447\u0438 \u0438 \u043a\u0430\u043a\u0443\u044e \u043e\u0442\u043b\u043e\u0436\u0438\u043b \u0431\u044b",
         "\u041e \u0442\u043e\u043c, \u043d\u0430 \u0447\u0442\u043e \u0442\u044b \u044f\u0432\u043d\u043e \u043d\u0435 \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u043b\u0441\u044f, \u043f\u0435\u0440\u0432\u044b\u0439 \u0440\u0430\u0443\u043d\u0434 \u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442",
         "\u0412 \u043e\u0431\u0435\u0438\u0445 \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430\u0445 \u043f\u0430\u0440\u0430 \u0434\u043b\u044f `CLAUDE.md`",

@@ -869,7 +869,7 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
     assert "first line of the final report" not in text  # the tier line is said before the checks and ends the report
     tier = between(text, "Before starting, say the choice in one line", 'For tier "none"')
     assert "The same line ends the report" in tier
-    report = between(text, "## 4. Report", "## 5. After the user agrees")
+    report = between(text, "## 5. Report", "## Rules")
     for rule in (
         "Start with the outcome in one line",
         "is not clean",
@@ -883,7 +883,7 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
         "Give a number in `state.md` first and copy it from there into the report",
         "in bold, so that Markdown does not show the lines as a list and renumber them",
         "Quality notes have no numbers",
-        "when an answer can be read two ways, ask again before acting",
+        "When an answer can be read two ways, ask again before acting",
         # 17.12, the owner: "a little formatting and beauty in the reports" - and, about Codex, "not gaudy as a circus"
         "The outcome line is in bold",
         "a horizontal rule after an empty line",
@@ -899,7 +899,11 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
         "one sequence for the whole review",
         "through every round, a compaction and a resume",
         "never reused or changed",
-        "In a repeat round the first line names the closed ones by their numbers",
+        "In a second report, after the user's answer, the first line names the closed ones by their numbers",
+        # 22.12: the fixes are made before the report, so what was fixed is told, not only counted
+        "**Fixed**, the most damaging first, each in a sentence or two",
+        "what went wrong for whoever uses it and what you changed",
+        "**Left as it is**: the rare ones you did not fix, and what needs no question",
         "stays under its number",
     ):
         assert rule in report, rule
@@ -911,7 +915,7 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
     )
     assert "a table comes" not in report and "found by" not in report
     assert "before you name a number" in state
-    assert len((CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")) < 40_600  # already past Claude Code's cut
+    assert len((CLAUDE / "review" / "SKILL.md").read_text(encoding="utf-8")) < 42_100  # already past Claude Code's cut
     codex = words(CODEX / "review" / "SKILL.md")
     assert "(critical, high, medium or low - these four words, in the user's language)" in codex
     for readme in ("README.md", "README.ru.md"):
@@ -932,9 +936,13 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
             )
         )
         finding = next(n for n, line in enumerate(block) if line.startswith("**1. "))
-        assert block[finding - 2] == ("**High**" if english else "**\u0412\u044b\u0441\u043e\u043a\u0438\u0435**"), (
-            readme
-        )
+        assert block[finding - 2] == (
+            "**Fixed**" if english else "**\u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e**"
+        ), readme
+        still_open = next(n for n, line in enumerate(block) if line.startswith("**2. "))
+        assert block[still_open - 2] == (
+            "**Medium**" if english else "**\u0421\u0440\u0435\u0434\u043d\u0438\u0435**"
+        ), readme
         assert "watcher.py:474" in block[finding], readme  # a paragraph: the place in it, no labels under it
         assert 0 < finding < tier == len(block) - 3 and block[-1].startswith("a. "), (readme, finding, tier)
         assert not block[0].startswith(("Review", "\u0420\u0435\u0432\u044c\u044e:")) and "1" in block[0], (
@@ -1381,7 +1389,9 @@ def test_review_measures_without_whitespace_and_knows_critical_paths() -> None:
         assert "unless nothing else changed in the file" in text, skills  # indentation is syntax in Python and YAML
         assert "Critical paths" in text, skills
         assert "each other option on the same input, by what the user gets and gives up" in text, skills
-        assert "what the review itself created" in text, skills  # uv.lock, caches: removed before the report
+        assert "remove what the review's commands left outside `.tmp/`" in text, (
+            skills
+        )  # uv.lock, caches: removed before the report
         # a hook makes these while the reviewers run: taken for the review's own litter, they would never be made again
         kept = (
             "Leave alone what was there before and the copies of project skills in `.agents/skills/`: a hook makes them."
@@ -1526,7 +1536,7 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
     # 2.3 times the tokens; the owner kept `high` for the enhanced tier only
     assert rows["normal"][:2] == ["`medium`", "the group brief and adversarial, with a focus"]
     groups = between(text, "### Groups", "| Change | Groups |")
-    assert "they set the reviewers of a final review (step 2) and those of a repeat round (step 5)" in groups
+    assert "they set the reviewers of a final review (step 2) and those of a repeat round (step 4)" in groups
     assert "the level of the built-in review" not in text
     assert rows["enhanced"][:2] == ["`high`", "the group brief and adversarial, with a focus"]
     assert "adversarial since the base" in rows["final"][1]
@@ -1664,7 +1674,7 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
 def test_codex_review_leads_with_the_result_and_keeps_the_evidence() -> None:
     text = words(CODEX / "review" / "SKILL.md")
     assert "first line of the final report" not in text
-    report = between(text, "## 4. Report", "## 5.")
+    report = between(text, "## 5. Report", "## Rules")
     assert "keep every heading" not in report
     chat = between(report, "**In chat.**", "**Full report.**")
     for rule in (
@@ -1675,6 +1685,7 @@ def test_codex_review_leads_with_the_result_and_keeps_the_evidence() -> None:
         "title and severity",
         "clickable `file:line`",
         "only new and unresolved findings",
+        "First what was fixed, each in a sentence or two",
         "separately through the question tool",
     ):
         assert rule in chat
@@ -1690,7 +1701,7 @@ def test_codex_review_leads_with_the_result_and_keeps_the_evidence() -> None:
 
 def test_codex_review_numbers_survive_reordering_and_resumption() -> None:
     text = words(CODEX / "review" / "SKILL.md")
-    report = between(text, "## 4. Report", "## 5.")
+    report = between(text, "## 5. Report", "## Rules")
     assert "Merge duplicates" in report and "never renumber or reuse" in report
     assert "only the selected finding numbers" in report
     state = between(text, "**The state of the review**", "Use this exact English header")
@@ -1732,7 +1743,7 @@ def test_codex_waits_for_a_decision_in_the_active_turn_when_possible() -> None:
     review = words(CODEX / "review" / "SKILL.md")
     for text, start, end in (
         (grill, "**How to ask.**", "**The way out.**"),
-        (review, "## 4. Report", "## 5."),
+        (review, "## 5. Report", "## Rules"),
     ):
         ask = between(text, start, end)
         assert "if the session supports mid-turn replies, wait in this turn" in ask
@@ -1887,14 +1898,16 @@ MIRRORED = (
     ("review", "> Review the changes in the repository", "report a change that breaks them as a finding."),
     ("review", "Read each of your files in full", "Answer in"),
     ("review", "> Look for security vulnerabilities", "language>."),
-    ("review", "A yes covers", "In this order:"),
+    ("review", "Fix every confirmed bug without asking", "In this order:"),
+    ("review", "After the third repeat round", "Do not fix in circles."),
+    ("review", "Of that list verify", "what happens then."),
     ("review", "> Check the fixes just made", "Answer in"),
     ("review", "1. Each confirmed bug", "3. A **repeat**"),
     # Codex stops on evidence. Both versions keep the same safeguards on rare findings.
     ("review", "A finding goes to the list of rare ones", "and it would not lose data, money or access"),
     ("grill", "**A new project.**", "as a default like any other"),
     ("review", "For each confirmed bug, check the places", "whether the bug is there too."),
-    ("review", "When a round leaves nothing left to fix", "once for the whole work:"),
+    ("review", "When a round leaves nothing left to fix", "leave its places as they are."),
     ("grill", "**Finished work first.**", "commit after leaving it."),
     ("grill", "**Decided before.**", "came from."),
     ("grill", "Defaults are not hidden", "**"),
@@ -1904,7 +1917,7 @@ MIRRORED = (
     ("grill", "**The way out.**", "take the next topic."),
     ("grill", "When the user changes a decision during the work", "- A defect"),
     ("grill", "- A question to the user during the work", "than they were in the interview."),
-    ("review", "Ask it in plain words", "they hold in full."),
+    ("review", "Ask a decision, the stop after the third", "they hold in full."),
 )
 # Claude Code only, 22.12: the last option of a dialog closes it, so that the user can read first. Claude Code 2.1.339
 # removed the row "Chat about this" that did it. The option has to name what there is to read, and that brought the
@@ -1916,7 +1929,10 @@ READ_FIRST = {
 }
 TO_CODEX = (
     *((text, "") for text in READ_FIRST.values()),
-    ("the base of a final review, whether to fix", "the base of a final review, the security pass, whether to fix"),
+    (
+        "The question on the base of a final review stays short.",
+        "The questions on the base of a final review and on the security pass stay short.",
+    ),
     (
         "with the one decision that hangs on it.",
         "with the decision that hangs on it - or the two, when both follow from the same explanation.",
@@ -1976,7 +1992,7 @@ def test_readmes_cover_the_whole_review() -> None:
     assert "final review" in review_row and "group" in review_row
     assert "adding a delete command" in english
     assert "These three habits" not in english  # the list has four now, and oh-my-pi gave three of them
-    assert "already reported and you already decided on are dropped" in words(ROOT / "README.md")
+    assert "Findings an earlier round settled are dropped" in words(ROOT / "README.md")
 
 
 def test_plan_and_handoff_keys_stay_in_english() -> None:
@@ -2084,16 +2100,130 @@ def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
         assert "No such list: no security paths" in between(text, "- **Security paths**", "**Final review.**"), skills
         none = between(text, 'For tier "none"', "###")
         assert "only the security pass may follow" in none and "step 2" in none, skills
-        questions = between(text, "End with the open questions", "## 5.")
+        questions = between(text, "End with the open questions", "## Rules")
         # one yes cannot answer two; in Claude Code a letter, so that it is not taken for the number of a finding
         assert ("each under a letter" if skills == CLAUDE else "numbered") in questions, skills
-        assert "the pass runs first" in questions, skills
+        assert "the pass runs first" not in text, skills  # the bugs are fixed by then: only the pass is asked about
         assert "the security pass, when it is offered" in questions, skills  # also when it was not asked before
-    # a yes given before the findings existed does not cover fixing them; the steps of the fix are part of it
-    consent = between(words(CLAUDE / "review" / "SKILL.md"), "A yes covers", "In this order:")
-    assert "the findings the user has seen and the steps below" in consent and "come later" in consent
     review = words(CLAUDE / "review" / "SKILL.md")
     assert "the security pass are done by a subagent" in between(review, "### When Codex is not available", "## 3.")
+
+
+def test_review_fixes_confirmed_bugs_without_asking_and_asks_only_about_decisions() -> None:
+    # 22.12, the owner: "why do I write 'yes, fix the bugs' on every round of a review?" In four days of two projects
+    # there were 26 stops with that question: 12 needed nothing but a yes, leaving a confirmed bug was never the
+    # answer, and four waited from two and a half to twenty hours. The step that fixes stands before the report, so
+    # that the turn does not end on a report in between.
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "review" / "SKILL.md")
+        assert "without asking, and reports. " in description(skills / "review" / "SKILL.md"), skills
+        assert "Told to change nothing, it only reports." in description(skills / "review" / "SKILL.md"), skills
+        entry = between(text, "# Review", "## 1.")
+        assert '("just check", "change nothing")' in entry and "a colleague's pull request" in entry, skills
+        # 22.12, a live run: "the change is finished, review it" was read as "change nothing"
+        assert "A plain request to review the change in this project" in entry and "fixes included" in entry, skills
+        fixes = between(text, "## 4. Fix what was confirmed", "## 5. Report")
+        for part in (
+            "Fix every confirmed bug without asking whether to, in the first round and in each later one",
+            "Do not stop between the rounds: say in one line what the round found and go on",
+            "and so is a finding of the security pass",
+            # what is still the user's
+            "rules of the user or the project say to ask before fixing what a review found, the report comes first",
+            "the report comes first, with that question",
+            "Start when every check of the round has finished, and let no reviewer read while you edit",
+            "**Decisions stay with the user.** Not yours to fix is a finding whose fix would",  # with the "not"
+            "change what the product does beyond the task and the plan",
+            "take back behaviour the plan did not ask for",
+            "reach code outside this task, delete data or do what cannot be undone",
+            "ask about these after the report; ask earlier only when nothing else can be fixed without the answer",
+            "A decision that waits for the user does not hold them up",
+            "After the third repeat round, when it too confirmed a bug that starts a round, stop and ask",
+        ):
+            assert part in fixes, (skills, part)
+        report = between(text, "## 5. Report", "## Rules")
+        assert "It comes when nothing is left that you fix yourself" in report, skills
+        assert "Unless such a rule holds (step 4), never ask whether to fix a confirmed bug" in report, skills
+        assert "What the user wants changed, and what a later security pass finds, goes through step 4" in report, (
+            skills
+        )
+        assert "repeat rounds included, with no second simplification" in report, skills
+        # the simplification needs no yes any more, and the tree can hold work of the user beside the change
+        assert "touches code this task did not change" in fixes, skills
+        # 22.12, live runs: with the fixes made, the agent asked about an old typo and about what it would leave itself
+        assert "A finding you would leave as it is, or a trifle outside this task such as an old typo" in report, skills
+        assert "Behaviour the plan did not ask for is always a question" in report, skills
+        assert "needs no question either: the report names it" in report, skills
+        rules = text[text.index("## Rules") :]
+        assert "Until the findings are verified change nothing but files in `.tmp/`" in rules, skills
+        assert "not the fixes and their tests" in rules, skills  # the clean-up before the report
+        assert "Commit and push only on the user's command" in rules, skills
+        for old in (
+            "After the user agrees",
+            "after the user's yes",
+            "it changes no files",
+            "It only finds",
+            "A yes covers",
+        ):
+            assert old not in text, (skills, old)
+    claude, codex = words(CLAUDE / "review" / "SKILL.md"), words(CODEX / "review" / "SKILL.md")
+    # the report step says "always a question" of what the plan did not ask for: here it is none
+    nothing = "fix and simplify nothing and ask about no finding, whatever a step below says: verify and report"
+    assert nothing in between(claude, "# Review", "## 1.")
+    assert "Skip offers, repairs and simplification. Leave reviewed files untouched." in codex
+    # a review that only reports is closed with its bugs unfixed: the hook reads a count above 0 as work left
+    assert "what the user declined or did not want fixed, or what is left as it is, leaves the counts" in claude
+    manifest = (CODEX.parent / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8")
+    assert "without editing" not in manifest and "fixes the confirmed bugs" in manifest
+    assert "If no issue and no question remains after the closing check" in codex  # the security pass is offered last
+    for readme, part, how, third, rare, cut, promise, new, extra, still in (
+        (
+            "README.md",
+            "### Fixes without a question",
+            '"Ask me before you fix what a review found."',
+            "third repeat round that confirmed a bug which calls for one more",
+            "A rare one is verified and fixed only when a few lines remove it",
+            "its last steps, the fixes and the report, are past the cut",
+            "The agent fixes a confirmed bug itself, in every round, and reports once, at the end. It asks when a fix would",
+            "`review` fixes confirmed bugs without asking, in every round, and reports once, at the end",
+            "take back behaviour the plan did not ask for",
+            "It still asks when a fix would change",
+        ),
+        (
+            "README.ru.md",
+            "### \u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f \u0431\u0435\u0437 \u0432\u043e\u043f\u0440\u043e\u0441\u0430",
+            "\u00ab\u0421\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0439 \u043c\u0435\u043d\u044f, \u043f\u0440\u0435\u0436\u0434\u0435 \u0447\u0435\u043c \u0447\u0438\u043d\u0438\u0442\u044c \u043d\u0430\u0439\u0434\u0435\u043d\u043d\u043e\u0435 \u0440\u0435\u0432\u044c\u044e\u00bb",
+            "\u0442\u0440\u0435\u0442\u044c\u0435\u0433\u043e \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e\u0433\u043e \u043a\u0440\u0443\u0433\u0430, \u0435\u0441\u043b\u0438 \u043e\u043d \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043b \u043e\u0448\u0438\u0431\u043a\u0443, \u0440\u0430\u0434\u0438 \u043a\u043e\u0442\u043e\u0440\u043e\u0439 \u043d\u0443\u0436\u0435\u043d \u0435\u0449\u0451 \u043e\u0434\u0438\u043d",
+            "\u043f\u0435\u0440\u0435\u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u0438 \u0447\u0438\u043d\u0438\u0442, \u0442\u043e\u043b\u044c\u043a\u043e \u0435\u0441\u043b\u0438 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u0438\u0445 \u0441\u0442\u0440\u043e\u043a",
+            "\u0435\u0433\u043e \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u0448\u0430\u0433\u0438, \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f \u0438 \u043e\u0442\u0447\u0451\u0442, \u043e\u0441\u0442\u0430\u044e\u0442\u0441\u044f \u0437\u0430 \u0441\u0440\u0435\u0437\u043e\u043c",
+            "\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u0443\u044e \u043e\u0448\u0438\u0431\u043a\u0443 \u0430\u0433\u0435\u043d\u0442 \u0447\u0438\u043d\u0438\u0442 \u0441\u0430\u043c, \u0432 \u043a\u0430\u0436\u0434\u043e\u043c \u043a\u0440\u0443\u0433\u0435, \u0438 \u043e\u0442\u0447\u0438\u0442\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043e\u0434\u0438\u043d \u0440\u0430\u0437, \u0432 \u043a\u043e\u043d\u0446\u0435. \u0421\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442 \u043e\u043d, \u0435\u0441\u043b\u0438",
+            "`review` \u0447\u0438\u043d\u0438\u0442 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0435 \u043e\u0448\u0438\u0431\u043a\u0438 \u0431\u0435\u0437 \u0432\u043e\u043f\u0440\u043e\u0441\u0430, \u0432 \u043a\u0430\u0436\u0434\u043e\u043c \u043a\u0440\u0443\u0433\u0435, \u0438 \u043e\u0442\u0447\u0438\u0442\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043e\u0434\u0438\u043d \u0440\u0430\u0437, \u0432 \u043a\u043e\u043d\u0446\u0435",
+            "\u0443\u0431\u0440\u0430\u043b\u043e \u0431\u044b \u0442\u043e, \u0447\u0435\u0433\u043e \u043f\u043b\u0430\u043d \u043d\u0435 \u043f\u0440\u043e\u0441\u0438\u043b",
+            "\u041e\u043d \u043f\u043e-\u043f\u0440\u0435\u0436\u043d\u0435\u043c\u0443 \u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442, \u0435\u0441\u043b\u0438 \u0438\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435",
+        ),
+    ):
+        text = words(ROOT / readme)
+        assert part in text and how in text, readme  # the way back for those who want to be asked
+        for claim in (third, rare, cut, promise, extra):
+            assert claim in text, (readme, claim)
+        log = words(ROOT / readme.replace("README", "CHANGELOG"))
+        for claim in (third, how, new, extra, still):
+            assert claim in log, (readme, claim)
+        for old in (
+            "`review` never edits files",
+            "After you agree",
+            "\u043d\u0438\u043a\u043e\u0433\u0434\u0430 \u043d\u0435 \u043f\u0440\u0430\u0432\u0438\u0442 \u0444\u0430\u0439\u043b\u044b",
+            "\u041f\u043e\u0441\u043b\u0435 \u0442\u0432\u043e\u0435\u0433\u043e \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u044f:",
+        ):
+            assert old not in text, (readme, old)
+
+
+def test_no_command_of_a_skill_is_split_by_a_line_break() -> None:
+    # 22.12: a re-wrapped paragraph split `git ls-files -o --exclude-standard`; copied as it stood, the first half ran
+    # alone and listed every ignored file. words() joins the lines, so the other tests do not see it.
+    for skills in (CLAUDE, CODEX):
+        for path in sorted(skills.glob("*/SKILL.md")):
+            text = path.read_text(encoding="utf-8")
+            assert not re.findall(r"`(?:git|python3|codex|uv) [^`\n]*\n[^`\n]*`", text), path
 
 
 def test_claude_review_briefs_live_in_a_folder_of_their_own_run() -> None:
@@ -2118,20 +2248,20 @@ def test_simplification_joins_a_fresh_list_with_the_agents_own_pass() -> None:
     codex = between(words(CODEX / "review" / "SKILL.md"), "4. Simplify the change", "5. The project's tests")
     assert 'fork_turns="none"' in codex and "Do not change any files" in codex  # a fresh reader lists, edits nothing
     assert "go through the diff yourself" in codex and "Without sub-agents, the step is yours alone" in codex
-    for dropped in ("taste", "changes behaviour", "code the change did not touch"):
+    for dropped in ("taste", "changes behaviour", "code this task did not change"):
         assert dropped in codex, dropped  # what the agent drops from the sub-agent's list
     claude = between(words(CLAUDE / "review" / "SKILL.md"), "4. Simplify the change", "5. The project's tests")
     assert (
         "900 --effort medium --prompt-file .tmp/review/<run>/simplify-find.md" in claude
     )  # Codex lists, changes nothing
     assert "Do not change any files" in claude and "go through the diff yourself" in claude
-    for dropped in ("taste", "changes behaviour", "code the change did not touch"):
+    for dropped in ("taste", "changes behaviour", "code this task did not change"):
         assert dropped in claude, dropped  # what the agent drops from Codex's list
     assert "Without Codex, the step is yours alone" in claude
     for skills in (CLAUDE, CODEX):
         step = between(words(skills / "review" / "SKILL.md"), "4. Simplify the change", "5. The project's tests")
         assert "before you edit" in step, skills  # its file:line numbers would move under your edits
-        assert "your own under the same limits" in step, skills  # keep behaviour, stay inside the change
+        assert "list and your own drop taste" in step, skills  # one set of limits for both lists
         assert (
             "Do it yourself: do not start a skill or other agents" in step and "Read the project's rules first" in step
         )
@@ -2257,12 +2387,7 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
         assert "Mark each new bug: it happens in ordinary use, or only in a rare coincidence" in brief, skills
         rare = between(text, "In a repeat round the reviewers mark", "When a round leaves")
         if skills == CLAUDE:
-            assert "the user picks which to fix" in rare
-            assert "one the user picks is verified (step 3) before it is fixed" in rare
             assert "If two rounds in a row" not in text  # a round runs on a confirmed bug: test_claude_workflow.py
-        else:
-            assert "Verify each selected item before fixing it" in rare
-            assert "all, selected items or none" in rare
         assert "then say what has to coincide" in brief, skills
         for part in (
             # one definition of the list: with "rare ones are not verified, except..." next to a list of what is
@@ -2270,18 +2395,22 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
             "A finding goes to the list of rare ones only when every reviewer who reported it marked it rare",
             "it is a new bug - not a fix that did not remove its bug, not a test that does not fail without its fix",
             "and it would not lose data, money or access",
-            "That list is not verified",
-            "a line each - what has to coincide and what happens then - as not checked",
-            "Every other finding is verified and reported as steps 3 and 4 say and fixed after the user's yes",
+            # 22.12: the list no longer waits for the user; a cheap fix is made, the rest stands in the report
+            "Of that list verify (step 3) only what a few lines would remove, and fix it once confirmed",
+            "the others are limits, given in the report as not checked, a line each",
+            "Every other finding is verified and fixed like those of the first round",
             "the list of rare ones",  # "this list" stood after another list
         ):
             assert part in rare, (skills, part)
         assert "Those marked rare" not in rare and "Everything else" not in rare, skills
-        assert "anything you see" not in rare, skills  # the agent does not pick a rare one by itself
+        assert "anything you see" not in rare and "the user picks" not in rare, skills
         for dropped in ("how long each took", "leave out"):  # two extras of the first draft, dropped by the review
-            assert dropped not in between(text, "## 5.", "## Rules"), (skills, dropped)
+            assert dropped not in between(text, "## 4.", "## Rules"), (skills, dropped)
     readme = words(ROOT / "README.md")
-    assert "the reviewers mark each new bug" in readme and "one you pick is verified before it is fixed" in readme
+    assert (
+        "the reviewers mark each new bug" in readme
+        and "is verified and fixed only when a few lines remove it" in readme
+    )
     assert (
         "A finding that would lose data, money or access, is a security risk or breaks what the change is for" in readme
     )
@@ -2355,7 +2484,7 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
             # in Claude Code one list by number holds the open and the closed ones, each with the user's decision
             "all the findings by their numbers, open and closed"
             if skills == CLAUDE
-            else "the findings still open with what the user decided",
+            else "a list of all finding numbers, short titles, locations, statuses and user decisions, including closed",
             "the reviewers that did not finish",
             "After a compaction, and whenever you are not sure which round this is, read it first",
             # the review of 09.12: by the file's age a finished review came back for a day and a waiting one was lost
@@ -2363,11 +2492,9 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
             # the review of 09.12: a clean repeat round is not the end, the two closing steps follow it
             "Change the line to `Status: done` when no step of the review is left, and not before",
             "the closing steps 4 and 5 below are part of it",
-            "a report that leaves nothing to fix, to simplify or to ask ends it at once",
-            "before you send the report of each round",
-            "the turn ends with the report - and again after the user's answer"
-            if skills == CLAUDE
-            else "after each reply",
+            "and so are the user's answers",
+            "Write it when a round is verified, when its bugs are fixed, and before the report",
+            "the turn ends with the report - and after the user's answer" if skills == CLAUDE else "after each reply",
             "in the review's folder from step 1",
         ):
             assert part in state, (skills, part)
@@ -2376,8 +2503,7 @@ def test_the_script_counts_the_change_and_the_review_keeps_its_state_on_disk() -
         briefs = quoted(text)
         # the group, security, plan check and repeat briefs, and the brief that lists simplifications
         assert briefs.count(broken + " - say so in the first line of your answer.") == 5, (skills, briefs.count(broken))
-        report = between(text, "## 4. Report", "## 5.")
-        assert "A part of the plan it found missing is a finding like the others: fixed after the user's yes" in report
+        assert "What the plan asks for and the change lacks is a bug here" in text, skills
         check = between(text, "> Compare the uncommitted changes", "## 3." if skills == CODEX else "### When Codex")
         assert "Answer in <the user's language>" in check, skills
     claude = words(CLAUDE / "review" / "SKILL.md")
@@ -2497,9 +2623,8 @@ def test_the_skills_say_what_the_hooks_and_claude_code_do() -> None:
         assert "an hour, a day" not in scope, skills
         assert "how large it is in what it touches" in scope and "not in hours or days" in scope, skills
         work = grill[grill.index("## Working by the plan") :]
-        assert "What a reviewer reports, the check against the plan included, is not this case" in work, skills
-        # the review verifies a finding before its report and fixes it after the user's yes: the order is in the words
-        assert "it is a finding, verified as the `review` skill says and fixed after the user's yes." in work, skills
+        way = "What a reviewer reports, the check against the plan included, goes the way of the `review` skill: "
+        assert way + "verified first, then fixed without asking or, when it is a decision, put to the user." in work
         assert "A finding that is a fact you got wrong, correct in the plan and say so" in grill, skills
     codex = words(CODEX / "grill" / "SKILL.md")
     assert "Answer in <the user's language>" in quoted(between(codex, "> Review the plan in", "Report its findings"))
@@ -2508,18 +2633,17 @@ def test_the_skills_say_what_the_hooks_and_claude_code_do() -> None:
 def test_a_repeat_checks_only_the_fixes_and_simplify_runs_once() -> None:
     for skills in (CLAUDE, CODEX):  # what differs between the versions; the shared paragraphs: the mirror test
         text = words(skills / "review" / "SKILL.md")
-        fixes = between(text, "## 5.", "## Rules")
+        fixes = between(text, "## 4.", "## 5.")
         assert "in one group" in fixes and "where something was fixed" in fixes, skills
         assert "outside the change" in fixes and "number 1" in fixes, skills  # every fixed place has a reviewer
         assert "its text before and after" in fixes, skills  # what a check of a simplification needs
         rows = (skills / "review" / "SKILL.md").read_text(encoding="utf-8").splitlines()
         assert "repeat brief" in next(line for line in rows if line.startswith("| repeat |")), skills
     text = words(CLAUDE / "review" / "SKILL.md")
-    fixes = between(text, "## 5.", "## Rules")
+    fixes = between(text, "## 4.", "## 5.")
     for phrase in (
         "list of the fixed places",  # the agent knows them; a git snapshot missed new files
-        "the places the report named",  # a yes covers what the user saw
-        "goes to the user first",
+        "the places step 3 named that belong to this task; anywhere else it is a decision",
         "tests of the module",
         "full test suite once",  # one full run per round
         "once for the whole work",  # simplify at the end only
@@ -2541,7 +2665,7 @@ def test_a_repeat_checks_only_the_fixes_and_simplify_runs_once() -> None:
     )  # never the brief on the command line
     assert "a Claude subagent with a fresh context" in between(fixes, "5. The project's tests", "The repeat brief")
     assert "same reviewers per group" not in text  # no full review of every group after a fix
-    codex = between(words(CODEX / "review" / "SKILL.md"), "## 5.", "## Rules")
+    codex = between(words(CODEX / "review" / "SKILL.md"), "## 4.", "## 5.")
     assert codex.count('fork_turns="none"') >= 2  # every sub-agent of the step reads without the conversation
 
 
@@ -2652,7 +2776,7 @@ def test_grill_ends_the_turn_after_answering_a_question_of_the_user() -> None:
     waiting = between(
         words(CODEX / "review" / "SKILL.md"), "After a successful asynchronous send", "Never infer approval"
     )
-    assert wait.format(how="the end of step 5") in waiting
+    assert wait.format(how="the end of this step") in waiting
     readme, readme_ru = words(ROOT / "README.md"), words(ROOT / "README.ru.md")
     for phrase in (
         'If you answer with a question or say you do not follow, the agent answers it in text, says whether that changes its recommendation and what a "yes" takes, and ends the turn with that answer: until your next message it asks nothing, and a turn that a hook or a finished background task starts does not count as your message. Your next message is the choice: another question or "I still do not follow" is answered the same way, and the question comes again only when your answer to it leaves the choice unclear.',
@@ -2704,7 +2828,7 @@ def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> 
         assert "only after a change they may never make" in work, skills  # the case of 04.12 itself
         assert "or that you could not tell, and what would tell" in work, skills
         review = words(skills / "review" / "SKILL.md")
-        rule = between(review, "Ask it in plain words", "they hold in full.")
+        rule = between(review, "Ask a decision, the stop after the third repeat round included", "they hold in full.")
         assert "who has not read the diff and does not know the review's terms" in rule, skills
         assert "when it happens to this user - on their setup today, only after a change" in rule, skills
         # a reviewer does not always see the user's settings
@@ -2720,15 +2844,15 @@ def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> 
         assert "only then ask again" not in rule, skills
         assert "or says they do not follow" in rule and "explain again in other words" in rule, skills
         # the shape of a decision is not stretched over the short questions: the base, the security pass, the fix
-        assert "A finding that is a decision is asked the same way" in rule, skills
         assert "say in place of the failure what the change does differently from before" in rule, skills
         # in Claude Code the security pass is asked in a dialog, and in 10 test runs of 10 it came with no text above it
-        short = "the base of a final review, whether to fix"
-        assert (short if skills == CLAUDE else short.replace(", w", ", the security pass, w")) in rule, skills
+        short = "The question on the base of a final review stays short."
+        both = "The questions on the base of a final review and on the security pass stay short."
+        assert (short if skills == CLAUDE else both) in rule, skills
         assert "when that skill is in your context" in review, skills  # review runs without grill loaded too
-        assert "stay as short as they are" in rule and "every other question" not in rule, skills
+        assert "whether to fix" not in rule and "every other question" not in rule, skills
         assert "the `grill` skill's rules for a question to the user" in rule and parts in rule, skills
-        assert "asked in plain words as the end of step 5 says" in review, skills  # findings that are decisions
+        assert "each decision of step 4 as its own question" in review, skills
 
 
 def test_readme_and_changelog_promise_what_the_question_rules_say() -> None:

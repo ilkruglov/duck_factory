@@ -1,6 +1,6 @@
 {
   "name": "duck-factory",
-  "version": "0.6.15",
+  "version": "0.6.16",
   "description": "Four skills for a development pipeline in Codex: grill (clarify and plan before code), docs (where each project document lives and when to update it), review (one code review with measured depth, by sub-agents), handoff (continue the work in a fresh session).",
   "author": {
     "name": "ilkruglov",
@@ -14,7 +14,7 @@
   "interface": {
     "displayName": "duck-factory",
     "shortDescription": "Plan before code, review once, hand work over",
-    "longDescription": "grill interviews you until the decisions are settled and writes a one-page plan. review measures a finished change, picks its depth, runs the checks in sub-agents with a fresh context, verifies every finding and reports without editing. handoff writes a file a fresh session can continue from.",
+    "longDescription": "grill interviews you until the decisions are settled and writes a one-page plan. review measures a finished change, picks its depth, runs the checks in sub-agents with a fresh context, verifies every finding, fixes the confirmed bugs and reports once, at the end. handoff writes a file a fresh session can continue from.",
     "developerName": "ilkruglov",
     "category": "Productivity",
     "capabilities": [],
