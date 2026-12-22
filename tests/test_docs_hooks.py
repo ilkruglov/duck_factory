@@ -118,6 +118,32 @@ def test_a_rule_left_untouched_after_its_code_changed_continues_the_turn_once(tm
     assert s.stop() == {}  # once per rule per session
 
 
+def test_the_reminder_says_when_the_rule_is_over_the_limit(tmp_path: Path) -> None:
+    # 23.12: the reminder made agents add a paragraph to a rule after every change, and nothing made them take one
+    # out: in one project 13 rules of 24 were over the limit of the audit, the longest at 114 KB.
+    s = Session(tmp_path)
+    rule = write(s.root / ".claude" / "rules" / "telegram.md", RULE + "history\n" * 300)
+    s.edit(write(s.root / "agent" / "lib" / "telegram.ts"))
+    reason = " ".join(s.stop()["reason"].split())
+    lines = len(rule.read_text(encoding="utf-8").splitlines())
+    assert f".claude/rules/telegram.md ({lines} lines, 3 KB, over the limit)" in reason
+    assert "first take the history out of the part you touch" in reason and "no longer than it was" in reason
+    dense = Session(tmp_path / "dense")  # few lines, many bytes
+    write(dense.root / ".claude" / "rules" / "telegram.md", RULE + "h" * 17000)
+    dense.edit(write(dense.root / "agent" / "lib" / "telegram.ts"))
+    assert "17 KB, over the limit)" in dense.stop()["reason"]
+    other = Session(tmp_path / "other")
+    write(other.root / ".claude" / "rules" / "telegram.md", RULE)
+    other.edit(write(other.root / "agent" / "lib" / "telegram.ts"))
+    assert "limit" not in other.stop()["reason"]  # a short rule: nothing to say about its size
+
+
+def test_the_limit_is_the_one_of_the_check() -> None:
+    for name in ("docs_hooks.py", "docs_check.py"):  # the copies of the Codex plugin are the same files
+        text = (SCRIPT.parent / name).read_text(encoding="utf-8")
+        assert "\nRULE_MAX = 16 * 1024\n" in text and "\nLINES_MAX = 200\n" in text, name
+
+
 def test_the_reminder_lets_the_agent_say_a_change_was_another_sessions(tmp_path: Path) -> None:
     # 17.12: Codex saw two sessions in one tree keep rewriting the documents of each other's changes. In Claude Code
     # a change of another session counts only when it lands during a command of this one: 10 of 6,773 commands.

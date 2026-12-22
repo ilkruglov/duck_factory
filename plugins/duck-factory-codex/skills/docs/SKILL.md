@@ -3,7 +3,7 @@ name: docs
 description: Use when a change alters behaviour, a command or a structure that a project document describes; before editing CLAUDE.md, AGENTS.md, a .claude/rules file or anything in docs/; when closing a plan; when a plan creates a new project. Create, update or audit project AGENTS.md instructions for Codex. Also on request - "audit" checks a project's documentation and proposes fixes, "setup" creates its layers in a project with or without docs. Says which document holds which kind of fact and when to update it. Not for code comments or for text the user dictates word for word.
 ---
 
-Read this whole file before you act - about 3000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the rules for decisions and memory are at its end, and after compaction or resume, reopen the active mode’s `audit.md` or `setup.md` if it is missing from context.
+Read this whole file before you act - about 4000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the rules for the length of a document, decisions and memory are in its second half, and after compaction or resume, reopen the active mode’s `audit.md` or `setup.md` if it is missing from context.
 
 # Docs
 
@@ -65,7 +65,7 @@ private rationale or references to local plans.
 | Behaviour | what the product does as its user sees it: scenarios, rules, limits, texts | `docs/behavior/<topic>.md` |
 | Contracts | APIs, data formats, the database schema, events between parts | beside the code (schemas, types), indexed in `docs/contracts.md` |
 | Glossary | the project's own terms, one word for one thing, with the words to avoid | `docs/glossary.md` |
-| Area rules | the invariants, traps and non-obvious "why" of one area of the code, as it is now | `.claude/rules/<area>.md` with `paths:` |
+| Area rules | the invariants, traps and non-obvious "why" of one area of the code, as it is now | `.claude/rules/<area>.md` with `paths:`; a large area as `<area>/<topic>.md` |
 | Development | build, test and run commands, the limits of changes, a map of where things are | `CLAUDE.md`, `AGENTS.md` |
 | Operations | deploy, rollback, monitoring, incident steps | `docs/runbooks/<task>.md` |
 | Decisions | important decisions in force, each with its date and why | `docs/decisions.md`; replaced ones in `docs/decisions-archive.md` |
@@ -106,7 +106,7 @@ In the same change as the code, after checking the document against the code:
 | a new area of the code with something to say about it | a new rule with `paths:`, a row in the `AGENTS.md` table, a line in `docs/README.md` |
 | a plan closed | important decisions into `docs/decisions.md` (below) |
 | a deploy, a version, hardware, a config value | nothing: documents name where the value lives, not the value |
-| a trap found (a bug, an incident) | the traps of the area rule; the story into the plan or the decision |
+| a trap found (a bug, an incident) | the area rule: what must not be done and why, in a line or two; the story stays in the plan or the commit |
 | code removed or moved | references to it |
 | a new term, or one used in two senses | the glossary |
 
@@ -115,14 +115,64 @@ In the same change as the code, after checking the document against the code:
 - **One fact, one home.** Every other place links there, saying what the target holds and when to read it. A value
   the code, a config or `--help` holds - a version, a model, a port, a list, a count - is not copied or retold: name
   the file and the key where it lives (`WEIGHTS_PATH` in `Dockerfile`).
-- **Now, not a chronicle.** A rule or a behaviour document says how things are, under headings; dates and "it was,
-  then it became" go to the decision or the plan.
+- **Now, not a chronicle.** A document says how things are, under headings; "Keeping a document short" below says what
+  stays in it and what goes.
 - **Stale is fixed or deleted**, never marked "outdated".
 - **Language.** Write in the language the project's documents already use; file names, the whole `Status:` line and
   the keys of plans and handoff files stay in English, and the text of plans and handoff files is in the user's
   language.
 - **A document found wrong during other work**: in the report say what is wrong and the fix, with the source; edit
   it after the user's yes.
+
+## Keeping a document short
+
+A rule, a behaviour or architecture document and an entry file are read whole, a rule on every touch of its code. They
+hold what is true now and matters, not how it came about. The limit is 200 lines or 16 KB; for `AGENTS.md`, the 32 KiB
+Codex reads.
+
+**What stays.** Ask of each statement: would somebody who changes this code tomorrow get it wrong without it? Then it
+stays, in the present tense: what must or must not be done, with the reason in a clause; a trap - which action breaks
+what; an agreement between parts that no single file shows; a limit accepted on purpose. The rest goes: dates, versions,
+review rounds, who decided, measurements, what it was before and how that was found, features that are gone, what the
+code or a comment beside it already says. A rejected way stays as one line, "not X, because Y", when somebody would
+try it again.
+
+Before:
+
+> **Retries (12 March, 1.4.2).** The worker used to retry 3 times. On 10 March a customer was charged twice, and the
+> second review found that the payment call ran before the lock. Since 1.4.2 the lock comes first and the limit is 5
+> (was 3; measured on 400 jobs). The owner decided: no retry after the payment call.
+
+After:
+
+> **Retries.** Take the lock before the payment call and never retry after it: the customer would be charged twice.
+> The limit is `MAX_RETRIES` in `src/worker.py`.
+
+**When you edit one.** Rewrite the statement your change is about; do not add a paragraph beside it. Clean the part you
+touch in the same edit: it ends no longer than it was, unless there is a new rule to state. A document your change takes
+over the limit is cleaned and split in that change; if you were asked only about this document, clean it and propose the
+split. One that was over the limit before is not yours to rewrite on the way: put your part in order and leave the rest.
+
+**Clean first, then split what is still over the limit.** The border is the code: statements about the same files stay
+together, statements about different files are different topics. A topic becomes `.claude/rules/<area>/<topic>.md` with
+`paths:` for its own files only; what holds for the whole area stays in one short rule. What `CLAUDE.md` or `AGENTS.md`
+says about one area moves to the rule of that area; its `Critical paths`, its `Security paths` and the actions that need
+the user's yes stay, since a rule loads only once a file of its area is read. A document of `docs/`, which has no `paths:`,
+splits by the same border, each part named after the question it answers. Never split by date or by size ("part 2"), nor
+into a rule per module. A rule whose statements are all about the same files stays whole over the limit, since its parts
+would load together: say so in the report. Only over 40,000 characters, where Claude Code may cut off its end, split it
+by topic under the same `paths:`. After a split check that every file a statement is about matches the `paths:` of the
+rule that now holds it, and update the table of `AGENTS.md`, `docs/README.md` and the links.
+
+**Nothing that matters is lost.** Check a statement against the code before you take it out. A prohibition goes only when
+the code it guards is gone. An important decision goes to `docs/decisions.md` (below). Where git does not hold the file,
+first copy it to a folder git ignores, or outside the project.
+
+**In the report** name what you took out. For a document that is still over the limit give its size and offer to clean
+and split it.
+
+**The other kinds.** `docs/decisions.md` keeps its dates and reasons; only replaced entries leave it, as "Decisions" below
+says. `docs/README.md` keeps one line per document.
 
 ## Decisions
 

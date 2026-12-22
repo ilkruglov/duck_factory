@@ -14,7 +14,8 @@ when the plan already covers them. Keep local records out of the entry files and
 1. **Inventory, read only.** The top folders and their sizes; what exists of `CLAUDE.md`, `AGENTS.md`,
    `.claude/rules/`, `docs/`, plans; the index of the project's memory; the last fifty commit subjects.
 2. **Areas.** Group the code into areas by folders and imports. An area gets a rule only when there is something
-   to say: an invariant, a trap, a non-obvious why. Not every folder.
+   to say: an invariant, a trap, a non-obvious why. Not every folder. An area too large for one short rule gets one
+   per topic, as "Keeping a document short" of `SKILL.md` says.
 3. **Draft each kind from its source, never from what you assume.**
    - commands: `package.json`, `Makefile`, `pyproject.toml`, the CI workflows;
    - the map of where things are, the architecture: the code and its imports;

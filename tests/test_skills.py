@@ -139,6 +139,63 @@ def test_docs_says_where_each_kind_lives_and_when_to_update_it() -> None:
         assert "read `audit.md` next to this file" in text and "for **setup** read `setup.md`" in text, skills
 
 
+def test_docs_keeps_what_is_true_now_and_splits_by_the_code() -> None:
+    # 23.12, the owner: "a document must hold what is current and important, not a chronology of edits". The skill said
+    # one file per area and an update with every change; the limit stood in the audit alone, and a rule had grown to
+    # 710 lines, a part of them about code that was gone.
+    for skills in (CLAUDE, CODEX):
+        text = words(skills / "docs" / "SKILL.md")
+        short = between(text, "## Keeping a document short", "## Decisions")
+        assert "200 lines or 16 KB" in short, skills
+        assert "would somebody who changes this code tomorrow get it wrong without it?" in short, skills
+        for goes in (
+            "dates",
+            "review rounds",
+            "who decided",
+            "measurements",
+            "what it was before",
+            "features that are",
+        ):
+            assert goes in short[short.index("The rest goes") :], (skills, goes)
+        assert "Before:" in short and "After:" in short, skills  # a sample says it better than a rule
+        # an edit replaces: without this every change added a paragraph after the old one
+        assert "Rewrite the statement your change is about" in short and "it ends no longer than it was" in short
+        assert short.index("Clean first") < short.index("`.claude/rules/<area>/<topic>.md`"), skills
+        assert "Never split by date or by size" in short, skills
+        assert "stays whole over the limit" in short, skills  # its parts would load together
+        # what Claude Code loads of one rule on a 200K window: two halves load in full, one whole does not
+        assert "Only over 40,000 characters" in short and "under the same `paths:`" in short, skills
+        assert "splits by the same border" in short, skills  # docs/ too: by the code, not by who reads it
+        # 23.12, the review: moved to a rule with `paths:`, the lists are no longer read by `review`, and a ban that has to
+        # be known before a shell edit loads after it.
+        moves = short[short.index("What `CLAUDE.md` or `AGENTS.md` says about one area") :][:420]
+        for kept in ("`Critical paths`", "`Security paths`", "need the user's yes"):
+            assert kept in moves and "stay" in moves, (skills, kept)
+        assert "asked only about this document" in short, skills  # then the split is a proposal
+        assert "a folder git ignores" in short, skills  # the copy must not reach a commit
+        assert "matches the `paths:` of the rule that now holds it" in short, skills  # a rule nobody loads is lost
+        assert "A prohibition goes only when the code it guards is gone" in short, skills
+        assert "`docs/decisions.md` keeps its dates and reasons" in short, skills
+        update = between(text, "## When to update", "## Rules for every document")
+        assert "what must not be done and why" in update, skills  # the trap, not its story
+        audit = words(skills / "docs" / "audit.md")
+        report = between(audit, "## 4. Report", "## 5.")
+        assert "what goes, what moves where, what you doubt" in report, skills
+        assert "Most damaging first" in report and "longest first" not in report, skills
+        assert "every prohibition" in audit[audit.index("## 5.") :], skills
+        assert "is printed as a `warning:` and does not stop the commit" in audit, skills
+        assert "`AGENTS.md` over 32 KiB does" in audit, skills
+        assert "shows the output of a check that passed" in audit, skills  # the pre-commit framework hides it
+        assert "Keeping a document short" in words(skills / "docs" / "setup.md"), skills
+    for name in ("README.md", "README.ru.md"):
+        guide = words(ROOT / name)
+        assert "`.claude/rules/<area>/<topic>.md`" in guide and "40,000" in guide.replace("40 000", "40,000"), name
+        kept = guide[guide.index("`.claude/rules/<area>/<topic>.md`") :][:700]
+        assert "`Critical paths`" in kept and "`Security paths`" in kept and "`CLAUDE.md`" in kept, name
+        staged = guide[: guide.index("python3 -I tools/docs_check.py --root . --strict --staged")][-400:]
+        assert "`warning:`" in staged and "`AGENTS.md`" in staged and "32 KiB" in staged, name
+
+
 def test_docs_audit_runs_the_script_of_its_plugin_and_setup_asks_about_the_agents_first() -> None:
     for skills in (CLAUDE, CODEX):
         audit = words(skills / "docs" / "audit.md")
@@ -160,7 +217,10 @@ def test_docs_audit_runs_the_script_of_its_plugin_and_setup_asks_about_the_agent
         assert "a commit that only deletes a file can pass" in audit, skills
         assert "Change nothing yet" in audit, skills
         assert "documents of `docs/` that `docs/README.md` does not name by a link or a path in backticks" in audit
-        assert "one that is none of active, done and dropped" in audit and "documents there over 16 KB" in audit
+        assert (
+            "one that is none of active, done and dropped" in audit
+            and "documents there over 200 lines or 16 KB" in audit
+        )
         assert "documents and no `docs/README.md`" in audit and "records" in between(audit, "## 1.", "## 2."), skills
         setup = words(skills / "docs" / "setup.md")
         assert setup.index("which agents work on it") < setup.index("## A project with code already"), skills

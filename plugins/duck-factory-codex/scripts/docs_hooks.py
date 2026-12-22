@@ -16,6 +16,7 @@
 - Stop: when code covered by the `paths:` of a rule in .claude/rules was edited in this session and the rule was
   not, continue the turn once, with every such rule in one message; each rule is asked about once per session, and
   a turn that a Stop hook already continued is not continued again. `paths:` is matched as Claude Code matches it.
+  A rule over the limit of docs_check.py is named with its size, and the message then says to shorten the part first.
   Each changed file is checked against the rules of its own repository, whichever folder the session is in now. A
   file git ignores is not asked about, and the home folder has no project rules: its .claude/rules are the user's
   own, for every project.
@@ -43,6 +44,13 @@ STATUS = re.compile(r"^(?:Status:|\*\*Status:\*\*|__Status:__)\s*(?P<value>[A-Za
 PATCH_FILE = re.compile(r"^\*\*\* (Add File|Update File|Move to|Delete File): (.+?)\s*$", re.MULTILINE)
 KEEP_SECONDS = 2 * 86400
 GIT_SECONDS = 2  # one git command; the hook has 10
+RULE_MAX = 16 * 1024
+LINES_MAX = 200
+SHORTEN = (
+    "\nWhere a rule is over the limit, do not add a paragraph to it: first take the history out of the part you touch - "
+    "dates, what it was before, how it was found - then write what is true now, so that the part ends no longer than it "
+    "was. The docs skill says what stays and how to split the rest."
+)
 LEADING_CD = re.compile(r"\s*(?:cd|pushd)\s+(?:--\s+)?(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
 BRACE_BUDGET = 1000  # expanded patterns per rule, as in Claude Code
 PLAN_CLOSED = (
@@ -466,6 +474,18 @@ def owner(path: Path, here: Path, seen: dict[Path, Path | None]) -> Path | None:
     return seen[folder] or (here if relative(path, here) is not None else None)
 
 
+def overgrown(rule: Path) -> str:
+    """The size of a rule over the limit of docs_check.py, as a note after its name; empty for any other."""
+    try:
+        body = rule.read_bytes()
+    except OSError:
+        return ""
+    lines = len(body.decode("utf-8", "replace").splitlines())
+    if len(body) <= RULE_MAX and lines <= LINES_MAX:
+        return ""
+    return f" ({lines} lines, {-(-len(body) // 1024)} KB, over the limit)"
+
+
 def on_stop(data: dict, cwd: Path, log: Log) -> str | None:
     if data.get("stop_hook_active"):
         return None
@@ -507,8 +527,9 @@ def on_stop(data: dict, cwd: Path, log: Log) -> str | None:
     if not forgotten:
         return None
     log.append([{"warned": key} for key in forgotten])
+    sizes = {key: overgrown(Path(key)) for key in forgotten}
     lines = [  # a rule of another repository than the session's is named in full
-        f"- {relative(Path(key), here) if root == here else key}: you changed {', '.join(files)}"
+        f"- {relative(Path(key), here) if root == here else key}{sizes[key]}: you changed {', '.join(files)}"
         for key, (root, files) in forgotten.items()
     ]
     return (
@@ -517,6 +538,7 @@ def on_stop(data: dict, cwd: Path, log: Log) -> str | None:
         + "\nCheck that each rule still says what the code does now. Fix it in this change, or say in one line that "
         "it needs no change. If a file named here was changed by another session working in the same tree, not by you, "
         "say so in one line and leave its rule as it is. Each rule is asked about once per session."
+        + (SHORTEN if any(sizes.values()) else "")
     )
 
 

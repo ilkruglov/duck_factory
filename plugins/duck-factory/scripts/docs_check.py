@@ -6,8 +6,10 @@ Run it from the docs audit, or from a project's pre-commit with --strict:
 
 With --staged only what the commit changes is checked - a finding stays when a file it is in or about is staged,
 added, changed or deleted - so that an old problem elsewhere does not block an unrelated commit; the age of plans and
-the memory index are not checked then. The files are read from the disk, not from the index, and a commit that only
-deletes a file can pass where the full check finds what it broke.
+the memory index are not checked then. The length and the headings of a document are then a warning: they are printed
+after `warning: ` and do not make the exit code 1, so that a small fix does not have to clean a document that was long
+before it. The files are read from the disk, not from the index, and a commit that only deletes a file can pass where
+the full check finds what it broke.
 
 It reports, one line each:
 - a reference to a file that does not exist, in CLAUDE.md, AGENTS.md, .claude/rules and docs/: a Markdown link from
@@ -18,14 +20,16 @@ It reports, one line each:
   shallow clone the last commit may be the edge of the history, which makes a plan look newer than it is);
 - a document in docs/ (not a record) that docs/README.md does not name by a Markdown link or a path in backticks -
   to the document or to a folder of it (`investigations/`); names in prose are not read - or docs/ with documents
-  and no docs/README.md; such a document, or docs/README.md itself, over 16 KB;
-- a rule over 16 KB, or over 4 KB with at most one heading;
+  and no docs/README.md;
+- a rule, a CLAUDE.md of the root or of .claude/, or a document in docs/ (not a record) over 200 lines or 16 KB; a
+  rule over 4 KB with at most one heading;
 - a rule that the AGENTS.md Codex reads at the root - AGENTS.override.md when there is one - has no pointer to
   (Codex loads no rule by itself);
 - that file over 32 KiB, the default limit of what Codex reads (project_doc_max_bytes);
 - a Claude Code memory index of the project over 150 lines or 20 KB, near what is loaded at the start.
 
-Standard library only. Exit 0, or with --strict 1 when there are findings; 2 when git cannot list the staged files.
+Standard library only. Exit 0, or with --strict 1 when there are findings (with --staged, other than the warnings); 2
+when git cannot list the staged files.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from pathlib import Path
 
 PLAN_LEFT_DAYS = 30
 RULE_MAX = 16 * 1024
+LINES_MAX = 200
 RULE_FLAT = 4 * 1024
 AGENTS_MAX = 32 * 1024
 INDEX_LINES, INDEX_BYTES = 150, 20 * 1024
@@ -233,22 +238,16 @@ def index_targets(readme: Path, root: Path) -> set[Path]:
 
 
 def docs_index(root: Path) -> list[Finding]:
-    """docs/README.md names every document of docs/, and none of them grows into a chronicle."""
+    """docs/README.md names every document of docs/."""
     docs = root / "docs"
     readme = docs / "README.md"
     found = [p for p in documents(root) if p != readme]
-    findings = []
-    for path in [*found, readme]:
-        rel = path.relative_to(root).as_posix()
-        size = path.stat().st_size if path.is_file() else 0
-        if size > RULE_MAX:
-            message = f"{kb(size)} KB, over 16 KB: keep the current state, move the history out"
-            findings.append((rel, message, frozenset({rel})))
     if not found:
-        return findings
+        return []
     if not readme.is_file():
         causes = frozenset({"docs/README.md", *(p.relative_to(root).as_posix() for p in found)})
-        return [("docs/", f"{len(found)} documents and no docs/README.md to name them", causes), *findings]
+        return [("docs/", f"{len(found)} documents and no docs/README.md to name them", causes)]
+    findings = []
     targets = index_targets(readme, root)
     for path in found:
         folders = [p for p in path.parents if docs in p.parents]  # its folders inside docs/, not docs/ itself
@@ -262,16 +261,26 @@ def rules(root: Path) -> list[Path]:
     return sorted((root / ".claude" / "rules").rglob("*.md"))
 
 
-def rule_shape(root: Path) -> list[Finding]:
+# What to do with a document over the limit, where it is not the common advice.
+SHORTEN = {
+    "docs/decisions.md": "move the replaced entries to docs/decisions-archive.md",
+    "docs/README.md": "keep one line per document",
+}
+
+
+def shape(root: Path) -> list[Finding]:
+    """No document of now grows into a chronicle: each is read whole, a rule on every touch of its code."""
     findings = []
-    for path in rules(root):
+    entries = [p for p in (root / "CLAUDE.md", root / ".claude" / "CLAUDE.md") if p.is_file()]
+    for path in [*entries, *rules(root), *documents(root)]:
         rel = path.relative_to(root).as_posix()
-        size = path.stat().st_size
-        headings = sum(1 for line in text(path).splitlines() if line.startswith("#"))
-        if size > RULE_MAX:
-            message = f"{kb(size)} KB, over 16 KB: keep the contract, move the history out"
-            findings.append((rel, message, frozenset({rel})))
-        elif size > RULE_FLAT and headings <= 1:
+        lines, size = text(path).splitlines(), path.stat().st_size
+        headings = sum(1 for line in lines if line.startswith("#"))
+        if size > RULE_MAX or len(lines) > LINES_MAX:
+            over = f"{kb(size)} KB, over 16 KB" if size > RULE_MAX else f"{len(lines)} lines, over {LINES_MAX}"
+            advice = SHORTEN.get(rel, "take the history out, then split it by the code it speaks about")
+            findings.append((rel, f"{over}: {advice}", frozenset({rel})))
+        elif rel.startswith(".claude/rules/") and size > RULE_FLAT and headings <= 1:
             message = f"{kb(size)} KB with {headings} heading(s): split it under headings"
             findings.append((rel, message, frozenset({rel})))
     return findings
@@ -345,15 +354,19 @@ def main(argv: list[str]) -> int:
     except GitError as error:
         print(f"docs_check: git could not list the staged files: {error}", file=sys.stderr)
         return 2
-    findings = (
-        dead_references(root) + plans(root, ages=only is None) + docs_index(root) + rule_shape(root) + agents(root)
-    )
+    errors = dead_references(root) + plans(root, ages=only is None) + docs_index(root) + agents(root)
+    warnings = shape(root)
     if only is None:
-        findings += memory_index(memory)
-    else:
-        findings = [finding for finding in findings if finding[2] & only]
-    print("\n".join(f"{where}: {message}" for where, message, _ in findings) if findings else "No findings.")
-    return 1 if findings and args.strict else 0
+        errors += warnings + memory_index(memory)
+        warnings = []
+    else:  # git stages the file behind a link, a finding names the link: CLAUDE.md -> AGENTS.md
+        named = [*checked_files(root), *(root / "docs" / "plans").glob("*.md")]
+        only |= {p.relative_to(root).as_posix() for p in named if relative(p.resolve(), root) in only}
+        errors, warnings = ([f for f in found if f[2] & only] for found in (errors, warnings))
+    lines = [f"{where}: {message}" for where, message, _ in errors]
+    lines += [f"warning: {where}: {message}" for where, message, _ in warnings]
+    print("\n".join(lines) if lines else "No findings.")
+    return 1 if errors and args.strict else 0
 
 
 if __name__ == "__main__":

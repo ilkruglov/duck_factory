@@ -620,7 +620,7 @@ In the same change as the code, after checking the document against the code:
 | a new area of the code with something to say about it | a new rule with `paths:`, a row in the `AGENTS.md` table, a line in `docs/README.md` |
 | a plan closed | its important decisions into `docs/decisions.md` |
 | a deploy, a version, hardware, a config value | nothing: documents name where the value lives, not the value |
-| a trap found: a bug, an incident | the traps of the area rule; the story into the plan or the decision |
+| a trap found: a bug, an incident | the area rule: what must not be done and why; the story stays in the plan or the commit |
 | code removed or moved | the references to it |
 | a new term, or one used in two senses | the glossary |
 
@@ -628,13 +628,44 @@ In the same change as the code, after checking the document against the code:
 
 - **One fact, one home.** Every other place links there. A value the code or a config holds - a version, a model, a
   port, a count - is not copied: the document names the file and the key, such as `WEIGHTS_PATH` in `Dockerfile`.
-- **Now, not a chronicle.** A rule or a behaviour document says how things are; "it was, then it became" goes to
-  the decision or the plan.
+- **Now, not a chronicle.** A document says how things are; what stays in it and what goes is
+  [below](#keeping-a-document-short).
 - **Stale is fixed or deleted**, never marked "outdated".
 - **Language.** Documents are written in the language the project's documents already use; file names, the whole
   `Status:` line and the keys of plans and handoff files stay in English.
 - **A document found wrong during other work** goes into the report with the fix and its source, and is edited after
   your yes.
+
+### Keeping a document short
+
+A rule is loaded whole every time the agent touches its code, and `CLAUDE.md` in every session, so a document holds what
+is true now and matters. The limit is 200 lines or 16 KB.
+
+- **What stays**: what somebody who changes this code tomorrow would get wrong without it - what must not be done, with
+  the reason in a clause, a trap, an agreement between parts, a limit accepted on purpose.
+- **What goes**: dates, versions, review rounds, measurements, what it was before, features that are gone, what the code
+  already says.
+- **An edit replaces.** The agent rewrites the statement its change is about and cleans the part it touches, so that the
+  part ends no longer than it was. The rest of a document that was too long before the change it proposes in the report.
+- **Clean first, then split** what is still over the limit, by the code: `.claude/rules/<area>/<topic>.md`, each with
+  `paths:` for its own files. Not by date, not "part 2", not a rule per module. A rule whose statements are all about the
+  same files stays whole, up to the 40,000 characters Claude Code is sure to load. `Critical paths`, `Security paths` and
+  the actions that need your yes stay in `CLAUDE.md` or `AGENTS.md`.
+
+Before and after, on an invented worker:
+
+```markdown
+**Retries (12 March, 1.4.2).** The worker used to retry 3 times. On 10 March a customer was charged twice, and the
+second review found that the payment call ran before the lock. Since 1.4.2 the lock comes first and the limit is 5
+(was 3; measured on 400 jobs). The owner decided: no retry after the payment call.
+
+**Retries.** Take the lock before the payment call and never retry after it: the customer would be charged twice.
+The limit is `MAX_RETRIES` in `src/worker.py`.
+```
+
+`docs/decisions.md` keeps its dates and reasons; its replaced entries move to the archive.
+
+To put the documents of a project in order, ask for an [audit](#audit).
 
 ### Decisions
 
@@ -672,7 +703,8 @@ you and the memory of another agent it leaves alone. Open work goes to the tasks
 3. It looks for what a script cannot see: values copied from the code that no longer match their source, documents
    that contradict each other or the code, chronicles inside rules, a kind in two places or missing where it is
    needed, active plans whose work is already done, stale memory entries.
-4. It reports file by file - what is wrong, the source, the fix - and ends with numbered questions.
+4. It reports file by file - what is wrong, the source, the fix; for a document to clean or split, what goes,
+   what moves where and what it doubts - and ends with numbered questions.
 5. After your yes it fixes one file at a time and runs the script again; then it offers, once, to run the script
    before each commit.
 
@@ -693,14 +725,16 @@ What it reports:
 - a plan without a `Status:` line, with a value none of `active`, `done` and `dropped`, or active and not changed for
   more than 30 days - by its last commit when git tracks it unchanged, else by the time of the file;
 - a document of `docs/` that `docs/README.md` does not name by a link or a path in backticks, or documents and no
-  `docs/README.md`; a document there, or the index itself, over 16 KB;
-- a rule over 16 KB, or over 4 KB with almost no headings;
+  `docs/README.md`;
+- a rule, a `CLAUDE.md`, a document of `docs/` or the index itself over 200 lines or 16 KB; a rule over 4 KB with almost
+  no headings;
 - a rule that the `AGENTS.md` Codex reads has no pointer to, and that file over 32 KiB;
 - a Claude Code memory index of the project over 150 lines or 20 KB.
 
 It exits with 0; with `--strict`, with 1 when there are findings; with 2 when git cannot list the staged files. With
 `--staged` it keeps only the findings about what the commit adds, changes or deletes, so an old problem elsewhere does
-not block an unrelated commit:
+not block an unrelated commit; the length and the headings of a document are printed then as a `warning:` and do not stop
+the commit, except an `AGENTS.md` over 32 KiB, which Codex would cut:
 
 ```bash
 python3 -I tools/docs_check.py --root . --strict --staged
@@ -827,7 +861,9 @@ Claude Code runs `scripts/docs_hooks.py` on `PreToolUse`, `PostToolUse`, `PostTo
 fails) and `Stop`. After a change to
 code covered by a rule's `paths:` - by `Edit`, `Write`, `MultiEdit` or a shell command, not `NotebookEdit` - it
 asks once per session about each untouched rule. Check whether the rule is still accurate. Fix it within scope or say
-why it needs no change. When a plan becomes `Status: done`, record important decisions in `docs/decisions.md`.
+why it needs no change. A rule over 200 lines or 16 KB is named with its size, and the agent is told to take the
+history out of the part it touches before it writes there. When a plan becomes `Status: done`, record important
+decisions in `docs/decisions.md`.
 
 A shell command is checked in the git repository it starts in - the session's folder, or the folder of a `cd` or
 `pushd` it begins with (a variable in it is read from the hook's environment; `cd -` is not followed). The hook

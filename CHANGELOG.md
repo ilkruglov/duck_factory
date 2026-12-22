@@ -5,6 +5,24 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.17 - 2026-12-23
+
+- `docs` keeps project documents short. A rule is loaded whole on every touch of its code, and the skill made it grow:
+  one file per area, an update with every change, and a size limit only in the audit. In one project a rule had reached
+  710 lines, a part of them about code that was gone, and 13 rules of 24 were over the limit.
+- A document holds what is true now and matters: what must not be done and why, traps, agreements between parts, limits
+  accepted on purpose. Dates, review rounds, measurements, what it was before and features that are gone leave it. An
+  edit rewrites the statement it is about and cleans the part it touches instead of adding a paragraph.
+- What is still over 200 lines or 16 KB is split by the code it speaks about, `.claude/rules/<area>/<topic>.md`, each
+  with `paths:` for its own files. A rule whose statements are all about the same files stays whole, up to 40,000
+  characters.
+- `audit` shows for a long document what goes, what moves where and what it doubts, before it edits anything.
+- `docs_check.py` counts lines too (over 200) and checks `CLAUDE.md`. In the commit check the length and the headings of a
+  document are now a warning: they used to stop a commit that changed one line of a rule that had been long before it. If
+  your project has a copy of the script, take the new one.
+- The reminder about an untouched rule names a rule over the limit with its size and asks to take the history out of the
+  part first, in Codex too.
+
 ## 0.6.16 - 2026-12-22
 
 - `review` fixes confirmed bugs without asking, in every round, and reports once, at the end: what was broken and what

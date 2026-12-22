@@ -155,6 +155,47 @@ def test_moved_paths_and_stop_without_git(project: Project) -> None:
     assert not project.call("Stop")
 
 
+def test_the_reminder_names_a_rule_over_the_limit(project: Project) -> None:
+    project.patch()
+    project.call("PostToolUse", PATCH)
+    assert "over the limit" not in project.call("Stop")["reason"]
+    rule = project.root / ".claude/rules/billing.md"
+    rule.write_text(rule.read_text(encoding="utf-8") + "history\n" * 300, encoding="utf-8")
+    project.start()
+    project.patch()
+    project.call("PostToolUse", PATCH)
+    reason = " ".join(project.call("Stop")["reason"].split())
+    lines = len(rule.read_text(encoding="utf-8").splitlines())
+    assert f'".claude/rules/billing.md" ({lines} lines, 3 KB, over the limit) covers' in reason
+    assert "first take the history out of the part you touch" in reason
+
+
+def test_a_rule_over_the_limit_is_named_before_the_rest(project: Project) -> None:
+    # The message holds 24 notes: a long rule behind them was cut out, and the advice to shorten it stayed.
+    scope = "---\npaths:\n  - src/**\n---\n"
+    for number in range(25):
+        project.write(f".claude/rules/a{number:02}.md", scope + "# Short\n")
+    project.write(".claude/rules/z.md", scope + "history\n" * 300)
+    project.start()
+    project.patch()
+    project.call("PostToolUse", PATCH)
+    assert '".claude/rules/z.md" (304 lines, 3 KB, over the limit)' in project.call("Stop")["reason"]
+
+
+def test_the_note_of_a_closed_plan_stands_before_the_rules(project: Project) -> None:
+    project.git("init", "-q")
+    project.write("docs/plans/a.md", "# A\n\nStatus: active\n")
+    for number in range(24):
+        project.write(f".claude/rules/a{number:02}.md", "---\npaths:\n  - src/**\n---\n" + "history\n" * 300)
+    project.git("add", ".")
+    project.git("commit", "-qm", "base")
+    project.start()
+    project.shell_write("docs/plans/a.md", "# A\n\nStatus: done\n")
+    project.shell_write("src/main.py", "changed\n")
+    reason = project.call("Stop")["reason"]
+    assert '"docs/plans/a.md" is now done' in reason and "over the limit" in reason
+
+
 def test_git_shell_dirty_commit_and_ignored_plan(project: Project) -> None:
     project.git("init", "-q")
     project.write(".gitignore", "docs/plans/\n")
@@ -192,7 +233,7 @@ def test_docs_instruction_for_corrections_and_audit() -> None:
     skill = " ".join((docs / "SKILL.md").read_text().split())
     audit = " ".join((docs / "audit.md").read_text().split())
     assert "user correction" in skill and "counterexample" in skill
-    assert "16 KiB" in audit and "chronicle" in audit and "current rule" in audit
+    assert "Size alone never justifies deletion" in audit and "Chronicles and length" in audit
 
 
 @pytest.mark.parametrize("guide", ["README.md", "README.ru.md"])

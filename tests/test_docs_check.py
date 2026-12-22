@@ -76,13 +76,88 @@ def test_plans_without_a_status_and_active_plans_left_for_long(tmp_path: Path) -
 def test_big_rules_and_rules_with_almost_no_headings(tmp_path: Path) -> None:
     root = project(tmp_path)
     write(root / ".claude" / "rules" / "big.md", "---\npaths:\n  - src/**\n---\n# Big\n\n" + "line\n" * 4000)
-    write(root / ".claude" / "rules" / "flat.md", "# Flat\n\n" + "a long paragraph of history\n" * 200)
-    headed = "".join(f"## Part {n}\n\n" + "text\n" * 40 for n in range(5))
+    write(root / ".claude" / "rules" / "flat.md", "# Flat\n\n" + "a long paragraph of history\n" * 180)
+    headed = "".join(f"## Part {n}\n\n" + "a line of text\n" * 35 for n in range(5))
     write(root / ".claude" / "rules" / "headed.md", "# Headed\n\n" + headed)
     out = check(root).stdout
     assert ".claude/rules/big.md: 20 KB, over 16 KB" in out  # 20 000 bytes and the frontmatter, rounded up
     assert ".claude/rules/flat.md" in out and "heading" in out
     assert "headed.md" not in out
+
+
+def test_the_limit_is_also_200_lines_and_the_advice_fits_the_document(tmp_path: Path) -> None:
+    # 23.12: a rule of 710 lines loaded whole on every touch of its area; the limit in KB alone let a CLAUDE.md of
+    # 281 lines, loaded in every session, pass without a word.
+    root = project(tmp_path)
+    write(root / ".claude" / "rules" / "long.md", "# Long\n\n## A\n\n" + "x\n" * 197)
+    write(root / ".claude" / "rules" / "fits.md", "# Fits\n\n## A\n\n" + "x\n" * 196)
+    write(root / "CLAUDE.md", "# P\n" + "x\n" * 200)
+    write(root / ".claude" / "CLAUDE.md", "# P\n" + "x\n" * 199)
+    write(root / "docs" / "decisions.md", "# D\n" + "x\n" * 200)
+    write(root / "docs" / "README.md", "# I\n\n- `docs/architecture.md` `docs/decisions.md`\n" + "x\n" * 200)
+    lines = check(root).stdout.splitlines()
+    clean_then_split = "take the history out, then split it by the code it speaks about"
+    assert f".claude/rules/long.md: 201 lines, over 200: {clean_then_split}" in lines
+    assert f"CLAUDE.md: 201 lines, over 200: {clean_then_split}" in lines
+    assert "docs/decisions.md: 201 lines, over 200: move the replaced entries to docs/decisions-archive.md" in lines
+    assert "docs/README.md: 203 lines, over 200: keep one line per document" in lines
+    assert len(lines) == 4  # nothing of the two at the limit
+    write(root / ".claude" / "CLAUDE.md", "# P\n" + "x\n" * 200)
+    assert f".claude/CLAUDE.md: 201 lines, over 200: {clean_then_split}" in check(root).stdout.splitlines()
+
+
+def test_the_length_of_a_document_does_not_stop_a_commit(tmp_path: Path) -> None:
+    # 23.12, the owner: a small urgent fix must not have to clean a rule that was long before it.
+    root = committed(tmp_path)
+    rule = write(root / ".claude" / "rules" / "long.md", "# Long\n\n" + "a long paragraph of history\n" * 800)
+    write(root / ".claude" / "rules" / "flat.md", "# Flat\n\n" + "a long paragraph of history\n" * 180)
+    git(root, "add", "-A")
+    done = check(root, "--strict", "--staged")
+    assert "warning: .claude/rules/long.md: 22 KB" in done.stdout and done.returncode == 0
+    assert "warning: .claude/rules/flat.md" in done.stdout
+    full = check(root, "--strict")
+    assert full.returncode == 1 and "warning:" not in full.stdout  # the audit still counts it
+    rule.write_text(rule.read_text(encoding="utf-8") + "[x](missing.md)\n", encoding="utf-8")
+    git(root, "add", "-A")
+    done = check(root, "--strict", "--staged")
+    blocking = [line for line in done.stdout.splitlines() if not line.startswith("warning: ")]
+    assert done.returncode == 1 and len(blocking) == 1  # a broken link still does, and is told from the warnings
+    assert "refers to missing.md" in blocking[0]
+
+
+def test_a_warning_follows_a_linked_document_to_its_file(tmp_path: Path) -> None:
+    root = committed(tmp_path)  # CLAUDE.md as a link to AGENTS.md: git stages the file, not the link
+    (root / "CLAUDE.md").unlink(missing_ok=True)
+    agents = write(root / "AGENTS.md", "# P\n")
+    (root / "CLAUDE.md").symlink_to("AGENTS.md")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "link")
+    agents.write_text("# P\n" + "x\n" * 200, encoding="utf-8")
+    git(root, "add", "-A")
+    assert "warning: CLAUDE.md: 201 lines, over 200" in check(root, "--strict", "--staged").stdout
+
+
+def test_an_error_follows_a_linked_document_to_its_file(tmp_path: Path) -> None:
+    root = committed(tmp_path)  # AGENTS.md as a link to CLAUDE.md: a rule lost its pointer and the commit passed
+    write(root / ".claude" / "rules" / "api.md", "# API\n")
+    (root / "AGENTS.md").unlink(missing_ok=True)
+    claude = write(root / "CLAUDE.md", "Rules: `.claude/rules/api.md`\n")
+    (root / "AGENTS.md").symlink_to("CLAUDE.md")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "link")
+    claude.write_text("Rules\n", encoding="utf-8")
+    git(root, "add", "-A")
+    done = check(root, "--strict", "--staged")
+    assert "AGENTS.md: no pointer to .claude/rules/api.md" in done.stdout and done.returncode == 1
+    notes = write(root / "notes" / "a.md", "# A\n\nStatus: active\n")  # a plan as a link
+    (root / "docs" / "plans").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "plans" / "a.md").symlink_to(notes)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "plan")
+    notes.write_text("# A\n", encoding="utf-8")
+    git(root, "add", "-A")
+    done = check(root, "--strict", "--staged")
+    assert "docs/plans/a.md: no Status line" in done.stdout and done.returncode == 1
 
 
 def test_codex_needs_a_pointer_to_every_rule_and_a_small_agents_md(tmp_path: Path) -> None:
