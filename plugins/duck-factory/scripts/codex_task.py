@@ -189,6 +189,7 @@ def run(command: list[str], prompt: str, deadline: float, reserve: float) -> tup
         text=True,
         encoding="utf-8",
         errors="replace",
+        env={**os.environ, "DUCK_FACTORY_READ_ONLY": "1"},  # the hooks of duck-factory in Codex write nothing then
         **detached,  # type: ignore[arg-type]
     )
     assert process.stdin is not None and process.stdout is not None and process.stderr is not None

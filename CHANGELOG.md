@@ -5,6 +5,26 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.15 - 2026-12-22
+
+- Codex gets the project skills of Claude Code. It does not read `.claude/skills/`, so in a trusted project the Codex
+  plugin copies the skills to `.agents/skills/`, and both plugins update the copies when a turn ends and when a
+  session starts. The README says which skills are not copied. `.claude/skills/` is the main folder, and the script
+  never writes there. A copy somebody edited is left alone, and the agent is told once to carry the edit over; a skill
+  for Codex alone, or its own version of a shared one, stays as it is.
+- `README.md` has two lines for your Codex instructions: compare a task with the skills list first, and where a new
+  project skill goes. On five everyday requests that name no skill Codex opened a fitting one in 8 runs of 20 before,
+  in 9 of 25 with the skills in its list, and in 15 of 15 with the line as well.
+- `docs` says where a project skill lives, and its audit reports a skill Codex lacks and two versions that differ.
+- The Codex tasks of `review` and `grill` in Claude Code tell the hooks of the Codex plugin to write nothing to the project skills.
+- `grill`: every question comes under an explanation in full sentences, usually 120 to 300 words, and each option is
+  played out there on the same case; the limit of five or six sentences is gone. `review` asks about a decision the
+  same way; its questions on the base and on whether to fix stay short. In Claude Code a dialog holds one question,
+  two or three choices and a last option, "Wait, I will study it": it closes the dialog, and the agent waits for your
+  message. The description of that option names what there is to read, so the agent has to write it first: in test
+  interviews 14 dialogs of 15 had under 40 words above them before, and 0 of 16 after. In real sessions since 5
+  December 85 dialogs of 313 came with no text at all.
+
 ## 0.6.14 - 2026-12-22
 
 - `grill` and `review`: when you answer a question with a question of your own or say you do not follow, the agent

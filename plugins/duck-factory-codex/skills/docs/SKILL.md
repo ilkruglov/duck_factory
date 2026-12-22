@@ -87,6 +87,12 @@ to say: an empty architecture file is noise.
   it where there is one) and the personal one, at most 32 KiB by default, and nothing else. `AGENTS.md` points to
   the same documents and has a table "area of the code -> rule to read before working there" covering every rule.
   Keep this manual fallback when the Codex rules hook is unavailable.
+- **Project skills.** Claude Code reads `.claude/skills/`. Codex does not: it looks in `.agents/skills/`. A skill for
+  both lives in `.claude/skills/<name>/`, the main folder, and the duck-factory plugins keep a copy of it for Codex in
+  `.agents/skills/<name>/`, updated when a turn ends. Edit the main folder, not the copy; where git tracks both, make
+  the same edit in both before a commit, since the hook runs after the turn. Never a link: a session that is already
+  open does not notice an edit behind one. A skill for Codex alone lives only in `.agents/skills/`; its own version of
+  a shared skill is a copy edited there. The plugins leave both alone.
 - People keep `CLAUDE.md` and `AGENTS.md` differently: carry a change into the other in its own style, do not copy.
 
 ## When to update

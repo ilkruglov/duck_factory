@@ -85,13 +85,12 @@ changed, it is a default like any other, shown with the plan or file it came fro
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
 you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.
 
-**One topic at a time.** The user has not read the code or your analysis, and cannot choose between things they do
-not understand. A topic is one thing to explain, with the decision that hangs on it - or the two, when both follow
-from the same explanation. Write the explanation of one topic in text and ask right after it, in the same turn, the
-questions of that topic only: the explanation then stands on the screen directly above the question it belongs to.
-For text-only delivery, the topics of the frontier go one after another in one
-message, each with its questions right under its explanation. Questions the user can answer without an explanation -
-which of their tasks to do, in the scope round - need none and go together in one call.
+**One topic at a time.** The user has not read the code or your analysis, and cannot choose between things they do not
+understand. A topic is one thing to explain, with the decision that hangs on it - or the two, when both follow from
+the same explanation. Write the explanation of one topic in text and ask right after it, in the same turn, the
+questions of that topic only: the explanation then stands on the screen directly above the question it belongs to. For
+text-only delivery, the topics of the frontier go one after another in one message, each with its questions right
+under its explanation. The scope round is explained too: the text above its questions lists the tasks.
 
 **The reader.** Before the first question, note for yourself - not in the reply - what the user already knows: their
 own words about this task, quoted, and what they see themselves - the product as its users see it, their settings and
@@ -99,38 +98,38 @@ rights, the bill, the documentation they read. Everything else is new to them: i
 first time it comes up, or leave it out. Use their words for things, not yours: if they said "vision", say "vision",
 not a description of how an image travels. Each question they ask back adds to this note.
 
-**The explanation.** The user answers many of these in a row, between other work. Each has to be read in half a
-minute and answered from what the user knows: their product, the people who use it, their money, what they are afraid
-to break. How it is built inside is your work, not theirs.
+**The explanation.** A question that comes with no explanation, or with one line above it, cannot be answered. Write
+the explanation in the reply text - not in your reasoning, where the user does not see it - before every question, the
+next one after an answer included: in full connected sentences, as long as it takes to choose without asking back,
+most often 120 to 300 words. The user answers from what they know: their product, the people who use it, their money,
+what they are afraid to break. How it is built inside is your work, not theirs.
 
 So before you write, turn the choice between ways to build it into the question behind it: what the user wants to
 happen. Not "a queue or a direct call", but "may a message come a minute late, if in return none is ever lost". When
 the answer turns on something only the user knows, such as how often a case happens or which of two things matters
 more to them, ask that thing itself; the option you put first is then your guess, and the text says it is a guess.
 
-Then say it as you would across a table, in five or six sentences, a short paragraph for each part:
+Then say it as you would across a table, a short paragraph for each part:
 
 - what happens now, on one real case from their product - a message in their chat, a screen, a file - and what is
   wrong with it, or what they cannot do today; skip what they know already;
-- what you propose: what will be different for them once it is done - not how it gets done - and why this and not
-  the rest;
+- what you propose: what will be different for them once it is done - not how it gets done - and why;
+- each other option, played out on the same case in two or three sentences: what will happen if the user picks it, and
+  why you do not propose it;
 - what it costs them - money, waiting, data that leaves their machines, more work and more decisions later - and, in
   one sentence, what you did not check, when the proposal rests on it.
 
 A fact you found earns its sentence only if without it the user would choose differently or could not choose. You will
 know many more facts than that; they are true and took work to find, and still they stay out: the plan takes those the
-work needs. The user can ask about any of them - "When the user answers with a question" says how to answer. If five
-or six sentences do not hold it, you are telling how it is built, or these are two topics.
+work needs. The user can ask about any of them - "When the user answers with a question" says how to answer. If about
+300 words do not hold it, you are telling how it is built, or these are two topics.
 
-The other options are not told in the text. Each goes into its option, in a line or two and in the same plain words:
-what the user gets and what they give up, compared with what you propose. Where the question is written out in text,
-its options are written under it in the same way. The text and the options do not say the same thing twice. A sample
-of how an option looks or reads is not a retelling: samples are shown as "The question" says.
+The options are short reminders of what the text has explained: a name and one line each.
 
 One fact to a sentence, as it is said aloud: no brackets, no chain of "if" and "but", no list. A thing is called by
 the user's word for it or by what it does, never by the name you gave it while working; keep the same word for the
 same thing. A number comes in their units, a source in words - their documentation, a count from the logs. What the
-user settled is not retold. A default you took is still shown, in a line of its own outside the five or six sentences.
+user settled is not retold. A default you took is still shown, in a line of its own after the explanation.
 Counts in tokens, file paths and function names stay out of the text unless the user works with them; their place is
 the plan.
 
@@ -138,13 +137,11 @@ Before asking, read the text as the user would. Can they answer from it alone? D
 what you say about how it works now, and about what a service offers, checked against the code and the documentation?
 
 **The question.** The question is short - it names its topic and asks the choice in one sentence. An option is named
-by what the user gets, not by the technique behind it. The description of the recommended option is the gist of your
-proposal in one line - this much the text and the option may share; the description of each other option is its line
-or two: what the user gets and gives up. When the choice is about how something looks or reads - a layout, a wording,
-a format - show a sample of each option, in the explanation or in the option's preview where the tool has one: such a
-choice cannot be made from a description. After an answer, start the next explanation with one short line: which topic
-is settled - named, not retold - roughly how many decisions are left, and that the word "enough" settles the rest by
-your recommendations.
+by what the user gets, not by the technique behind it. The description of an option is one line: what the user gets
+and gives up. When the choice is about how something looks or reads - a layout, a wording, a format - show a sample of
+each option, in the explanation or in the option's preview where the tool has one: such a choice cannot be made from a
+description. After an answer, start the next explanation with one short line: which topic is settled - named, not
+retold - roughly how many decisions are left, and that the word "enough" settles the rest by your recommendations.
 
 **When the user answers with a question.** An answer that asks something of its own, or says the user does not follow,
 is never a choice. First answer what they asked, in your reply text, with what you looked up if you had to look - not in

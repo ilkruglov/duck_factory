@@ -49,6 +49,11 @@ as "-">/memory/MEMORY.md`). Sample long files by their headings; do not read eve
   deploy without a runbook), records mixed with current documents and not named as records in the index.
 - **Entry points**: what each agent the project uses reads by itself (`SKILL.md`), and whether it points to what
   exists.
+- **Project skills**: where the project uses both agents, a skill of `.claude/skills/` that `.agents/skills/` lacks,
+  and one that differs between the two. Compare the two: an old copy with nothing meant for Codex in it is replaced by
+  the current skill, a Codex version stays; name what differs before you propose either. Not a finding: a skill with
+  `disable-model-invocation: true`, one Codex already lists under the same name from elsewhere, and one whose copy the
+  user did not want.
 - **Plans**: an active plan whose work is already in the code.
 - **Memory**: count the entries by `type:` (`user`, `feedback`, `project`, `reference`); name the stale ones - task
   lists (`todo_*`) and session logs (`session_*`) older than a month, entries that contradict the code. Propose to

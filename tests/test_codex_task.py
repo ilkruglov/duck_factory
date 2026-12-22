@@ -57,7 +57,8 @@ for event in json.loads(open(events, encoding="utf-8").read() if events else os.
 sys.stderr.write(os.environ.get("FAKE_STDERR", ""))
 sys.stderr.flush()
 with open(log, "a", encoding="utf-8") as f:
-    f.write(json.dumps({"exec": sys.argv[1:], "stdin": prompt}) + "\\n")
+    read_only = os.environ.get("DUCK_FACTORY_READ_ONLY")
+    f.write(json.dumps({"exec": sys.argv[1:], "stdin": prompt, "read_only": read_only}) + "\\n")
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
@@ -80,7 +81,8 @@ def codex(tmp_path: Path) -> dict[str, str]:
     fake = bin_dir / "codex"
     fake.write_text(f"#!{sys.executable}\n{FAKE_CODEX}", encoding="utf-8")
     fake.chmod(0o755)
-    return dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(tmp_path / "calls.jsonl"))
+    outer = {key: value for key, value in os.environ.items() if key != "DUCK_FACTORY_READ_ONLY"}  # set in a review run
+    return dict(outer, PATH=f"{bin_dir}{os.pathsep}{outer['PATH']}", FAKE_LOG=str(tmp_path / "calls.jsonl"))
 
 
 def calls(env: dict[str, str], kind: str) -> list[dict]:
@@ -147,6 +149,7 @@ def test_the_answer_comes_out_and_the_session_goes_to_the_archive(codex: dict[st
         call["stdin"]
         == "\u041f\u0440\u043e\u0432\u0435\u0440\u044c `git diff` \u0438 \u043e\u0442\u0432\u0435\u0442\u044c \u043f\u043e-\u0440\u0443\u0441\u0441\u043a\u0438."
     )
+    assert call["read_only"] == "1"  # the hooks of duck-factory inside Codex then leave the project as it is
     assert [entry["archive"] for entry in calls(env, "archive")] == [[SESSION]]
     assert f"Codex session {SESSION} moved to the archive" in done.stderr
 

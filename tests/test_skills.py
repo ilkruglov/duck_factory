@@ -1247,12 +1247,12 @@ def test_hooks_are_registered() -> None:
     hooks = json.loads((ROOT / "plugins" / "duck-factory" / "hooks" / "hooks.json").read_text(encoding="utf-8"))[
         "hooks"
     ]
-    starting, _review_state = hooks["SessionStart"]  # the second: tests/test_claude_workflow.py
+    starting, _review_state, _skills = hooks["SessionStart"]  # tests/test_claude_workflow.py, test_project_skills.py
     assert set(starting["matcher"].split("|")) == {"compact", "resume", "startup"}
     assert [group.get("matcher") for group in hooks["PreCompact"]] == [None]  # manual and automatic alike
     for group in (starting, *hooks["PreCompact"]):
         assert all("scripts/context_hooks.py" in hook["command"] for hook in group["hooks"])
-    # PreToolUse, PostToolUse, PostToolUseFailure and Stop: instructions_sync.py and docs_hooks.py, tested with them
+    # PreToolUse, PostToolUse, PostToolUseFailure and Stop: instructions_sync.py, docs_hooks.py and project_skills.py
     assert set(hooks) == {"SessionStart", "PreCompact", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"}
 
 
@@ -1370,7 +1370,7 @@ def test_grill_asks_whether_to_do_an_inferred_task_and_tracks_the_plan() -> None
         assert "only to a full plan" in text, skills  # a short record has no code to check against the repository
         assert "wholesale" in text, skills  # "do everything" about a list, not every request with two tasks
         assert "named one by one" in text, skills
-    assert "more than four" in words(CLAUDE / "grill" / "SKILL.md")  # the dialog holds four options
+    assert "more than three tasks" in words(CLAUDE / "grill" / "SKILL.md")  # four options, one of them to read first
     assert "picking none" in words(CLAUDE / "grill" / "SKILL.md")
 
 
@@ -1380,8 +1380,15 @@ def test_review_measures_without_whitespace_and_knows_critical_paths() -> None:
         assert "scripts/review_measure.py" in text, skills  # the counting is the script's since 0.6.4
         assert "unless nothing else changed in the file" in text, skills  # indentation is syntax in Python and YAML
         assert "Critical paths" in text, skills
-        assert "each by what the user gets and gives up" in text, skills
+        assert "each other option on the same input, by what the user gets and gives up" in text, skills
         assert "what the review itself created" in text, skills  # uv.lock, caches: removed before the report
+        # a hook makes these while the reviewers run: taken for the review's own litter, they would never be made again
+        kept = (
+            "Leave alone what was there before and the copies of project skills in `.agents/skills/`: a hook makes them."
+            if skills == CLAUDE
+            else "but not the copies of project skills in `.agents/skills/` that a hook makes"
+        )
+        assert kept in between(text, "`status-before.txt` -", "public"), skills
     assert "counts as code), and not when you were started as the reviewer" in description(
         CODEX / "review" / "SKILL.md"
     )
@@ -1650,7 +1657,7 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
             and "\u043d\u0435 \u0431\u043e\u043b\u0435\u0435 \u0434\u0435\u0448\u0451\u0432\u044b\u0439 \u0440\u0435\u0432\u044c\u044e\u0435\u0440"
             not in bench
         ), readme
-    rules = between(text, "## Rules", "never go to")
+    rules = between(text, "## Rules", "Do not lower the tier")
     assert "without the `model` parameter" in rules  # a subagent then runs on the session's model
 
 
@@ -1821,7 +1828,7 @@ def test_codex_grill_uses_permitted_question_tools() -> None:
 def test_codex_grill_does_not_restore_the_short_question_exception() -> None:
     # The paired trial found no benefit. Check the exception separately from the positive explanation rule.
     text = words(CODEX / "grill" / "SKILL.md")
-    assert "in five or six sentences" in text
+    assert "Write the explanation in the reply text - not in your reasoning" in text
     assert "without a preamble or a progress recap" not in text
     assert "For a simple preference the user already understands" not in text
     for guide, exception in (
@@ -1899,7 +1906,27 @@ MIRRORED = (
     ("grill", "- A question to the user during the work", "than they were in the interview."),
     ("review", "Ask it in plain words", "they hold in full."),
 )
+# Claude Code only, 22.12: the last option of a dialog closes it, so that the user can read first. Claude Code 2.1.339
+# removed the row "Chat about this" that did it. The option has to name what there is to read, and that brought the
+# explanation back: with the rule alone 14 dialogs of 15 in test interviews had under 40 words above them, with the option
+# 0 of 16. In real sessions since 5 December 85 dialogs of 313 had none at all.
+READ_FIRST = {
+    "grill": 'One question per dialog, with two or three choices and, as the last option, a way to read first. Its label says, in the user\'s language, "Wait, I will study it"; its description names what there is to read - "The explanation above: <the case and the options it covers>. I will answer in a message". If there is nothing above for it to name, the explanation is missing: write it before you call the tool. Every dialog ends with this option, the scope round and the confirmation too. When the user picks it, alone or together with tasks, nothing is chosen yet: say in one line that you wait and end the turn, and ask nothing until their next message - a turn that a hook or a background task starts is no message of theirs. ',
+    "review": 'An AskUserQuestion holds one question, right under its explanation in the reply text - not in your reasoning, where the user does not see it. Its last option lets the user read first: the label says, in their language, "Wait, I will study it", the description names what the text above explains; if there is none, write it before you call the tool. When they pick it, say in one line that you wait and end the turn, and ask nothing until their next message. ',
+}
 TO_CODEX = (
+    *((text, "") for text in READ_FIRST.values()),
+    ("the base of a final review, whether to fix", "the base of a final review, the security pass, whether to fix"),
+    (
+        "with the one decision that hangs on it.",
+        "with the decision that hangs on it - or the two, when both follow from the same explanation.",
+    ),
+    (
+        "ask its question right after it, in the same turn: the",
+        "ask right after it, in the same turn, the questions of that topic only: the",
+    ),
+    ("each with its question right under its explanation.", "each with its questions right under its explanation."),
+    ("the text above its dialog lists the tasks.", "the text above its questions lists the tasks."),
     ("Where the answers come only in the user's next message", "For text-only delivery"),
     ("Claude Code would load", "Codex would load"),
     ("(`CLAUDE.md`, `AGENTS.md`, `.claude/rules/` and the like)", "(`AGENTS.md`, `AGENTS.override.md` and the like)"),
@@ -2048,6 +2075,8 @@ def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
         assert rule.index("Offer it") < rule.index("On yes,"), skills  # asked first, run after the answer
         assert "once per piece of work" in rule and "not again in a repeat round" in rule, skills
         assert "Run it without a question when the user asked for it" in rule, skills
+        first = "Explain first, in the reply text: what the change takes in from outside, on one real case, why it is offered"
+        assert (first in rule) == (skills == CLAUDE), skills
         assert all(phrase in rule for phrase in own), skills
         brief = quoted(brief)
         assert "crosses a trust boundary" in brief and "`SECURITY.md`" in brief and "if they describe" in brief
@@ -2680,10 +2709,11 @@ def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> 
         assert "when it happens to this user - on their setup today, only after a change" in rule, skills
         # a reviewer does not always see the user's settings
         assert "or that you could not tell, and what would tell" in rule, skills
-        assert "in five or six sentences: what keeps going wrong, on one real input" in rule, skills
+        assert "as long as it takes to choose without asking back: what keeps going wrong, on one real input" in rule
+        assert "five or six sentences" not in review, skills
         assert "which inputs will keep failing, listed" in rule and "which behaviour goes away" in rule, skills
         assert "what you propose, what it costs them, and what you did not check" in rule, skills
-        assert "where the question is asked in text, under the question" in rule, skills
+        assert "The options of the question are short reminders of this text" in rule, skills
         # 21.12: the rule for a question answered with a question is pinned whole in
         # test_grill_ends_the_turn_after_answering_a_question_of_the_user
         assert "When the user answers any question of this skill with a question" in rule, skills
@@ -2692,7 +2722,9 @@ def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> 
         # the shape of a decision is not stretched over the short questions: the base, the security pass, the fix
         assert "A finding that is a decision is asked the same way" in rule, skills
         assert "say in place of the failure what the change does differently from before" in rule, skills
-        assert "the base of a final review, the security pass, whether to fix" in rule, skills
+        # in Claude Code the security pass is asked in a dialog, and in 10 test runs of 10 it came with no text above it
+        short = "the base of a final review, whether to fix"
+        assert (short if skills == CLAUDE else short.replace(", w", ", the security pass, w")) in rule, skills
         assert "when that skill is in your context" in review, skills  # review runs without grill loaded too
         assert "stay as short as they are" in rule and "every other question" not in rule, skills
         assert "the `grill` skill's rules for a question to the user" in rule and parts in rule, skills
@@ -2703,12 +2735,17 @@ def test_readme_and_changelog_promise_what_the_question_rules_say() -> None:
     # the review of 05.12, second round: the texts still said "only in the dialog" and "every question of a review"
     # after the skills had options under a text question and short questions kept short
     readme = words(ROOT / "README.md")
-    assert "The other options are told there and not in the explanation" in readme
-    assert "under the question, where it comes in text" in readme
+    assert "what each other option would lead to in the same case" in readme
+    assert "told there and not in the explanation" not in readme
     assert "or a finding of a review that is a decision, is asked by the same rules" in readme
     assert "A finding that is a decision, not a bug, is asked the same way" in readme
     for old in ("told only there", "Every other question of the review", "or after a review is asked by the same"):
         assert old not in readme, old
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.15", "## 0.6.14")
+    assert (
+        "`review` asks about a decision the same way; its questions on the base and on whether to fix stay short"
+        in notes
+    )
     notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.2", "## 0.6.1")
     assert "in the dialog, or under the question where it comes in text" in notes
     assert "only in the question dialog" not in notes and "said twice" not in notes and "told twice" not in notes
@@ -2718,10 +2755,6 @@ def test_readme_and_changelog_promise_what_the_question_rules_say() -> None:
     assert "\u043f\u043e\u0434 \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c" in russian  # "under the question"
     assert "\u0434\u0432\u0430\u0436\u0434\u044b" not in russian  # "twice"
     readme = words(ROOT / "README.ru.md")
-    assert (
-        "\u0440\u0430\u0441\u0441\u043a\u0430\u0437\u0430\u043d\u044b \u0442\u0430\u043c, \u0430 \u043d\u0435 \u0432 \u043e\u0431\u044a\u044f\u0441\u043d\u0435\u043d\u0438\u0438"
-        in readme
-    )  # "there, and not in the explanation"
     assert (
         "\u043d\u0430\u0445\u043e\u0434\u043a\u0430 \u0440\u0435\u0432\u044c\u044e, \u043a\u043e\u0442\u043e\u0440\u0430\u044f \u043d\u0435 \u043e\u0448\u0438\u0431\u043a\u0430, \u0430 \u0440\u0435\u0448\u0435\u043d\u0438\u0435"
         in readme
@@ -2737,6 +2770,7 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
     # 30.11 the questions came with no explanation, and the user asked for an explanation, not a summary. Text rounds
     # were inconvenient to answer, an explanation inside the question a wall of text, and the explanations of a whole
     # round scroll away from their questions.
+    codex_grill = words(CODEX / "grill" / "SKILL.md")
     for skills in (CLAUDE, CODEX):
         text = words(skills / "grill" / "SKILL.md")
         rule = between(text, "**One topic at a time.**", "**The way out.**")
@@ -2752,11 +2786,15 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
         # 04.12 blind pairs: the old order, a list of what to include and "the one difference that decides" all gave
         # 250-330 words; the owner: "still fairly complex". Read again, the replays said everything twice (each option
         # played out in the text, then again in the dialog), asked the owner to choose between techniques, and laid
-        # out every fact found. Now the text leads to one proposal and the other options live in the dialog: ~155 words.
+        # out every fact found. Then the text led to one proposal and the other options lived in the dialog: ~155 words.
+        # 22.12 that was too short, and in a quarter of the dialogs the agent wrote nothing at all. The answer the owner
+        # understood had 400 words: each option told on one example. So the text explains them all, in plain words.
         for part in (
             "turn the choice between ways to build it into the question behind it: what the user wants to happen",
             "ask that thing itself",
-            "in five or six sentences, a short paragraph for each part",
+            "in the reply text - not in your reasoning, where the user does not see it - before every question",
+            "in full connected sentences, as long as it takes to choose without asking back, most often 120 to 300 words",
+            "a short paragraph for each part",
             "what happens now, on one real case from their product",
             "or what they cannot do today",
             "what will be different for them once it is done - not how it gets done",
@@ -2764,36 +2802,32 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
             "what you did not check, when the proposal rests on it",
             "earns its sentence only if without it the user would choose differently or could not choose",
             "ask that thing itself; the option you put first is then your guess, and the text says it is a guess",
-            "The other options are not told in the text",
-            "what the user gets and what they give up, compared with what you propose",
-            # the review of 05.12: with no dialog there was no option to hold them, and a sample is not a retelling
-            "Where the question is written out in text, its options are written under it in the same way",
-            "A sample of how an option looks or reads is not a retelling",
-            "The text and the options do not say the same thing twice",
+            "each other option, played out on the same case in two or three sentences",
+            "The options are short reminders of what the text has explained: a name and one line each",
             "they stay out: the plan takes those the work needs",  # not every fact found: the plan is one page
             "A number comes in their units, a source in words",
             "What the user settled is not retold",
-            "A default you took is still shown, in a line of its own outside the five or six sentences",
+            "A default you took is still shown, in a line of its own after the explanation",
             "stay out of the text unless the user works with them; their place is the plan",
             "One fact to a sentence, as it is said aloud",
             "you are telling how it is built, or these are two topics",
         ):
             assert part in explanation, (skills, part)
-        for old in ("the one difference between the options", "name it in one closing line", "about fifteen lines"):
+        for old in ("the one difference between the options", "name it in one closing line", "five or six sentences"):
             assert old not in text, (skills, old)
         assert "tokens, file paths and function names stay out of the text" in explanation, skills
         assert "Before asking, read the text as the user would" in rule, skills
         assert "checked against the code and the documentation" in rule, skills  # 03.12: image search was not
         assert "how the thing works now" not in text and "why it goes wrong" not in text, skills  # the fixed order
         assert "the same word for the same thing" in explanation, skills
-        assert "in the same turn, the questions of that topic only" in rule, skills  # the dialog stays
+        assert "right after it, in the same turn" in rule, skills  # the dialog stays
         assert "directly above the question it belongs to" in rule, skills
         question = between(text, "**The question.**", "**")
         assert "The question is short - it names its topic and asks the choice in one sentence" in question, skills
         assert "An option is named by what the user gets, not by the technique behind it" in question, skills
-        assert "this much the text and the option may share" in question, skills
         assert "said above" not in question, skills  # read as: tell the options in the text first
-        assert "the description of each other option is its line or two: what the user gets and gives up" in question
+        assert "The description of an option is one line: what the user gets and gives up" in question, skills
+        assert (READ_FIRST["grill"] in words(CLAUDE / "grill" / "SKILL.md")) and "I will study it" not in codex_grill
         # the review of 05.12: a label of its own for a guess argued with every rule that marks the first option
         assert "marked as a guess" not in text and "its label says so" not in text, skills
         # 30.11 the format of this very rule was not settled in three descriptions and was in one live sample
@@ -2824,7 +2858,24 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
         assert "holds the summary" not in text and "Confirm like a topic" in text, skills
         # where the answers come in the next message, one message carries the topics, numbered: "1 yes, 2 yes"
         assert 'numbered and worded so that "yes" accepts your recommendation' in text, skills
-    assert "the whole frontier in one message" in words(CLAUDE / "grill" / "SKILL.md")
+    claude = words(CLAUDE / "grill" / "SKILL.md")
+    assert (
+        "ask in text by the same rules, the whole frontier in one message: each topic's questions right after" in claude
+    )
+    # Rules said again in other places: the tool takes 2 to 4 options and a header of 12 characters, and one of the four
+    # lets the user read first. In 2 test runs of 10 the confirmation came with no summary, in 3 without that option.
+    for part in (
+        "with more than three tasks, group the small ones or ask about the rest in the next dialog, as often as it takes.",
+        "**Two or three choices per question**, each a real one with its consequence in the description, and the option to",
+        "A short header per question (up to 12 characters)",
+        "Ask with the **AskUserQuestion** tool, never as a numbered list in text.",
+        "write the summary in the reply text, where it stands for the explanation, and ask one short AskUserQuestion right",
+        "the choices are: write the plan, or change something.",
+        "the choices are: start, or change something.",
+    ):
+        assert part in claude, part
+    for old in ("2-4 options", "same round", "the options are:"):
+        assert old not in claude, old
     codex = words(CODEX / "grill" / "SKILL.md")
     assert "one message carries the whole frontier" in codex
     assert "For text-only delivery" in codex and "a tool call repeats" not in codex
@@ -2834,9 +2885,25 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
         rows = (ROOT / readme).read_text(encoding="utf-8").splitlines()
         row = next(line for line in rows if "request_user_input_async" in line and line.startswith("|"))
         assert "4" not in row.split("|")[3], readme  # the Codex column: the text path has no limit of four
+    russian = words(ROOT / "README.ru.md")
+    step = between(russian, "3. **\u041f\u043e \u043e\u0434\u043d\u043e\u0439 \u0442\u0435\u043c\u0435**", "4. **")
+    for phrase in (
+        "120\u2013300",
+        "\u00ab\u041f\u043e\u0434\u043e\u0436\u0434\u0438, \u0438\u0437\u0443\u0447\u0443\u00bb",
+    ):
+        assert phrase in step, phrase  # "Wait, I will study it"
+    # the table of what differs in Codex: no option to read first there
+    assert "Up to two questions on one topic, and no option to read first |" in words(ROOT / "README.md")
+    assert (
+        "\u0438\u0437\u0443\u0447\u0438\u0442\u044c\u00bb \u043d\u0435\u0442 |" in russian
+    )  # "to read first" is not there
     readme = words(ROOT / "README.md")
     step = between(readme, "3. **One topic at a time**", "4. **Confirmation**")
-    for phrase in ("Right under it the question dialog with the questions of that topic only", 'the word "enough"'):
+    for phrase in (
+        "Right under it the question dialog: one short question",
+        "Wait, I will study it",
+        'the word "enough"',
+    ):
         assert phrase in step, phrase
     assert "in text above one short question" in between(readme, "4. **Confirmation**", "5. **The plan**")
     notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.1", "## 0.5.0")

@@ -465,32 +465,37 @@ For trade-offs, ask a decision question only when the user must choose between m
 If no issue remains after the closing check, mark the review done immediately. A new minor observation belongs
 in the report. Do not start another simplification or request another round by default.
 
-Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in five or six
-sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after a
-change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them, and
-what you did not check when the proposal rests on it. The other options go into the options - where the question is
-asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what stops
-breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the user
-answers any question of this skill with a question or says they do not follow, answer it or explain again in other words
-and with another example, in your reply text, say whether it changes your proposal and what a "yes" takes, and end the
-turn with that answer as the last thing you write: ask nothing more until their next message - a turn that a hook or a
-background task starts is no message of theirs. This outranks every other rule of this skill that would ask something in
-that turn or put a question or a report at its end. Their next message is the choice; one that asks again or says they
-still do not follow is answered the same way, and only one meant as an answer whose choice you cannot tell brings the
-question again. When the report and the question share a turn, the explanation stands after the report, apart from it,
-right above the question. A finding that is a decision is asked the same way; where nothing breaks, say in place of the
-failure what the change does differently from before. The other questions of this skill - the base of a final review,
-the security pass, whether to fix - stay as short as they are, in the same plain words. These are the `grill` skill's
-rules for a question to the user - its parts "The reader", "The explanation", "The question" and "When the user answers
-with a question"; when that skill is in your context, they hold in full.
+Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in full connected
+sentences, as long as it takes to choose without asking back: what keeps going wrong, on one real input; when it
+happens to this user - on their setup today, only after a change they may never make, or that you could not tell, and
+what would tell; what you propose, what it costs them, and what you did not check when the proposal rests on it. Then
+play out each other option on the same input, by what the user gets and gives up: which behaviour goes away and what
+stops breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. The
+options of the question are short reminders of this text.
+
+When the user answers any question of this skill with a question or says they do not follow, answer it or explain
+again in other words and with another example, in your reply text, say whether it changes your proposal and what a
+"yes" takes, and end the turn with that answer as the last thing you write: ask nothing more until their next
+message - a turn that a hook or a background task starts is no message of theirs. This outranks every other rule of
+this skill that would ask something in that turn or put a question or a report at its end. Their next message is the
+choice; one that asks again or says they still do not follow is answered the same way, and only one meant as an answer
+whose choice you cannot tell brings the question again.
+
+When the report and the question share a turn, the explanation stands after the report, apart from it, right above the
+question. A finding that is a decision is asked the same way; where nothing breaks, say in place of the failure what
+the change does differently from before. The other questions of this skill - the base of a final review, the security
+pass, whether to fix - stay as short as they are, in the same plain words. These are the `grill` skill's rules for a
+question to the user - its parts "The reader", "The explanation", "The question" and "When the user answers with a
+question"; when that skill is in your context, they hold in full.
 
 ## Rules
 
 - During the review change nothing but files in `.tmp/`.
 - The tools you run write into the project too: `uv run` leaves `uv.lock` and `.venv`, a test run leaves caches.
   Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
-  the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
-  Leave alone everything that was there before.
+  the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, but not the copies of
+  project skills in `.agents/skills/` that a hook makes, and name it in the report. Leave alone everything that was
+  there before.
 - Before a public commit, push or release, check the proposed tree against the project's sharing choice. From the root
   run `git ls-files -- docs/plans/ docs/decisions.md docs/decisions-archive.md` on the intended index.
   Check outgoing commits too. If local records would be published or their status is unclear, stop and report

@@ -159,21 +159,20 @@ From the repository root, in the background (`run_in_background: true`), each br
   APIs and libraries the code relies on.
 
 Codex runs the model from its own configuration (`~/.codex/config.toml` and a trusted project's `.codex/config.toml`);
-do not pass a model. The level of reasoning is set by the command: `<codex-level>` is `high` at the enhanced tier - in a final
-review, when the table puts the whole change there - and `medium` at every other, and the repeat rounds and the
-simplification run at `medium` - on the benchmark `medium` found as many important bugs as `high` and `xhigh` for two
-fifths of the tokens of `high` and a third of those of `xhigh`, while the level of the configuration may be any.
-Outside a final review both cover every uncommitted file, including changes that are not yours: say so when such files
-are in `git status`.
+do not pass a model. The level of reasoning is set by the command: `<codex-level>` is `high` at the enhanced tier - in
+a final review, when the table puts the whole change there - and `medium` at every other, in the repeat rounds and the
+simplification - on the benchmark `medium` found as many important bugs as `high` and `xhigh` for two fifths of the
+tokens of `high` and a third of those of `xhigh`. Outside a final review both cover every uncommitted file, those that
+are not yours too: say so when `git status` has them.
 
 **Waiting for Codex.** A Codex command is a background call of its own. Several tasks of one round may share one
 background call: each is started with `&` and writes its output and then its exit code into a file of its own in
 `.tmp/review/<run>/`, with a `wait` as the last command, which returns 0 whatever the tasks did - in the form shown
 below. That call ends when all of them have: read each task's file, and treat one whose code is not 0 as that reviewer
-not finished or, when its output says so, as Codex not available. A file that ends with code 0 and holds no result is a
-reviewer that gave no result as well. The call's notice is for those Codex tasks only; a Claude subagent reports by its
-own notice. Write the briefs before the call. Never wait in a loop over `pgrep`, `ps` or a file: such a loop matches its
-own command line and never ends, and nobody learns that the reviewers are done.
+not finished or, when its output says so, as Codex not available. A file that ends with code 0 and holds no result is
+a reviewer that gave no result as well. The call's notice is for those Codex tasks only; a Claude subagent reports by
+its own notice. Write the briefs before the call. Never wait in a loop over `pgrep`, `ps` or a file: such a loop
+matches its own command line and never ends.
 
 ```bash
 (python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort medium --prompt-file .tmp/review/<run>/repeat-<round>-1.md > .tmp/review/<run>/repeat-<round>-1-out.txt 2>&1; echo "exit=$?" >> .tmp/review/<run>/repeat-<round>-1-out.txt) &
@@ -182,8 +181,8 @@ wait
 ```
 
 **Reviewers per group** (a final review). For each group start two reviewers, both with the group brief below, all of
-them in one message. Codex: write the brief to `.tmp/review/<run>/group-<number>.md` - never put it into the command line: it has
-backticks, and the shell would run them - and run in the background (several such tasks run in parallel):
+them in one message. Codex: write the brief to `.tmp/review/<run>/group-<number>.md` and run in the background, all in
+parallel:
 
 ```bash
 python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort <codex-level> --prompt-file .tmp/review/<run>/group-<number>.md
@@ -211,12 +210,12 @@ upstream, not since the base, so say in the report when the two differ.
 > verified it. Number the findings. Answer in <the user's language>.
 
 **Security pass - only after the user says yes.** Offer it in a final review and when the change touches a security
-path (step 1), once per piece of work: not again in a repeat round, whatever the answer was. Run it without a
-question when the user asked for it. Offer it right after starting the checks above, with one AskUserQuestion: why it
-is offered (a final review, or the security paths the change touches, by name) and that it is one more reviewer for a
-few minutes; the options: run it, skip it. If AskUserQuestion is not available (a headless run), ask it among the
-questions at the end of the report (step 4). On yes, write the brief below to `.tmp/review/<run>/security.md` and run
-it in the background:
+path (step 1), once per piece of work: not again in a repeat round, whatever the answer was. Run it without a question
+when the user asked for it. Offer it right after starting the checks above, with one AskUserQuestion. Explain first,
+in the reply text: what the change takes in from outside, on one real case, why it is offered (a final review, or the
+security paths the change touches, by name) and that it is one more reviewer for a few minutes; the choices: run it,
+skip it. If AskUserQuestion is not available (a headless run), ask it among the questions at the end of the report
+(step 4). On yes, write the brief below to `.tmp/review/<run>/security.md` and run it in the background:
 
 ```bash
 python3 -I "<plugin root>/scripts/codex_task.py" 900 --effort <codex-level> --prompt-file .tmp/review/<run>/security.md
@@ -461,24 +460,32 @@ The repeat brief:
 After the third repeat round, when it too confirmed a bug, stop and ask before any more fixes: go on, simplify the
 approach, or accept what is left; say how many real bugs each round brought. Do not fix in circles.
 
-Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in five or six
-sentences: what keeps going wrong, on one real input; when it happens to this user - on their setup today, only after a
-change they may never make, or that you could not tell, and what would tell; what you propose, what it costs them, and
-what you did not check when the proposal rests on it. The other options go into the options - where the question is
-asked in text, under the question - each by what the user gets and gives up: which behaviour goes away and what stops
-breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. When the user
-answers any question of this skill with a question or says they do not follow, answer it or explain again in other words
-and with another example, in your reply text, say whether it changes your proposal and what a "yes" takes, and end the
-turn with that answer as the last thing you write: ask nothing more until their next message - a turn that a hook or a
-background task starts is no message of theirs. This outranks every other rule of this skill that would ask something in
-that turn or put a question or a report at its end. Their next message is the choice; one that asks again or says they
-still do not follow is answered the same way, and only one meant as an answer whose choice you cannot tell brings the
-question again. When the report and the question share a turn, the explanation stands after the report, apart from it,
-right above the question. A finding that is a decision is asked the same way; where nothing breaks, say in place of the
-failure what the change does differently from before. The other questions of this skill - the base of a final review,
-the security pass, whether to fix - stay as short as they are, in the same plain words. These are the `grill` skill's
-rules for a question to the user - its parts "The reader", "The explanation", "The question" and "When the user answers
-with a question"; when that skill is in your context, they hold in full.
+Ask it in plain words, for someone who has not read the diff and does not know the review's terms, in full connected
+sentences, as long as it takes to choose without asking back: what keeps going wrong, on one real input; when it
+happens to this user - on their setup today, only after a change they may never make, or that you could not tell, and
+what would tell; what you propose, what it costs them, and what you did not check when the proposal rests on it. Then
+play out each other option on the same input, by what the user gets and gives up: which behaviour goes away and what
+stops breaking if the approach is simplified; which inputs will keep failing, listed, if it stays as it is. The
+options of the question are short reminders of this text.
+
+When the user answers any question of this skill with a question or says they do not follow, answer it or explain
+again in other words and with another example, in your reply text, say whether it changes your proposal and what a
+"yes" takes, and end the turn with that answer as the last thing you write: ask nothing more until their next
+message - a turn that a hook or a background task starts is no message of theirs. This outranks every other rule of
+this skill that would ask something in that turn or put a question or a report at its end. Their next message is the
+choice; one that asks again or says they still do not follow is answered the same way, and only one meant as an answer
+whose choice you cannot tell brings the question again.
+
+When the report and the question share a turn, the explanation stands after the report, apart from it, right above the
+question. A finding that is a decision is asked the same way; where nothing breaks, say in place of the failure what
+the change does differently from before. The other questions of this skill - the base of a final review, whether to
+fix - stay as short as they are, in the same plain words. An AskUserQuestion holds one question, right under its
+explanation in the reply text - not in your reasoning, where the user does not see it. Its last option lets the user
+read first: the label says, in their language, "Wait, I will study it", the description names what the text above
+explains; if there is none, write it before you call the tool. When they pick it, say in one line that you wait and
+end the turn, and ask nothing until their next message. These are the `grill` skill's rules for a question to the
+user - its parts "The reader", "The explanation", "The question" and "When the user answers with a question"; when
+that skill is in your context, they hold in full.
 
 ## Rules
 
@@ -487,11 +494,10 @@ with a question"; when that skill is in your context, they hold in full.
 - The tools you run write into the project too: `uv run` leaves `uv.lock` and `.venv`, a test run leaves caches.
   Before the report compare `git status --short --untracked-files=all --ignored=matching` with the one from step 1 -
   the saved `status-before.txt` -, remove what the review itself created outside `.tmp/`, and name it in the report.
-  Leave alone everything that was there before.
+  Leave alone what was there before and the copies of project skills in `.agents/skills/`: a hook makes them.
 - Before a public commit, push or release, check the proposed tree against the project's sharing choice. From the root
   run `git ls-files -- docs/plans/ docs/decisions.md docs/decisions-archive.md` on the intended index.
   Check outgoing commits too. If local records would be published or their status is unclear, stop and report
   the paths. Never change tracking or rewrite history on your own.
 - Commit and push only on the user's command; a clean review is not that command.
-- Do not lower the tier to save time, do not raise it for a reason the table does not hold, and never go to
-  `max` on your own.
+- Do not lower the tier to save time.

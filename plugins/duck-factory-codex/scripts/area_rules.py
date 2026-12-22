@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import docs_changes
 import docs_hooks as docs
+import project_skills
 
 BUDGET = 64 * 1024
 RECENT = 32
@@ -250,6 +251,11 @@ def respond(event: str, text: str, deny: bool = False) -> dict:
     return {"hookSpecificOutput": fields}
 
 
+def noted(answer: dict, report: project_skills.Report) -> dict:
+    note = report.note()
+    return {**answer, "systemMessage": note} if note else answer
+
+
 def process(data: dict, root: Path, cwd: Path, state: dict) -> dict:
     event = data["hook_event_name"]
     patch = data.get("tool_name") in ("apply_patch", "Edit", "Write")
@@ -259,13 +265,22 @@ def process(data: dict, root: Path, cwd: Path, state: dict) -> dict:
     if event == "SessionStart":
         if data.get("source") != "compact":
             state.pop("turn", None)
-        return respond(event, deliver(rules_for(root), state, set(), data.get("source") or "startup"))
+        # After a compaction the skills list is the one the session began with, and nothing is new.
+        begins = data.get("source") != "compact"
+        report = project_skills.sync(root, codex=True) if begins else project_skills.Report()
+        skills = project_skills.for_codex(report)
+        room = BUDGET - len(skills.encode())
+        rules = deliver(rules_for(root), state, set(), data.get("source") or "startup", budget=room)
+        return noted(respond(event, "\n".join(filter(None, (rules, skills)))), report)
     # A cancelled turn might never have reached Stop.
     turn_id = data.get("turn_id")
     if state.get("turn", {}).get("id") != turn_id:
         state.pop("turn", None)
     if event == "Stop":
-        return respond(event, docs_changes.reminder(root, state, rules_for(root), bool(data.get("stop_hook_active"))))
+        again = bool(data.get("stop_hook_active"))
+        report = project_skills.sync(root, codex=True, ask=not again)
+        reminder = docs_changes.reminder(root, state, rules_for(root), again)
+        return noted(respond(event, "\n\n".join(filter(None, (reminder, *report.questions())))), report)
     turn = state.setdefault("turn", {"id": turn_id})
     if not patch:
         if data.get("tool_name") == "Bash":

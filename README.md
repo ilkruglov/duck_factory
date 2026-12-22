@@ -83,6 +83,9 @@ Lines for your `AGENTS.override.md` or `AGENTS.md`, so the skills run by themsel
   Do not repeat the review of unchanged work.
 - A change that touches what a project document describes, or an edit of `AGENTS.md`, a rule or `docs/`: the
   `docs` skill, in the same change.
+- Before any task, a short text answer included, compare it with the names in your skills list. If one fits, read
+  its SKILL.md in full first, then answer.
+- A new project skill for both agents goes to `.claude/skills/<name>/`, a skill for Codex alone to `.agents/skills/<name>/`.
 ```
 
 The second sentence matters when another tool calls Codex as a reviewer: without it a plain review request could
@@ -135,25 +138,25 @@ How a session goes:
 2. **Facts first.** Anything that can be looked up in the code, configs or logs is looked up, not asked. A
    decision already made - in the decisions of an earlier accepted plan, or in the project's rules - is taken from
    there, with its source, not asked again; when two plans disagree, you are asked.
-3. **One topic at a time**, the most consequential first. First a short explanation in text, five or six sentences in
-   plain words: what happens now, on a real case from your product, and what is wrong with it or what you cannot do
-   today; what the agent proposes, what will be different for you once it is done, and why; what it costs you and what
-   the agent did not check. Before writing, the agent turns a choice between ways to build something into the question
-   behind it - what you want to happen - and leaves out every fact that would not change your answer; you can ask
-   about any of it. Right under it the question dialog with the questions of that topic only: one sentence each, two
-   to four options, the recommended one first. The other options are told there and not in the explanation - under the
-   question, where it comes in text - each named by what you get, with what you get and what you give up. A choice
-   about how something looks or reads comes with a sample of each option, not a description. If you answer with a
-   question or say you do not follow, the agent answers it in text, says whether that changes its recommendation and
-   what a "yes" takes, and ends the turn with that answer: until your next message it asks nothing, and a turn that a
-   hook or a finished background task starts does not count as your message. Your next message is the choice: another
-   question or "I still do not follow" is answered the same way, and the question comes again only when your answer to
-   it leaves the choice unclear. After your answer the next explanation starts with one line - which topic is settled
-   and roughly how many decisions are left; the word "enough" settles the rest by the agent's recommendations, and the
-   answers you gave stand. A decision that comes up during the work, or a finding of a review that is a decision, is
-   asked by the same rules; when the same turn also reports work done, the report comes first and the explanation stands
-   apart from it, right above the question. With text-only delivery, the topics that do not hang on your answers come in
-   one message, each question under its explanation, numbered and worded so that "yes" accepts the recommendation.
+3. **One topic at a time**, the most consequential first. First an explanation in text, in full sentences and plain
+   words, usually 120 to 300 of them: what happens now, on a real case from your product, and what is wrong with it or
+   what you cannot do today; what the agent proposes, what will be different for you once it is done, and why; what
+   each other option would lead to in the same case; what it costs you and what the agent did not check. Before
+   writing, the agent turns a choice between ways to build something into the question behind it - what you want to
+   happen - and leaves out every fact that would not change your answer; you can ask about any of it. Right under it
+   the question dialog: one short question, two or three choices, the recommended one first, each a reminder of what
+   the text explained. The last option is "Wait, I will study it": it closes the dialog, the agent says in one line that it waits, and you read the explanation and answer in a message whenever you like. A choice about how something looks or reads
+   comes with a sample of each option, not a description. If you answer with a question or say you do not follow, the
+   agent answers it in text, says whether that changes its recommendation and what a "yes" takes, and ends the turn
+   with that answer: until your next message it asks nothing, and a turn that a hook or a finished background task
+   starts does not count as your message. Your next message is the choice: another question or "I still do not follow"
+   is answered the same way, and the question comes again only when your answer to it leaves the choice unclear. After
+   your answer the next explanation starts with one line - which topic is settled and roughly how many decisions are
+   left; the word "enough" settles the rest by the agent's recommendations, and the answers you gave stand. A decision
+   that comes up during the work, or a finding of a review that is a decision, is asked by the same rules; when the
+   same turn also reports work done, the report comes first and the explanation stands apart from it, right above the
+   question. With text-only delivery, the topics that do not hang on your answers come in one message, each question
+   under its explanation, numbered and worded so that "yes" accepts the recommendation.
 4. **Confirmation**: the decisions and the defaults taken without asking, in text above one short question; for work
    without code it shows the short record itself, and your yes starts the work.
 5. **The plan** in `docs/plans/<slug>.md`. Whether that folder is in git is your project's choice: leave it tracked
@@ -847,14 +850,14 @@ What differs from the Claude Code version:
 | Final review | Codex and a fresh Claude subagent per group of files, same brief, + adversarial Codex | one sub-agent per group of files |
 | Simplification at the end | Codex lists, the agent filters the list and adds its own | once if approved and useful, with a separate check only if files changed |
 | `SKILL.md` of a skill | the Skill tool loads it whole | the model reads it itself, often only its start: the first line of each skill asks to read it whole; `$duck-factory:grill` (or the name of another skill) in your request makes Codex insert the whole file |
-| Questions in `grill` | the question dialog, one topic per call under its explanation | Use a permitted tool in the current mode. Prefer `request_user_input` in Plan mode. Other modes may also offer it. If unavailable, use `request_user_input_async` when permitted, then `send_message_to_user_async` only if it allows questions. Use an interruptible wait such as `clock.sleep` or text if waiting is unavailable |
+| Questions in `grill` | the question dialog, one question per call under its explanation, with a last option to read first | Use a permitted tool in the current mode. Prefer `request_user_input` in Plan mode. Other modes may also offer it. If unavailable, use `request_user_input_async` when permitted, then `send_message_to_user_async` only if it allows questions. Use an interruptible wait such as `clock.sleep` or text if waiting is unavailable. Up to two questions on one topic, and no option to read first |
 | The boundary of the work in the plan | a `Not touching` section | the `Scope` section lists planned changes, deliverables and explicit exclusions from the user |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
 | Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, offered at the end of the report unless you asked for a report only |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the active file in each directory, chosen from `AGENTS.override.md`, `AGENTS.md` and `project_doc_fallback_filenames` in that order |
-| Hooks | `PreCompact` asks the summary to keep the paths of the plans, handoff files and reviews; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
+| Hooks | `PreCompact` asks the summary to keep the paths of the plans, handoff files and reviews; `SessionStart` names plans and handoff files and brings the plan back after a compaction; `PreToolUse`, `PostToolUse` and `Stop` - the instructions of the other agent and the documents a change leaves behind; `SessionStart` and `Stop` - the [copies for Codex of the project skills](#project-skills-in-codex) | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` (plans, the instructions of the other agent, the documents a change leaves behind, the copies of the project skills), once you trust them in `/hooks`: Codex ignores what `PreCompact` prints; `additionalContextLimit` 5000, as Codex counts a token as 4 bytes of UTF-8 and the default 2500 is too few for a plan in full |
 
 When you approve a whole list, `grill` summarizes the tasks, their size and what it would postpone before
 asking about the design. It keeps the agreed scope without another vote. Code changes still require your
@@ -889,9 +892,53 @@ not inherit trust across repositories. Keep private data out of rules. They ente
   plan edits from the current directory up to the project root, including ignored plans.
   A resume discards unfinished calls. Scripts, compound commands, missing events and quiet commits
   can go unnoticed. Two processes writing the same path during one command can still be confused.
-  The hook never edits files or commits.
+  This check never edits files or commits.
 - The local cache under `$XDG_CACHE_HOME/duck-factory/area-rules/` stores rule hashes, paths, file metadata,
   Git revisions and plan statuses per project and session. Startup expires entries idle for two days.
+
+### Project skills in Codex
+
+Codex does not read `.claude/skills/`: it looks for project skills in `.agents/skills/`. Both plugins carry
+`scripts/project_skills.py`: when a session starts or resumes and when a turn ends, it copies the skills of
+`.claude/skills/` in the root of the project to `.agents/skills/` and updates the copies after an edit.
+
+- `.claude/skills/<name>/` is the main folder: a new skill and an edit go there. The script never writes to it.
+- A copy somebody edited is not touched any more, and the agent is told once: an edit meant for both agents goes to the
+  main folder too, and once the two folders are the same again the copy is updated again. Otherwise it stays Codex's own
+  version. A skill for Codex alone is a folder only in `.agents/skills/`; the script leaves it alone, as it does links.
+- The script deletes no skill. When a skill is gone from the main folder, the agent is told that its copy is still
+  there. A copy you delete is not made again, unless somebody had edited it or the whole folder `.agents/skills/` is
+  gone.
+- A line in the session tells you what was copied or updated. Codex reads its skills list before the copy is made, so
+  in that first session the hook names the new skills, with their descriptions while these fit into 8000 bytes; of a
+  list that is longer without them too, it gives the first names and the number of the rest.
+- The folder `.agents/skills/` is made only by the Codex plugin, in a trusted project. In Claude Code the script works
+  where the folder exists: a project without Codex gets nothing new. Your personal skills are never touched.
+- Not copied: a skill with `disable-model-invocation: true`, since Codex does not know this field and could start it
+  itself, and one Codex lists already under the same name - from your personal skills or `.codex/skills/` of the project -
+  since two of one name confuse tools that look a skill up by its name.
+- Not copied but named when a Codex session starts: a skill with no description, which Codex would not list, one with
+  links inside, and one of over 2000 files and folders or 32 MB. The same goes for every skill where a copy cannot be made, for
+  example when `.agents` is a link or a file, and in the Codex runs that the Claude Code plugin starts for `review` and
+  `grill`: there the script writes nothing to the project.
+- Left out of a copy: `.env`, `.env.local`, `.git`, `node_modules`, `venv` and what a run leaves behind. What the copy
+  holds under these names of its own stays.
+- What was copied is remembered in `$XDG_CACHE_HOME/duck-factory/project-skills/`. Whether git tracks
+  `.agents/skills/` is your choice: the script changes neither the index nor `.gitignore`. Where git tracks both
+  folders, a commit made in the same turn as the edit comes before the update of the copy. A copy that is behind in a
+  fresh clone passes for Codex's own version and is not updated: the audit of `docs` finds such a pair.
+- Limits: skills in subfolders of the project (`api/.claude/skills/`) are not copied. When a turn of Claude Code ends
+  in another repository after `cd`, the copies there are updated too, if it has `.agents/skills/`. When over 30 copies
+  are edited or skills deleted at once, the agent is told 30 names and the number of the rest. The step stops after 5
+  seconds between two skills; a single one that takes over 10 seconds to read makes Codex stop the hook, and the
+  project rules do not come in that start. After `/clear` and a fork Codex runs this step only at the end of the first
+  turn.
+
+Why not links: a session of Claude Code that is already open does not notice an edit behind one, and
+`codex-skill-restore` refuses to load a skill through one.
+
+Since 0.176 Codex shows the model only the names of skills, without descriptions, and on short requests it often
+answers without opening one. The line on the skills list in [Quick start](#quick-start) is the remedy.
 
 ### Project instructions in Codex
 

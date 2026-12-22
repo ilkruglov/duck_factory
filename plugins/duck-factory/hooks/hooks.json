@@ -1,5 +1,5 @@
 {
-  "description": "Asks the summary of a compaction to keep the paths of the active plan, handoff file and review, brings the active plan back after it, and names the plan when a session starts; on a resume names a review in progress, and then and after a compaction one closed with work left; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions; asks about a rule left untouched after its code changed - by an edit, or by a shell command as git sees it - and about the decisions of a plan just closed.",
+  "description": "Asks the summary of a compaction to keep the paths of the active plan, handoff file and review, brings the active plan back after it, and names the plan when a session starts; on a resume names a review in progress, and then and after a compaction one closed with work left; after an edit of CLAUDE.md, AGENTS.md or a .claude/rules file, reminds the agent of the other agent's instructions; asks about a rule left untouched after its code changed - by an edit, or by a shell command as git sees it - and about the decisions of a plan just closed; keeps the copies for Codex of the project skills up to date when a session starts and when a turn ends.",
   "hooks": {
     "PreCompact": [
       {
@@ -29,6 +29,16 @@
           {
             "type": "command",
             "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/scripts/review_state.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/scripts/project_skills.py\"",
             "timeout": 10
           }
         ]
@@ -86,6 +96,15 @@
           {
             "type": "command",
             "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/scripts/docs_hooks.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/scripts/project_skills.py\"",
             "timeout": 10
           }
         ]
