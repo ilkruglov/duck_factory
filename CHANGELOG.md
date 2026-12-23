@@ -5,6 +5,15 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.18 - 2026-12-23
+
+- The Claude Code plugin needs the Codex CLI 0.180 or later for its Codex reviewers. `review` sets their level with
+  `--effort`, the flag `codex exec` got in 0.180; the old way, `-c model_reasoning_effort=...`, still works there but is
+  deprecated and warns on every run. Update Codex before the plugin: there is no fallback.
+- With an older Codex `review` says so in one line and gives its work to Claude, as it does without Codex, instead of
+  starting each task a second time.
+- The Codex plugin does not change; its version keeps in step.
+
 ## 0.6.17 - 2026-12-23
 
 - `docs` keeps project documents short. A rule is loaded whole on every touch of its code, and the skill made it grow:
