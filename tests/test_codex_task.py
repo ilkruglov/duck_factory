@@ -141,8 +141,8 @@ def test_the_answer_comes_out_and_the_session_goes_to_the_archive(codex: dict[st
         "--skip-git-repo-check",
         "-C",
         str(tmp_path),
-        "-c",
-        'model_reasoning_effort="medium"',
+        "--effort",
+        "medium",
         "-",
     ]
     assert (
@@ -161,7 +161,7 @@ def test_a_prompt_given_inline_goes_in_on_stdin_without_a_level(codex: dict[str,
 
     assert done.returncode == 0, done.stderr
     [call] = calls(env, "exec")
-    assert "-c" not in call["exec"]
+    assert {"-c", "--effort"}.isdisjoint(call["exec"])  # the level of the user's own configuration
     assert call["stdin"] == "Review the plan in docs/plans/x.md against this repository."
 
 
@@ -373,7 +373,7 @@ def test_a_level_and_an_inline_prompt_go_together(codex: dict[str, str], python:
 
     assert done.returncode == 0, done.stderr
     [call] = calls(env, "exec")
-    assert 'model_reasoning_effort="medium"' in call["exec"] and call["stdin"] == "Review the plan."
+    assert call["exec"][-3:] == ["--effort", "medium", "-"] and call["stdin"] == "Review the plan."
 
 
 def test_a_progress_message_is_not_the_answer(codex: dict[str, str]) -> None:

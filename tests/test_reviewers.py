@@ -89,9 +89,9 @@ def test_the_brief_of_codex_runs_at_a_level_on_a_pinned_model(tmp_path: Path) ->
         argv = reviewers.variant_command(f"codex-brief-{level}", root, "BRIEF", out, model="opus")
         assert argv[:2] == ["codex", "exec"] and argv[-1] == "BRIEF", argv
         assert argv[argv.index("-m") + 1] == "gpt-6.3-astra", argv
-        assert argv[argv.index("-c") + 1] == f'model_reasoning_effort="{level}"', argv
-        assert [a for a in argv if a not in ("-m", "gpt-6.3-astra", "-c", f'model_reasoning_effort="{level}"')] == plain
-    assert "-c" not in plain and "-m" not in plain  # the November variant stays as it was measured
+        assert argv[argv.index("--effort") + 1] == level, argv
+        assert [a for a in argv if a not in ("-m", "gpt-6.3-astra", "--effort", level)] == plain
+    assert {"-c", "--effort", "-m"}.isdisjoint(plain)  # the November variant stays as it was measured
     # the review of 15.12: a run with no --variants took the four pinned variants too, 12 Codex runs more per case
     assert not any(v.startswith("codex-brief-") for v in reviewers.DEFAULT_VARIANTS)
     assert set(reviewers.DEFAULT_VARIANTS) | {
@@ -381,6 +381,7 @@ def test_the_adversarial_reviews_of_the_bench_of_18_12(tmp_path: Path, monkeypat
     assert built[0][4:] == ["/plugins/codex/1.0.6", str(root), reviewers.FOCUS]
     assert (out / "prompt.txt").read_text(encoding="utf-8") == "THE PLUGIN'S PROMPT"
     assert argv[:2] == ["bash", "-c"] and "--output-schema" in argv[2] and "--sandbox read-only" in argv[2]
+    assert " --effort medium " in argv[2]
     assert argv[4:] == [
         "gpt-6.3-astra",
         str(root),

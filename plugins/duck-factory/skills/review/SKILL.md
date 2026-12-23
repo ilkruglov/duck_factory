@@ -271,7 +271,8 @@ with Claude only:
 - the plan check and the security pass are done by a subagent with a fresh context and the same brief;
 - do not call Codex again in this session unless the user says it is back.
 
-No `codex` command - the script says so and exits with 127 - is the same case.
+No `codex` command - the script says so and exits with 127 - is the same case, and so is a Codex older than 0.180,
+which rejects `--effort`.
 
 **A reviewer that gave no result** for another reason than those above - it died, or gave nothing in its time limit and
 was stopped - has checked nothing: that is not a clean pass, and alone it does not make Codex unavailable. Start it once

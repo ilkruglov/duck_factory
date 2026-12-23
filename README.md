@@ -478,7 +478,7 @@ way; if it could not tell whether the problem happens on your setup, it says so.
 
 ### Without Codex
 
-A limit, no login, a model error or a failed turn (`[codex] Turn failed.`): the skill does not retry and does not switch the model. (A reviewer that gave no result for another reason - it died, or gave nothing in its time limit, 15 minutes, 30 for the
+A limit, no login, a model error, a Codex older than 0.180 or a failed turn (`[codex] Turn failed.`): the skill does not retry and does not switch the model. (A reviewer that gave no result for another reason - it died, or gave nothing in its time limit, 15 minutes, 30 for the
 brief on the whole change - is started once more; if it gives nothing again, the gap is named in the report and the review goes on.) It says so in one line, raises the built-in review of the light tier one level (`low` to `medium`),
 outside a final review adds one Claude subagent with the brief for the whole change when it has more than one group, gives the plan check
 to a subagent with a fresh context, and does not call Codex again in that session unless
@@ -1096,11 +1096,12 @@ If a check fails, inspect the installed version and `/hooks` before proceeding. 
 ## Requirements
 
 - Claude Code with the built-in `/code-review`.
-- For the second opinion and the plan check: the Codex CLI, `codex` on PATH, logged in; the Codex plugin of Claude
-  Code is not needed. Without `codex` `review` works with Claude only. Codex runs the model from its own
-  configuration: `~/.codex/config.toml` and a trusted project's `.codex/config.toml`; the skill sets the level of
-  reasoning of each Codex reviewer, the adversarial review included: `high` at the enhanced tier, `medium` elsewhere
-  and in the repeat rounds and the simplification ([BENCH.md](BENCH.md#reviewers)).
+- For the second opinion and the plan check: the Codex CLI 0.180 or later, `codex` on PATH, logged in; an older one
+  does not know the `--effort` that `review` passes. The Codex plugin of Claude Code is not needed. Without `codex`
+  `review` works with Claude only. Codex runs the model from its own configuration: `~/.codex/config.toml` and a
+  trusted project's `.codex/config.toml`; the skill sets the level of reasoning of each Codex reviewer, the
+  adversarial review included: `high` at the enhanced tier, `medium` elsewhere and in the repeat rounds and the
+  simplification ([BENCH.md](BENCH.md#reviewers)).
 - `python3` 3.12 or later on PATH: it runs the hooks.
 - On native Windows, Git for Windows: Claude Code then runs its commands in Git Bash; without it Claude Code uses
   PowerShell, where the Codex commands of `review` do not run ([setup](https://code.claude.com/docs/en/setup)).

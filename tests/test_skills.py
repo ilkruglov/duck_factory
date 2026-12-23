@@ -1618,6 +1618,8 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
     assert "one Claude subagent with a fresh context and the group brief for the whole change" in without
     # 18.12: `codex exec` exits with 1 when its turn fails, so 1 cannot mean that there is no `codex`
     assert "the script says so and exits with 127" in without
+    # 23.12: taken for a reviewer that gave no result, an old Codex was started twice and nobody did its work
+    assert "a Codex older than 0.180, which rejects `--effort`" in without
     repeat = between(text, "3. A **repeat**", "When a round leaves")
     assert 'effort `medium` (Agent tool, `effort: "medium"`)' in repeat
     # the brief for a whole large change took 11.8 and 15.1 minutes on the bench and was cut at 15 in a live run

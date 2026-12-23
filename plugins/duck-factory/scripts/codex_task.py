@@ -282,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         return NO_CODEX
     command = [codex, "exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check", "-C", os.getcwd()]
     if level:
-        command += ["-c", f'model_reasoning_effort="{level}"']
+        command += ["--effort", level]
     handle_signals()
     deadline = started + limit
     try:

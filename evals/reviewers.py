@@ -170,7 +170,7 @@ def variant_command(variant: str, root: Path, prompt: str, out: Path, model: str
         return variant_command("codex-brief-medium", root, marked, out, model)
     if variant == "codex-brief" or variant.startswith("codex-brief-"):
         level = variant.removeprefix("codex-brief").removeprefix("-")  # a level of its own, on a model named here
-        pinned = ["-m", CODEX_MODEL, "-c", f'model_reasoning_effort="{level}"'] if level else []
+        pinned = ["-m", CODEX_MODEL, "--effort", level] if level else []
         return [
             "codex",
             "exec",
@@ -195,8 +195,7 @@ def variant_command(variant: str, root: Path, prompt: str, out: Path, model: str
             subprocess.run(built, capture_output=True, text=True, check=True).stdout, encoding="utf-8"
         )
         script = (
-            'exec codex exec -m "$1" -c model_reasoning_effort="medium" --sandbox read-only -C "$2" '
-            '--output-schema "$3" -o "$4" - < "$5"'
+            'exec codex exec -m "$1" --effort medium --sandbox read-only -C "$2" --output-schema "$3" -o "$4" - < "$5"'
         )
         schema = plugin / "schemas" / "review-output.schema.json"
         return [
