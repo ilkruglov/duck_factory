@@ -36,9 +36,10 @@ import re
 import subprocess
 import sys
 import time
-import warnings
-from collections.abc import Iterator
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from docs_check import patterns
 
 STATUS = re.compile(r"^(?:Status:|\*\*Status:\*\*|__Status:__)\s*(?P<value>[A-Za-z]+)(?![\w-])", re.IGNORECASE)
 PATCH_FILE = re.compile(r"^\*\*\* (Add File|Update File|Move to|Delete File): (.+?)\s*$", re.MULTILINE)
@@ -52,7 +53,6 @@ SHORTEN = (
     "was. The docs skill says what stays and how to split the rest."
 )
 LEADING_CD = re.compile(r"\s*(?:cd|pushd)\s+(?:--\s+)?(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
-BRACE_BUDGET = 1000  # expanded patterns per rule, as in Claude Code
 PLAN_CLOSED = (
     "You closed the plan {plan} (Status: done). Record in docs/decisions.md the decisions of this plan that meet all "
     "three: hard to reverse, surprising without context, the result of a real trade-off - usually none or one; the "
@@ -336,108 +336,6 @@ def on_shell(data: dict, event: str, cwd: Path, log: Log) -> str | None:
     log.append([{"edited": os.path.abspath(root / name)} for name in sorted(names)])
     notes = [PLAN_CLOSED.format(plan=plan) for plan in sorted(closed) if plan in left or plan in hidden]
     return "\n\n".join(notes) or None
-
-
-# --- the paths of a rule, as Claude Code reads them ----------------------------------------------------------------
-
-
-def scalar(value: str) -> str:
-    """A YAML scalar: the text inside its quotes, or the text before a comment."""
-    value = value.strip()
-    if value[:1] in ("'", '"'):
-        end = value.find(value[0], 1)
-        return value[1:end] if end > 0 else value[1:]
-    return re.split(r"\s+#", value, maxsplit=1)[0].strip()
-
-
-def split(value: str) -> list[str]:
-    """A comma-separated list, the commas of `{a,b}` kept."""
-    return [part for part in re.split(r",\s*(?![^{]*})", value) if part.strip()]
-
-
-def frontmatter_paths(rule: Path) -> list[str]:
-    """`paths:` of a rule - Claude Code reads no other key: a YAML list, an inline list or a comma-separated string."""
-    lines = rule.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-    if not lines or lines[0].strip() != "---":
-        return []
-    found: list[str] = []
-    listing = False
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        key = re.match(r"^paths:(.*)$", line)
-        if key:
-            value = key.group(1).strip()
-            listing = not value or value.startswith("#")
-            if value.startswith("["):
-                found += [scalar(p) for p in split(value[1 : value.rfind("]")])]
-            elif not listing:
-                found += [p.strip() for p in split(scalar(value))]
-            continue
-        item = re.match(r"^\s*-\s+(.*)$", line)
-        if listing and item:
-            found.append(scalar(item.group(1)))
-        elif listing and line.strip() and not line.lstrip().startswith("#"):
-            listing = line.startswith((" ", "\t"))  # a key at the top level ends the list
-    return [p for p in found if p]
-
-
-def expansions(pattern: str) -> Iterator[str]:
-    """`a/{b,c}/*.{ts,tsx}` -> every combination."""
-    found = re.search(r"\{([^{}]*)\}", pattern)
-    if not found:
-        yield pattern
-        return
-    head, tail = pattern[: found.start()], pattern[found.end() :]
-    for part in found.group(1).split(","):
-        yield from expansions(head + part + tail)
-
-
-def to_regex(pattern: str) -> re.Pattern[str] | None:
-    """A glob as the table of Claude Code reads it: with no slash it matches at any depth, `/x` only at the base."""
-    anchored = pattern.startswith("/") or "/" in pattern.rstrip("/")
-    body = pattern.lstrip("/")
-    out, i = ("" if anchored else "(?:.*/)?"), 0
-    while i < len(body):
-        if body.startswith("**/", i):
-            out, i = out + "(?:.*/)?", i + 3
-        elif body.startswith("**", i):
-            out, i = out + ".*", i + 2
-        elif body[i] == "*":
-            out, i = out + "[^/]*", i + 1
-        elif body[i] == "?":
-            out, i = out + "[^/]", i + 1
-        elif body[i] == "[":
-            end = body.find("]", i + 2)
-            if end < 0:
-                return None  # not a bracket expression: the pattern matches nothing
-            inner = body[i + 1 : end]
-            negated = inner[:1] in ("!", "^")
-            inner = (inner[1:] if negated else inner).replace("\\", "\\\\").replace("[", "\\[")
-            out, i = out + "[" + ("^" if negated else "") + inner + "]", end + 1
-        else:
-            out, i = out + re.escape(body[i]), i + 1
-    try:
-        with warnings.catch_warnings():  # [a--b] warns of a future set syntax; a hook prints nothing to stderr
-            warnings.simplefilter("ignore")
-            return re.compile(out + "$")
-    except re.error:
-        return None  # a bracket Python cannot read, such as [z-a]: the pattern matches nothing
-
-
-def patterns(rule: Path) -> list[re.Pattern[str]]:
-    globs: list[str] = []
-    budget = BRACE_BUDGET
-    for pattern in frontmatter_paths(rule):
-        if "{" not in pattern:
-            globs.append(pattern)
-            continue
-        expanded = list(itertools.islice(expansions(pattern), budget + 1))
-        if len(expanded) > budget:
-            continue  # over the budget: Claude Code uses it as written, and its literal braces match no file
-        budget -= len(expanded)
-        globs += expanded
-    return [regex for regex in map(to_regex, globs) if regex is not None]
 
 
 # --- events -------------------------------------------------------------------------------------------------------

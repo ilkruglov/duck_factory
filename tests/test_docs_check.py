@@ -536,3 +536,140 @@ def test_every_size_rounds_up(tmp_path: Path) -> None:
     write(memory / "MEMORY.md", "x" * (20 * 1024 + 1))
     out = check(root, memory=memory).stdout
     assert "AGENTS.md: 33 KiB, over the 32 KiB" in out and "MEMORY.md: 1 lines, 21 KB" in out
+
+
+def rule(root: Path, name: str, *paths: str) -> Path:
+    listed = "".join(f"  - '{p}'\n" for p in paths)
+    return write(root / ".claude" / "rules" / name, f"---\npaths:\n{listed}---\n# R\n")
+
+
+def dead(root: Path, *extra: str) -> list[str]:
+    """The paths of rules the check calls dead, as `rule: path`."""
+    said = [line.split(": no file matches `") for line in check(root, *extra).stdout.splitlines() if "matches" in line]
+    return [f"{where.split('.claude/rules/')[1]}: {rest.split('`')[0]}" for where, rest in said]
+
+
+def test_paths_of_a_rule_that_match_no_file(tmp_path: Path) -> None:
+    # 23.12: the code of a rule had moved to another folder, and opening it no longer loaded the rule.
+    root = committed(tmp_path)
+    write(root / "lib" / "deep" / "db.py")
+    rule(root, "moved.md", "src/**", "agents/parse_*.py", "src/[ab.py")
+    rule(root, "live.md", "*.py", "/CLAUDE.md", "{lib,agents}/**/*.py", "docs/*.md", "src/app.py")
+    write(root / ".claude" / "rules" / "always.md", "# No paths: loaded at the start\n")
+    assert dead(root) == ["moved.md: agents/parse_*.py", "moved.md: src/[ab.py"]
+    message = "no file matches `agents/parse_*.py` of its paths: correct it, or take it out if the code is gone"
+    done = check(root, "--strict")
+    assert f".claude/rules/moved.md: {message}" in done.stdout.splitlines() and done.returncode == 1
+
+
+def test_a_path_that_names_a_folder_or_escapes_a_bracket(tmp_path: Path) -> None:
+    # Claude Code 2.1.357, its log of loaded rules, 23.12: each of these loads the rule.
+    root = committed(tmp_path)
+    write(root / "src" / "ui" / "deep" / "a.ts")
+    write(root / "app" / "[id]" / "page.tsx")
+    rule(root, "live.md", "src/ui", "src/ui/", "ui", "/src", "src/*", r"app/\[id\]/*.tsx")
+    assert dead(root) == []
+    dead_ones = ["src/ui/*.ts", "app/[id]/*.tsx", "CLAUDE.md/"]  # not the folder below; one letter: i or d; a file
+    rule(root, "live.md", *dead_ones)
+    assert dead(root) == [f"live.md: {one}" for one in dead_ones]
+    rule(root, "live.md", "src/**", "!src/gone.ts")  # what is taken out of the rule is not a path it needs
+    assert dead(root) == []
+
+
+def test_paths_in_a_block_are_one_string_parted_by_commas(tmp_path: Path) -> None:
+    # Claude Code 2.1.357, 23.12: with a comma both paths load the rule, on two lines without one neither does.
+    root = committed(tmp_path)
+    head = "---\npaths: >-\n  src/**,\n\n  lost.md\ntags:\n  - gone/**\n---\n# R\n"
+    write(root / ".claude" / "rules" / "commas.md", head)
+    write(root / ".claude" / "rules" / "lines.md", "---\npaths: |\n  src/**\n  CLAUDE.md\n---\n# R\n")
+    assert dead(root) == ["commas.md: lost.md", "lines.md: src/** CLAUDE.md"]
+
+
+def test_paths_of_files_git_ignores_may_be_missing_here(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(
+        root / ".gitignore",
+        "dist/\n*.local.json\n*.py[cod]\n.env*\n!.env.example\ndata/*.db\ngen/[!x].c\nlink\n/.secret\nn/??.db\n",
+    )
+    (root / "link").symlink_to(tmp_path)
+    rule(root, "built.md", "dist/**/*.js", "dist", "config/*.local.json", "**/*.local.json", "lib/*.py[cod]")
+    assert dead(root) == []
+    rule(root, "built.md", "data/**/*.db", "gen/[!x].c", "link/*.csv", "**/.secret", "n/??.db")
+    assert dead(root) == []
+    rule(root, "built.md", "build/**", ".env.examp[l]e")
+    assert dead(root) == ["built.md: build/**", "built.md: .env.examp[l]e"]
+
+
+def test_a_file_git_ignores_is_not_the_code_of_a_rule(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(root / ".gitignore", ".venv/\n")
+    write(root / ".venv" / "x" / "m.tsx")
+    rule(root, "ui.md", "*.tsx")
+    assert dead(root) == ["ui.md: *.tsx"]
+
+
+def test_a_path_that_may_lie_where_git_does_not_look_is_not_called_dead(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    git(root, "init", "-q", "libs/inner")  # another repository, a submodule the same way
+    write(root / "libs" / "inner" / "a.go")
+    rule(root, "r.md", "**/x/*.go")
+    assert dead(root) == []
+    write(tmp_path / "real" / "z.go")
+    (root / "link").symlink_to(tmp_path / "real")
+    rule(root, "r.md", "libs/inner/*.go", "libs/*/a.go", "li[bn]*/**/*.go", "**/z.go", "*.go", "link", "link/z.go")
+    assert dead(root) == []
+    gone = ["libs/*.go", "libs/inn/*.go", "src/**/*.go", "/*.go"]
+    rule(root, "r.md", *gone)
+    assert dead(root) == [f"r.md: {one}" for one in gone]
+
+
+def test_files_the_disk_does_not_have(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(root / "pkg" / "p.py")
+    rule(root, "r.md", "pkg/**")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "more")
+    git(root, "sparse-checkout", "set", "src", ".claude")
+    assert not (root / "pkg").exists() and dead(root) == []
+    rule(root, "r.md", "src/app.py")
+    (root / "src" / "app.py").unlink()  # not staged yet: git still lists it
+    assert dead(root) == ["r.md: src/app.py"]
+
+
+def test_without_git_the_paths_of_rules_are_not_checked(tmp_path: Path) -> None:
+    root = project(tmp_path)
+    rule(root, "r.md", "gone/**")
+    assert check(root).stdout.strip() == "No findings."
+
+
+def test_each_rule_has_its_own_budget_of_braces(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    many = "{src,x}/" + "{,y}" * 8 + "app.py"  # 512 globs, the budget is 1000
+    rule(root, "a.md", many)
+    rule(root, "b.md", "{q,w}" * 9, many)
+    assert dead(root) == ["b.md: " + "{q,w}" * 9, f"b.md: {many}"]
+    rule(root, "c.md", many)
+    assert not [one for one in dead(root) if one.startswith("c.md")]  # after the 1024 of the rules before it
+    rule(root, "a.md", many, many)
+    assert not [one for one in dead(root) if one.startswith("a.md")]  # given twice it is one path
+    rule(root, "a.md", "{a,b}" * 1100)  # too deep to expand
+    assert f"a.md: {'{a,b}' * 1100}" in dead(root)
+
+
+def test_staged_warns_of_the_commit_that_leaves_a_rule_without_its_files(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(root / "agents" / "parse_a.py")
+    rule(root, "parse.md", "src/**", "agents/parse_*.py", "gone/**")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "rule")
+    write(root / "src" / "new.py")
+    git(root, "add", "-A")
+    assert dead(root, "--staged") == []  # `gone/**` is an old problem elsewhere
+    (root / "shared").mkdir()
+    git(root, "mv", "agents/parse_a.py", "shared/parse_a.py")
+    done = check(root, "--staged", "--strict")
+    assert done.stdout.startswith("warning: .claude/rules/parse.md: no file matches `agents/parse_*.py`")
+    assert done.returncode == 0 and "gone/**" not in done.stdout
+    rule(root, "parse.md", "src/**", "shared/parse_*.py", "gone/**")
+    git(root, "add", "-A")
+    assert dead(root, "--staged") == ["parse.md: gone/**"]  # the rule itself is in the commit

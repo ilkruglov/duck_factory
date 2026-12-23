@@ -6,10 +6,10 @@ Run it from the docs audit, or from a project's pre-commit with --strict:
 
 With --staged only what the commit changes is checked - a finding stays when a file it is in or about is staged,
 added, changed or deleted - so that an old problem elsewhere does not block an unrelated commit; the age of plans and
-the memory index are not checked then. The length and the headings of a document are then a warning: they are printed
-after `warning: ` and do not make the exit code 1, so that a small fix does not have to clean a document that was long
-before it. The files are read from the disk, not from the index, and a commit that only deletes a file can pass where
-the full check finds what it broke.
+the memory index are not checked then. The length and the headings of a document and the paths of a rule are then a
+warning: they are printed after `warning: ` and do not make the exit code 1, so that a small fix does not have to
+clean a document that was long before it; only an AGENTS.md too long for Codex stays an error. The files are read from
+the disk, not from the index, and a commit that only deletes a file can pass where the full check finds what it broke.
 
 It reports, one line each:
 - a reference to a file that does not exist, in CLAUDE.md, AGENTS.md, .claude/rules and docs/: a Markdown link from
@@ -26,6 +26,8 @@ It reports, one line each:
 - a rule that the AGENTS.md Codex reads at the root - AGENTS.override.md when there is one - has no pointer to
   (Codex loads no rule by itself);
 - that file over 32 KiB, the default limit of what Codex reads (project_doc_max_bytes);
+- a pattern in the `paths:` of a rule that no file of the project matches, so the rule does not load for the files it
+  was meant for; not checked without git, nor for files git ignores: those may be missing on this machine only;
 - a Claude Code memory index of the project over 150 lines or 20 KB, near what is loaded at the start.
 
 Standard library only. Exit 0, or with --strict 1 when there are findings (with --staged, other than the warnings); 2
@@ -36,11 +38,13 @@ from __future__ import annotations
 
 import argparse
 import glob
+import itertools
 import os
 import re
 import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -50,6 +54,7 @@ LINES_MAX = 200
 RULE_FLAT = 4 * 1024
 AGENTS_MAX = 32 * 1024
 INDEX_LINES, INDEX_BYTES = 150, 20 * 1024
+BRACE_BUDGET = 1000  # expanded patterns per rule, as in Claude Code
 STATUS = re.compile(r"^(?:Status:|\*\*Status:\*\*|__Status:__)\s*(?P<value>[A-Za-z]+)(?![\w-])", re.IGNORECASE)
 # A path in backticks (with a slash: a bare name may live anywhere), or the target of a Markdown link.
 CODE_SPAN = re.compile(r"`([^`\s]+)`")
@@ -261,6 +266,217 @@ def rules(root: Path) -> list[Path]:
     return sorted((root / ".claude" / "rules").rglob("*.md"))
 
 
+def scalar(value: str) -> str:
+    """A YAML scalar: the text inside its quotes, or the text before a comment."""
+    value = value.strip()
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        inside = value[1:end] if end > 0 else value[1:]
+        return inside.replace("\\\\", "\\") if value[0] == '"' else inside
+    return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+
+
+def split(value: str) -> list[str]:
+    """A comma-separated list, the commas of `{a,b}` and of an item in quotes kept."""
+    parts, depth, quote = [""], 0, ""
+    for char in value:
+        if char == "," and depth < 1 and not quote:
+            parts.append("")
+            continue
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"" and not parts[-1].strip():
+            quote = char
+        else:
+            depth += (char == "{") - (char == "}")
+        parts[-1] += char
+    return [part.strip() for part in parts if part.strip()]
+
+
+def frontmatter_paths(rule: Path) -> list[str]:
+    """`paths:` of a rule - Claude Code reads no other key: a YAML list, an inline list or a comma-separated string."""
+    lines = text(rule).splitlines()
+    if not lines or lines[0].strip() != "---":
+        return []
+    found: list[str] = []
+    block: list[str] = []
+    listing = folded = False
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if folded and (not line.strip() or line.startswith((" ", "\t"))):
+            block.append(line.strip())
+            continue
+        folded = False
+        key = re.match(r"^paths:(.*)$", line)
+        if key:
+            value = key.group(1).strip()
+            listing = not value or value.startswith("#")
+            if value.startswith("["):
+                found += [scalar(p) for p in split(re.sub(r"\](\s+#.*)?$", "", value[1:]))]
+            elif value.startswith(("|", ">")):
+                folded = True  # one string over the lines below: only commas part it
+            elif not listing:
+                found.append(scalar(value))
+            continue
+        item = re.match(r"^\s*-\s+(.*)$", line)
+        if listing and item:
+            found.append(scalar(item.group(1)))
+        elif listing and line.strip() and not line.lstrip().startswith("#"):
+            listing = line.startswith((" ", "\t"))  # a key at the top level ends the list
+    found.append(" ".join(block))
+    return list(dict.fromkeys(part for item in found for part in split(item)))
+
+
+def expansions(pattern: str) -> Iterator[str]:
+    """`a/{b,c}/*.{ts,tsx}` -> every combination."""
+    found = re.search(r"\{([^{}]*)\}", pattern)
+    if not found:
+        yield pattern
+        return
+    head, tail = pattern[: found.start()], pattern[found.end() :]
+    for part in found.group(1).split(","):
+        yield from expansions(head + part + tail)
+
+
+def to_regex(pattern: str) -> re.Pattern[str] | None:
+    """A glob as Claude Code reads it: like a line of .gitignore. With no slash it matches at any depth, `/x` only at
+    the base, and a folder covers all that is in it."""
+    anchored = "/" in pattern.rstrip("/")
+    body = pattern.strip("/")
+    out, i = ("" if anchored else "(?:.*/)?"), 0
+    while i < len(body):
+        if body.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif body.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif body[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif body[i] == "?":
+            out, i = out + "[^/]", i + 1
+        elif body[i] == "\\" and i + 1 < len(body):
+            out, i = out + re.escape(body[i + 1]), i + 2
+        elif body[i] == "[":
+            end = body.find("]", i + 2)
+            if end < 0:
+                return None  # not a bracket expression: the pattern matches nothing
+            inner = body[i + 1 : end]
+            negated = inner[:1] in ("!", "^")
+            inner = (inner[1:] if negated else inner).replace("\\", "\\\\").replace("[", "\\[")
+            out, i = out + "[" + ("^" if negated else "") + inner + "]", end + 1
+        else:
+            out, i = out + re.escape(body[i]), i + 1
+    try:
+        with warnings.catch_warnings():  # [a--b] warns of a future set syntax; a hook prints nothing to stderr
+            warnings.simplefilter("ignore")
+            return re.compile(out + ("/.*$" if pattern.endswith("/") else "(?:/.*)?$"))
+    except re.error:
+        return None  # a bracket Python cannot read, such as [z-a]: the pattern matches nothing
+
+
+def globs(rule: Path) -> list[tuple[str, list[str]]]:
+    """The paths of a rule as written, each with the globs its braces stand for."""
+    found = []
+    budget = BRACE_BUDGET
+    for pattern in frontmatter_paths(rule):
+        expanded = [pattern]
+        if "{" in pattern:
+            many = pattern.count("{") > BRACE_BUDGET // 2  # too deep to expand one by one
+            expanded = [] if many else list(itertools.islice(expansions(pattern), budget + 1))
+            if len(expanded) > budget:
+                expanded = []  # over the budget: Claude Code uses it as written, its literal braces match no file
+            budget -= len(expanded)
+        found.append((pattern, expanded))
+    return found
+
+
+def compiled(found: list[str]) -> list[re.Pattern[str]]:
+    return [regex for regex in map(to_regex, found) if regex is not None]
+
+
+def patterns(rule: Path) -> list[re.Pattern[str]]:
+    return [regex for _, found in globs(rule) for regex in compiled(found)]
+
+
+class GitError(Exception):
+    pass
+
+
+def git_names(root: Path, command: str, *args: str) -> list[str]:
+    """The names a git command prints."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), command, "-z", *args], capture_output=True, check=False)
+    except OSError as error:  # no git on PATH
+        raise GitError(str(error)) from error
+    if done.returncode != 0:
+        raise GitError(done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}")
+    return [os.fsdecode(name) for name in done.stdout.split(b"\0") if name]
+
+
+def project_files(root: Path) -> list[str]:
+    """The files of the project as git knows them: tracked and new ones, none that it ignores."""
+    try:
+        gone = set(git_names(root, "ls-files", "--deleted"))
+        listed = git_names(root, "ls-files", "--cached", "--others", "--exclude-standard")
+    except GitError:
+        return []
+    return [name.rstrip("/") for name in listed if name not in gone]
+
+
+def may_lie_in(folder: str, path: str) -> bool:
+    """Whether a glob could stand for a file in a folder."""
+    if "/" not in path.rstrip("/"):
+        return True  # it matches at any depth
+    for name, part in zip(folder.split("/"), path.strip("/").split("/"), strict=False):
+        if part == "**":
+            return True
+        regex = to_regex(f"/{part}")
+        if regex is None or not regex.match(name):
+            return False
+    return True
+
+
+def ignored(root: Path, path: str) -> bool:
+    """Whether the files of a glob are ones git ignores, a build or local settings, which may be missing on this machine
+    only. Git is asked about one name the glob could stand for."""
+
+    def sample(part: re.Match[str]) -> str:
+        if part[0] == "**/":
+            return ""
+        return part[1] or ("~" if part[2] else part[3] or "x")  # `\[`, `[!a]`, `[ab]`, else a `*` or a `?`
+
+    name = re.sub(r"\*\*/|\\(.)|\[([!^])?(.)[^\]]*\]|\*+|\?", sample, path.strip("/"))
+    inside = f"{name}/x"  # what is in an ignored folder or file is ignored
+    asked = subprocess.run(["git", "-C", str(root), "check-ignore", "--", inside], capture_output=True, check=False)
+    return asked.returncode != 1  # 1 is a plain no; an error is a name git does not look at, such as one behind a link
+
+
+def dead_paths(root: Path, changed: set[str]) -> list[Finding]:
+    """A rule loads when a file of its `paths:` is read: once the file has moved, nothing says that it no longer does."""
+    files = project_files(root)
+    if not files:  # without git the project's own files are not told from builds and packages
+        return []
+    # A submodule, another repository or a link to a folder: git names it and not what is in it.
+    closed = [name for name in files if (root / name).is_dir()]
+    findings = []
+    for path in rules(root):
+        rel = path.relative_to(root).as_posix()
+        for pattern, found in globs(path):
+            if pattern.startswith("!"):  # takes files out of the paths above it
+                continue
+            regexes = compiled(found)
+            if (
+                any(regex.match(name) for regex in regexes for name in files)
+                or any(may_lie_in(folder, one) for folder in closed for one in found)
+                or any(ignored(root, one) for one in found)
+            ):
+                continue
+            message = f"no file matches `{pattern}` of its paths: correct it, or take it out if the code is gone"
+            causes = {name for name in changed if any(regex.match(name) for regex in regexes)}
+            findings.append((rel, message, frozenset({rel, *causes})))
+    return findings
+
+
 # What to do with a document over the limit, where it is not the common advice.
 SHORTEN = {
     "docs/decisions.md": "move the replaced entries to docs/decisions-archive.md",
@@ -315,23 +531,9 @@ def memory_index(memory: Path) -> list[Finding]:
     return []
 
 
-class GitError(Exception):
-    pass
-
-
 def staged(root: Path) -> set[str]:
     """What the commit adds, changes or deletes, relative to the root; a rename as its two paths."""
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(root), "diff", "--cached", "--name-only", "--no-renames", "--relative", "-z"],
-            capture_output=True,
-            check=False,
-        )
-    except OSError as error:  # no git on PATH
-        raise GitError(str(error)) from error
-    if done.returncode != 0:
-        raise GitError(done.stderr.decode("utf-8", "replace").strip() or f"exit {done.returncode}")
-    return {os.fsdecode(name) for name in done.stdout.split(b"\0") if name}
+    return set(git_names(root, "diff", "--cached", "--name-only", "--no-renames", "--relative"))
 
 
 def main(argv: list[str]) -> int:
@@ -355,7 +557,7 @@ def main(argv: list[str]) -> int:
         print(f"docs_check: git could not list the staged files: {error}", file=sys.stderr)
         return 2
     errors = dead_references(root) + plans(root, ages=only is None) + docs_index(root) + agents(root)
-    warnings = shape(root)
+    warnings = shape(root) + dead_paths(root, only or set())
     if only is None:
         errors += warnings + memory_index(memory)
         warnings = []

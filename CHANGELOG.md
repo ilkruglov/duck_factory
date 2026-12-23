@@ -5,6 +5,19 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.19 - 2026-12-23
+
+- `docs_check.py` names a path in the `paths:` of a rule that no file of the project matches. Claude Code loads such a
+  rule when a file of its paths is read, so once the code has moved the rule goes silent and nothing says so. In four
+  projects the check found 48 such paths, and four rules with no live path left. In the commit check it is a warning.
+- Nothing is reported without git, for files git ignores (they may be missing on this machine only), and for a path that
+  could lie in a submodule, in a repository inside the project or behind a link to a folder.
+- The reminder about an untouched rule and the loading of rules in Codex read `paths:` as Claude Code does in more cases:
+  a folder covers all that is in it, with a slash at its end or without (`src/ui`), and so does `name*` for the folders
+  it matches; `\[id\]` is an escaped bracket; a comma inside quotes and nested braces are read. A rule may now be named
+  for files it was not named for before.
+- If your project has a copy of `docs_check.py`, take the new one.
+
 ## 0.6.18 - 2026-12-23
 
 - The Claude Code plugin needs the Codex CLI 0.180 or later for its Codex reviewers. `review` sets their level with

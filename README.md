@@ -729,12 +729,14 @@ What it reports:
 - a rule, a `CLAUDE.md`, a document of `docs/` or the index itself over 200 lines or 16 KB; a rule over 4 KB with almost
   no headings;
 - a rule that the `AGENTS.md` Codex reads has no pointer to, and that file over 32 KiB;
+- a pattern in the `paths:` of a rule that no file of the project matches, as after the code has moved: the rule does
+  not load for it. It is not checked without git, nor for files git ignores: those may be missing on this machine only;
 - a Claude Code memory index of the project over 150 lines or 20 KB.
 
 It exits with 0; with `--strict`, with 1 when there are findings; with 2 when git cannot list the staged files. With
 `--staged` it keeps only the findings about what the commit adds, changes or deletes, so an old problem elsewhere does
-not block an unrelated commit; the length and the headings of a document are printed then as a `warning:` and do not stop
-the commit, except an `AGENTS.md` over 32 KiB, which Codex would cut:
+not block an unrelated commit; the length and the headings of a document and the paths of a rule are printed then as a
+`warning:` and do not stop the commit, except an `AGENTS.md` over 32 KiB, which Codex would cut:
 
 ```bash
 python3 -I tools/docs_check.py --root . --strict --staged
@@ -1170,9 +1172,9 @@ A new version loads in the next Claude Code session.
   by the command that writes a new one done loses its note; a plan in a `docs/plans` outside the current folder and
   its parents, closed through the shell, is not noticed. An edit through a link inside a folder git ignores is asked
   about. A turn the hook has continued is not checked again at its end. Codex checks explicit shell changes per call.
-  Both versions read the forms of `paths:` the Claude Code docs show - a YAML list, a comma-separated string - and
-  not every form of YAML: a comma inside quotes, a list in `[...]` over several lines and an escaped `\[` are not
-  read. On native Windows two hooks writing at once may lose an edit.
+  Both versions, and `docs_check.py`, read the forms of `paths:` the Claude Code docs show - a YAML list, a
+  comma-separated string - and not every form of YAML: of a list in `[...]` over several lines the first line is
+  read, and a path after `!` takes nothing out of a rule. On native Windows two hooks writing at once may lose an edit.
 - A copy of `docs_check.py` placed in a project for its commits does not update with the plugin. It reads the files
   on disk, not what is staged: after a partial `git add -p` it checks the working copy. A commit that only deletes a
   file - `AGENTS.override.md`, the last file of a folder, a module named in a rule - can pass where the full audit
@@ -1180,6 +1182,9 @@ A new version loads in the next Claude Code session.
 - A path such as `src/ids.make_id` is read as a name in code, not a file, when `src/ids.*` exists and what follows
   the module is no file extension. So a missing `android/build.gradle` next to `build.gradle.kts` is not reported,
   and a short name such as `src/app.main` is.
+- Whether the files of a rule's path are ones git ignores, `docs_check.py` judges by one name the path could stand for:
+  where `.gitignore` names only some of them, it may report the path or miss it. A path that could lie in a submodule,
+  in a repository inside the project or behind a link to a folder is not reported: git does not list what is there.
 - `review` verifies findings by reproducing them, so even a light review takes minutes
   ([Time and cost](BENCH.md#time-and-cost)).
 - `review` counts lines without indentation changes, so a change that mixes re-indented lines with real edits can

@@ -261,10 +261,29 @@ def test_paths_match_as_claude_code_matches_them(tmp_path: Path) -> None:
     assert matches(tmp_path, 'paths: "src/[ab].py"', "src/a.py", "src/c.py") == [True, False]
 
 
+def test_a_folder_an_escaped_bracket_and_a_pattern_given_twice(tmp_path: Path) -> None:
+    # Claude Code 2.1.357, its log of loaded rules, 23.12: a folder covers all that is in it.
+    for folder in ("src/ui", "src/ui/", "ui", "/src", "src/*"):
+        assert matches(tmp_path, f'paths: "{folder}"', "src/ui/x/a.ts", "lib/b.ts") == [True, False], folder
+    assert matches(tmp_path, r"paths: 'app/\[id\]/*.tsx'", "app/[id]/p.tsx", "app/i/p.tsx") == [True, False]
+    twice = "a/" + "{,b}" * 9 + "x.py"  # 512 globs: the second time is over the budget of 1000, the first stays
+    assert matches(tmp_path, f"paths:\n  - '{twice}'\n  - '{twice}'", "a/x.py") == [True]
+
+
 def test_paths_in_every_yaml_form_and_no_other_key(tmp_path: Path) -> None:
     assert matches(tmp_path, "paths:\n- src/**", "src/a.py") == [True]  # a list without indent
     assert matches(tmp_path, 'paths:\n  - "src/**" # the sources', "src/a.py") == [True]
     assert matches(tmp_path, "paths: [src/**, lib/*.py]", "src/a.py", "lib/b.py") == [True, True]
+    for first in ("[src/a.py\n  , lib/b.py]", '["src/[ab].py",\n  lib/b.py]'):  # of several lines the first is read
+        assert matches(tmp_path, f"paths: {first}", "src/a.py") == [True], first
+    assert matches(tmp_path, "paths: [src/**] # see [x]", "src/a.py", "]") == [True, False]
+    assert matches(tmp_path, 'paths: ["src/[ab]#x.py", lib/**]', "src/a#x.py", "lib/b.py") == [True, True]
+    for nested in ("'src/{a,{b,c},d}.py'", "[lib/**, 'src/{a,{b,c},d}.py']", "src/{a,{b,c},d}.py, lib/**"):
+        assert matches(tmp_path, f"paths: {nested}", "src/a.py", "src/c.py", "src/d.py") == [True] * 3, nested
+    # A comma inside quotes parts the paths too, and `\\` in double quotes is one backslash: Claude Code 2.1.357, 23.12.
+    assert matches(tmp_path, 'paths: ["{src,x}/*.py, lib/**", app]', "src/a.py", "lib/b.py", "app/c") == [True] * 3
+    assert matches(tmp_path, "paths:\n  - 'src/**, lib/**'", "src/a.py", "lib/b.py") == [True, True]
+    assert matches(tmp_path, r'paths: "app/\\[id\\]/*.tsx"', "app/[id]/p.tsx") == [True]
     assert matches(tmp_path, "globs: src/**", "src/a.py") == [False]  # Claude Code reads only `paths`
     many = "paths: " + "{a,b}" * 11 + "/x.py"  # 2048 patterns, over the budget of 1000: used as written
     assert matches(tmp_path, many, "a" * 11 + "/x.py") == [False]
