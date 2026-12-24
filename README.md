@@ -883,14 +883,15 @@ The tracker logs paths and plan status in `$XDG_CACHE_HOME/duck-factory/docs-hoo
 
 ## Codex
 
-The same pipeline for Codex CLI lives in `plugins/duck-factory-codex` and works entirely inside Codex. To install
+The same pipeline for Codex CLI lives in `plugins/duck-factory-codex` and works inside Codex alone,
+unless you [ask for Claude](#claude-as-a-second-reviewer-in-codex). To install
 it, see [Quick start](#quick-start).
 
 What differs from the Claude Code version:
 
 | | Claude Code | Codex |
 |---|---|---|
-| Who reviews | the built-in `/code-review` and Codex, two models | sub-agents with a fresh context (`fork_turns="none"`), reporting the actual model and effort when known |
+| Who reviews | the built-in `/code-review` and Codex, two models | sub-agents with a fresh context (`fork_turns="none"`), reporting the actual model and effort when known; also [Claude](#claude-as-a-second-reviewer-in-codex) if you asked for it |
 | light | `low` + Codex with the brief | one general pass |
 | normal | `medium` + Codex with the brief + adversarial Codex + plan check | one general pass + plan check |
 | enhanced | `high` + Codex with the brief + adversarial Codex + plan check | one adversarial pass instead of the general one + plan check |
@@ -901,7 +902,7 @@ What differs from the Claude Code version:
 | Questions in `grill` | the question dialog, one question per call under its explanation, with a last option to read first | Use a permitted tool in the current mode. Prefer `request_user_input` in Plan mode. Other modes may also offer it. If unavailable, use `request_user_input_async` when permitted, then `send_message_to_user_async` only if it allows questions. Use an interruptible wait such as `clock.sleep` or text if waiting is unavailable. Up to two questions on one topic, and no option to read first |
 | The boundary of the work in the plan | a `Not touching` section | the `Scope` section lists planned changes, deliverables and explicit exclusions from the user |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
-| Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context |
+| Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context; [Claude](#claude-as-a-second-reviewer-in-codex) in its place if you asked for it |
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, offered at the end of the report unless you asked for a report only |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the active file in each directory, chosen from `AGENTS.override.md`, `AGENTS.md` and `project_doc_fallback_filenames` in that order |
@@ -1059,6 +1060,30 @@ another model found ([Codex](BENCH.md#codex)).
 On the bench a review here took no longer than in Claude Code and found every seeded bug without changing the tree
 ([Time and cost](BENCH.md#time-and-cost)).
 
+### Claude as a second reviewer in Codex
+
+Off by default: it spends the limits of your Claude plan - or money, with an API key (`ANTHROPIC_API_KEY` set) or with
+usage credits past the limit - and Claude reads your code under your account. To turn it on, add a line to
+`~/.codex/AGENTS.md`, or to the `AGENTS.md` of one project:
+
+```text
+Ask Claude in reviews of code and plans as the skills `review` and `grill` describe.
+```
+
+- **Code**: at the normal and enhanced tiers, in the first round, `review` also runs Claude Code's `/code-review` on
+  Opus, `medium` at the normal tier and `high` at the enhanced one, on the same changes as its own reviewers. Codex checks
+  the findings like all others and gives one report.
+- **Plans**: `grill` gives a large plan to Claude Fable, to Opus when Fable gives no answer, and to a sub-agent of Codex
+  when neither does.
+
+It needs `claude` on PATH, logged in, and a Codex session whose sandbox lets commands use the network. Where Claude gives
+no answer - one of these is missing, a limit, an error - Codex goes on without it and says why. Claude is told to change
+nothing and has no tools that edit files, but it can run commands, as the sub-agents can. Its sessions are not saved.
+
+On the bench Codex with Claude found about half as many important bugs again as Codex alone
+([Reviewers](BENCH.md#reviewers)). Anthropic may treat calls from other tools differently one day
+([its terms](https://code.claude.com/docs/en/legal-and-compliance)).
+
 ### Updating Duck Factory in Codex
 
 For a manual update, refresh your marketplace, run `codex plugin add duck-factory@duck-factory` again
@@ -1104,6 +1129,7 @@ If a check fails, inspect the installed version and `/hooks` before proceeding. 
   trusted project's `.codex/config.toml`; the skill sets the level of reasoning of each Codex reviewer, the
   adversarial review included: `high` at the enhanced tier, `medium` elsewhere and in the repeat rounds and the
   simplification ([BENCH.md](BENCH.md#reviewers)).
+- Optional, for [Claude in the Codex version](#claude-as-a-second-reviewer-in-codex): Claude Code on PATH, logged in.
 - `python3` 3.12 or later on PATH: it runs the hooks.
 - On native Windows, Git for Windows: Claude Code then runs its commands in Git Bash; without it Claude Code uses
   PowerShell, where the Codex commands of `review` do not run ([setup](https://code.claude.com/docs/en/setup)).

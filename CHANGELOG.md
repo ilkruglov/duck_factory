@@ -5,6 +5,19 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.20 - 2026-12-24
+
+- The Codex plugin can ask Claude for a second look, if you want it to. It is off by default; one line in
+  `~/.codex/AGENTS.md` or in the `AGENTS.md` of a project turns it on: "Ask Claude in reviews of code and plans as the
+  skills `review` and `grill` describe."
+- `review` then also runs Claude Code's `/code-review` on Opus in the first round, `medium` at the normal tier and `high`
+  at the enhanced one, checks its findings like all others and gives one report. `grill` gives a large plan to Claude
+  Fable, to Opus when Fable gives no answer, and to a sub-agent of Codex when neither does.
+- On the bench Codex with Claude found about half as many important bugs again as Codex alone.
+- It needs Claude Code on PATH, logged in, and a Codex sandbox with network access, and spends the limits of your Claude
+  plan, or money with an API key or usage credits. Where Claude gives no answer, Codex goes on without it and says why.
+- The Claude Code plugin does not change; its version keeps in step.
+
 ## 0.6.19 - 2026-12-23
 
 - `docs_check.py` names a path in the `paths:` of a rule that no file of the project matches. Claude Code loads such a

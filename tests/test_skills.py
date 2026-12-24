@@ -268,9 +268,59 @@ def test_codex_skills_say_on_their_first_line_to_be_read_whole() -> None:
         assert "`$duck-factory:grill`" in row and "Skill" in row, readme
 
 
-def test_codex_skills_do_not_call_claude() -> None:
+def test_codex_skills_call_claude_only_where_the_user_asked_for_it() -> None:
+    asked = "Only when the instructions in your context (`AGENTS.md`) or the user ask for Claude in reviews"
+    # Claude's own duck-factory writes nothing then, no session is left in the user's list, what is not allowed is refused
+    quiet = '--disallowedTools "Edit,Write,NotebookEdit" --permission-prompts none --no-session-persistence'
+    for skill, start, end, command, said in (
+        (
+            "review",
+            "### Claude as a second reviewer",
+            "### When sub-agents are not available",
+            # without the scope /code-review takes every unpushed commit; single quotes: the shell expands nothing
+            (
+                "DUCK_FACTORY_READ_ONLY=1 claude -p '/code-review <level> Review the changes since <base> (git diff <base>, "
+                "uncommitted ones included) and the new files (git ls-files -o --exclude-standard), nothing older. Do not "
+                'change any files.\' --model opus --allowedTools "Bash,Read,Grep,Glob,Skill,Agent" '
+                f"{quiet} < /dev/null > .tmp/review/<run>/claude.txt 2>&1"
+            ),
+            (
+                "At the normal and enhanced tiers, in the first round only",
+                "`medium` at the normal tier and `high` at the enhanced one",
+                "Code is read by Opus: ask for no other model",
+                "count it in `Pending checks` while it runs and stop it only after 30",
+                "an error, stopped - the review is complete without it: take it out of `Pending checks`, do not retry and name the reason",
+            ),
+        ),
+        (
+            "grill",
+            "**Claude as the reader.**",
+            "Report its findings as it gave them",
+            (
+                "DUCK_FACTORY_READ_ONLY=1 claude -p --model fable --fallback-model opus --effort high "
+                f"--allowedTools \"Bash,Read,Grep,Glob\" {quiet} --output-format json <<'BRIEF'"
+            ),
+            (
+                "<<'BRIEF' <the brief> BRIEF",
+                "With `is_error` true there is no answer, whatever `result` says",  # a used up limit is "success" there
+                "`earlier_results`",
+                "`modelUsage` lists the models that gave it: name them in your report",
+                "once more with `--model opus`; when that gives none either, use the sub-agent and say why",
+            ),
+        ),
+    ):
+        text = (CODEX / skill / "SKILL.md").read_text(encoding="utf-8")
+        part = between(text, start, end)
+        assert re.findall(r"^.*\bclaude -p .*$", part, re.MULTILINE) == [command], skill
+        flat = " ".join(part.split())
+        for words in (asked, *said):
+            assert words in flat, (skill, words)
+        assert "claude" not in text.replace(part, "").lower(), skill
+        if skill == "review":  # the code is read by Opus, the plan by Fable, and by Opus when there is no Fable
+            assert "fable" not in part.lower()
+            assert "A failed sub-agent or a missing required check is not a clean pass" in " ".join(text.split())
     for path in CODEX.rglob("*"):
-        if path.is_file():
+        if path.is_file() and path.parent.name not in ("review", "grill"):
             text = path.read_text(encoding="utf-8")
             if path.is_relative_to(CODEX / "docs"):  # it says what each agent reads, Claude Code too
                 for name in ("CLAUDE.local.md", "CLAUDE.md", ".claude/", "Claude Code"):
@@ -1023,7 +1073,7 @@ def test_the_claude_review_reports_the_outcome_first_and_keeps_the_numbers_of_it
         assert "plan" not in checks and "\u043f\u043b\u0430\u043d" not in checks, (
             readme
         )  # a light review has no plan check
-        assert letter in between(words(ROOT / readme.replace("README", "CHANGELOG")), "## 0.6.10", "## 0.6.9"), readme
+        assert letter in between(words(ROOT / readme.replace("README", "CHANGELOG")), "## 0.6.10 ", "## 0.6.9 "), readme
         security = between(
             (ROOT / readme).read_text(encoding="utf-8"),
             "\n### Security\n"
@@ -1087,9 +1137,9 @@ def test_the_readmes_and_the_changelog_send_the_skills_and_the_summary_to_the_co
         ):
             assert command in text.split("\n## ")[1], (readme, command)  # in the quick start, next to the install
         log = words(ROOT / readme.replace("README", "CHANGELOG"))
-        entry = between(log, "## 0.6.9", "## 0.6.8")
+        entry = between(log, "## 0.6.9 ", "## 0.6.8 ")
         assert "`skill-restore`" in entry and "claude-skill-restore" in entry and "codex-skill-restore" in entry, readme
-        entry = between(log, "## 0.6.7", "## 0.6.6")  # what 0.6.7 did stays in its own entry
+        entry = between(log, "## 0.6.7 ", "## 0.6.6 ")  # what 0.6.7 did stays in its own entry
         assert (
             "The hook lists up to five skills loaded last that still have a file"
             if readme == "README.md"
@@ -1695,7 +1745,7 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
         )
         assert "`codex_task.py`" in adjusting and "model_reasoning_effort" not in adjusting, readme
         log = words(ROOT / readme.replace("README", "CHANGELOG"))
-        entry = between(log, "## 0.6.6", "## 0.6.5")
+        entry = between(log, "## 0.6.6 ", "## 0.6.5 ")
         assert says(
             "The helper's adversarial review of the Claude Code version takes no level and runs at the configured one;"
             " in the Codex version the adversarial pass gets its level like the other sub-agents",
@@ -2094,7 +2144,7 @@ def test_plan_and_handoff_keys_stay_in_english() -> None:
             "\u0447\u0438\u0442\u0430\u044e\u0442\u0441\u044f \u0441 \u043f\u0435\u0440\u0435\u0432\u0435\u0434\u0451\u043d\u043d\u044b\u043c\u0438 \u043a\u043b\u044e\u0447\u0430\u043c\u0438",
         ),
     ):
-        assert text in between(words(ROOT / name), "## 0.6.1", "## 0.6.0"), name
+        assert text in between(words(ROOT / name), "## 0.6.1 ", "## 0.6.0 "), name
     record = between((ROOT / "README.md").read_text(encoding="utf-8"), "# Review composition from the bench", "```")
     assert "Decided before: searched 12 plans and 2 rule files; none found" in record  # as the template asks
     assert (
@@ -2414,7 +2464,7 @@ def test_a_new_project_gets_its_documents_with_the_plan() -> None:
         "\u043a\u043e\u0433\u0434\u0430 \u0440\u0435\u0432\u044c\u044e \u0437\u0430\u043a\u043e\u043d\u0447\u0435\u043d\u043e"
         in words(ROOT / "README.ru.md")
     )  # "when the review is finished"
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.3", "## 0.6.2")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.3 ", "## 0.6.2 ")
     assert "when work that changes program code creates a project" in notes
 
 
@@ -2480,7 +2530,7 @@ def test_review_waits_for_codex_by_the_completion_notice_and_lists_rare_cases() 
         "\u043f\u043e\u043c\u0435\u0447\u0430\u044e\u0442 \u043a\u0430\u0436\u0434\u0443\u044e \u043d\u043e\u0432\u0443\u044e \u043e\u0448\u0438\u0431\u043a\u0443"
         in words(ROOT / "README.ru.md")
     )  # "mark each new bug"
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.3", "## 0.6.2")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.3 ", "## 0.6.2 ")
     for claim in (
         "not verified, for you to pick what to fix",
         "is verified whatever its mark",
@@ -2871,7 +2921,7 @@ def test_grill_ends_the_turn_after_answering_a_question_of_the_user() -> None:
         ),
     ):
         head = "## 0.6.14 - 2026-12-22"
-        assert between(words(ROOT / name), head, "## 0.6.13")[len(head) :].strip() == entry, name
+        assert between(words(ROOT / name), head, "## 0.6.13 ")[len(head) :].strip() == entry, name
 
 
 def test_questions_outside_the_interview_follow_the_rules_of_the_interview() -> None:
@@ -2927,16 +2977,16 @@ def test_readme_and_changelog_promise_what_the_question_rules_say() -> None:
     assert "A finding that is a decision, not a bug, is asked the same way" in readme
     for old in ("told only there", "Every other question of the review", "or after a review is asked by the same"):
         assert old not in readme, old
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.15", "## 0.6.14")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.15 ", "## 0.6.14 ")
     assert (
         "`review` asks about a decision the same way; its questions on the base and on whether to fix stay short"
         in notes
     )
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.2", "## 0.6.1")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.6.2 ", "## 0.6.1 ")
     assert "in the dialog, or under the question where it comes in text" in notes
     assert "only in the question dialog" not in notes and "said twice" not in notes and "told twice" not in notes
     assert "so the text does not repeat them" in notes
-    russian = between(words(ROOT / "CHANGELOG.ru.md"), "## 0.6.2", "## 0.6.1")
+    russian = between(words(ROOT / "CHANGELOG.ru.md"), "## 0.6.2 ", "## 0.6.1 ")
     assert "\u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043e\u043a\u043d\u0435" not in russian  # "only in the dialog"
     assert "\u043f\u043e\u0434 \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u043c" in russian  # "under the question"
     assert "\u0434\u0432\u0430\u0436\u0434\u044b" not in russian  # "twice"
@@ -3092,7 +3142,7 @@ def test_grill_explains_one_topic_and_asks_right_under_it() -> None:
     ):
         assert phrase in step, phrase
     assert "in text above one short question" in between(readme, "4. **Confirmation**", "5. **The plan**")
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.1", "## 0.5.0")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.1 ", "## 0.5.0 ")
     for phrase in ("explains before it asks", 'the word "enough"', "in text above one short question"):
         assert phrase in notes, phrase
 
@@ -3131,13 +3181,13 @@ def test_grill_writes_plans_to_one_folder_and_leaves_git_to_the_project() -> Non
     for script in (HOOK, ROOT / "plugins" / "duck-factory-codex" / "scripts" / "context_hooks.py"):
         assert "`docs/plans/`" in script.read_text(encoding="utf-8"), script  # its own description
     assert "docs/plans/" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()  # this repository is public
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.2", "## 0.5.1")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.2 ", "## 0.5.1 ")
     assert "writes the plan to `docs/plans/`" in notes and "a sample of each option" in notes
-    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.3", "## 0.5.2")
+    notes = between(words(ROOT / "CHANGELOG.md"), "## 0.5.3 ", "## 0.5.2 ")
     assert "move them to `docs/plans/`" in notes and "were moved" not in notes  # true on one machine only
     assert "Read this whole file" in notes and "`$duck-factory:grill`" in notes
     assert "Only `$" not in notes  # the /skills list inserts a skill whole too
-    assert "Read this whole file" in between(words(ROOT / "CHANGELOG.ru.md"), "## 0.5.3", "## 0.5.2")
+    assert "Read this whole file" in between(words(ROOT / "CHANGELOG.ru.md"), "## 0.5.3 ", "## 0.5.2 ")
 
 
 def test_handoff_asks_about_a_named_file_that_is_missing_and_keeps_its_lists_short() -> None:
@@ -3169,7 +3219,7 @@ def test_the_project_file_carries_the_version_of_the_plugins() -> None:
 
 def test_the_changelog_check_takes_a_release_of_one_plugin_and_rejects_gaps() -> None:
     english, russian = ((ROOT / n).read_text(encoding="utf-8") for n in ("CHANGELOG.md", "CHANGELOG.ru.md"))
-    at_021 = [text[text.index("## 0.2.1") :] for text in (english, russian)]  # the changelog as it stood at 0.2.1
+    at_021 = [text[text.index("## 0.2.1 ") :] for text in (english, russian)]  # the changelog as it stood at 0.2.1
     changelog_check(*at_021, ["0.2.1", "0.2.0"], "0.2.1")  # Claude Code ahead of Codex
     top = changelog_entries(english)[0][0].split(" ")[0]
     major, minor, patch = (int(n) for n in top.split("."))

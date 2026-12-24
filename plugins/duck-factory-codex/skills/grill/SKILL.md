@@ -3,7 +3,7 @@ name: grill
 description: Use BEFORE starting any non-trivial task - a new feature or module, a choice between approaches, a change across several places, work without code that takes more than a few steps (research, a document, a setup), or any request whose goal, scope or acceptance check is unclear. Interviews the user one topic at a time - an explanation, then the questions, recommended option first - until every decision is settled, then writes the plan, a .md file in docs/plans/ on the skill's template - a one-page plan when the work changes code, else a short record of the decisions, steps and acceptance criteria. Not for bug fixes, small clear edits, or questions that only need an answer.
 ---
 
-Read this whole file before you act - about 7100 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
+Read this whole file before you act - about 7500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: where the plan goes and its template are in the second half.
 
 # Grill
 
@@ -313,6 +313,21 @@ Plan mode, where the file is not written yet, put the plan's text into the brief
 > that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance
 > criteria that cannot be checked as written. Cite file:line. If the plan is sound, say so in one line. Answer in <the
 > user's language>.
+
+**Claude as the reader.** Only when the instructions in your context (`AGENTS.md`) or the user ask for Claude in
+reviews: then Claude reads the plan in place of the sub-agent. From the repository root, with the same brief on its
+standard input:
+
+```bash
+DUCK_FACTORY_READ_ONLY=1 claude -p --model fable --fallback-model opus --effort high --allowedTools "Bash,Read,Grep,Glob" --disallowedTools "Edit,Write,NotebookEdit" --permission-prompts none --no-session-persistence --output-format json <<'BRIEF'
+<the brief>
+BRIEF
+```
+
+It is one long command: wait for it and stop it only after 15 minutes. The answer is in `result`, after those in
+`earlier_results` when there are any; `modelUsage` lists the models that gave it: name them in your report. With
+`is_error` true there is no answer, whatever `result` says. When Fable gives none - its limit is used up, an error - run
+the command once more with `--model opus`; when that gives none either, use the sub-agent and say why.
 
 Report its findings as it gave them and say which you checked and agree with. Do not rewrite the plan from them
 yourself: each finding that is a decision goes to the user as a question, and the plan is updated from the answers. A

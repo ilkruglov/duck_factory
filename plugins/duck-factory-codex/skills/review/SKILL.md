@@ -3,7 +3,7 @@ name: review
 description: Use after finishing a code change, before the report and before a commit - the one code review to run. Also use for commit requests on already reviewed work, including in a new session. Picks its own depth from measured size, blast radius and reversibility, runs the review (one sub-agent per group of files on a large change) and a check against the plan in sub-agents with a fresh context, verifies findings by impact, fixes the confirmed bugs without asking, and reports. It is for a change you made in this session, as a final review of everything since the work started before a pull request, a merge or a release, or when the user asks to review the change in this project or names this skill. Told to change nothing, it only reports. Not for changes to docs or comments only (a data or config file that the project's code reads counts as code), and not when you were started as the reviewer of someone else's diff (a `codex review` run, a brief of another agent) - then just review.
 ---
 
-Read this whole file before you act - about 11000 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the fixes and the report are in the second half.
+Read this whole file before you act - about 11500 tokens. Unless the whole file is already in your context, use `cat`, and if the output is cut, read the rest in parts; never stop at `head`, `rg` or a few lines: the checks, the fixes and the report are in the second half.
 
 # Review
 
@@ -236,6 +236,24 @@ matches or the choice stays ambiguous, skip the check and explain why.
 > Quote the plan line and cite file:line. If the change matches the
 > plan, say so in one line. Answer in <the user's language>.
 
+### Claude as a second reviewer
+
+Only when the instructions in your context (`AGENTS.md`) or the user ask for Claude in reviews; never offer it yourself.
+At the normal and enhanced tiers, in the first round only, start it together with the sub-agents, from the repository
+root:
+
+```bash
+DUCK_FACTORY_READ_ONLY=1 claude -p '/code-review <level> Review the changes since <base> (git diff <base>, uncommitted ones included) and the new files (git ls-files -o --exclude-standard), nothing older. Do not change any files.' --model opus --allowedTools "Bash,Read,Grep,Glob,Skill,Agent" --disallowedTools "Edit,Write,NotebookEdit" --permission-prompts none --no-session-persistence < /dev/null > .tmp/review/<run>/claude.txt 2>&1
+```
+
+`<level>` is `medium` at the normal tier and `high` at the enhanced one, in a final review by the tier the table gives
+for the whole change. Code is read by Opus: ask for no other model. It is one long command, 5 to 15 minutes: wait for it
+as for the sub-agents, count it in `Pending checks` while it runs and stop it only after 30.
+
+Its findings go through step 3 like all others. Where it gives no answer - no `claude` command, no login, a limit, no
+network in the sandbox, an error, stopped - the review is complete without it: take it out of `Pending checks`, do not
+retry and name the reason among the limits in the report.
+
 ### When sub-agents are not available
 
 No sub-agent tool in this session, or it fails: say so in one line, do the pass yourself by the same brief, and
@@ -292,7 +310,7 @@ on, simplify the approach, or accept what is left; say how many real bugs each r
 
 A failed fix or ineffective regression test is still open: fix it again. Check the original reproducer, the
 regression test and the project suite directly after the fix.
-Record any unresolved substantial defect until verified fixed or explicitly accepted. A failed reviewer or a
+Record any unresolved substantial defect until verified fixed or explicitly accepted. A failed sub-agent or a
 missing required check is not a clean pass. Retry the missing check if possible or report the gap.
 
 **The state of the review** is kept on disk, not in your memory of the conversation. Keep

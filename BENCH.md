@@ -108,6 +108,33 @@ forever; no run of the Codex brief had found the second. The plugin's prompt thr
 minutes a change - and found fewer; it ran at `medium` and the plugin at `high`, so the level and the way of running are
 not told apart. Two runs a variant: the two runs of the plugin's review differ by three bugs.
 
+The built-in review of Claude Code was measured once more on 24 December 2026, on Opus 5.6 and started from inside Codex
+(`codex exec` running `claude -p "/code-review <level>"`), as the Codex version runs it when the user asks for Claude. The
+same two changes, the same list of 24, matched by hand, two runs of each level:
+
+| Claude reviewer, Opus 5.6 | Runs | Important bugs found, per run | Distinct ones over its runs | Tokens per run | Minutes, the longer change |
+|---|---|---|---|---|---|
+| built-in `medium` | 2 | 8, 8 | 9 | 3.2M | 4.9, 6.2 |
+| built-in `high` | 2 | 12, 11 | 13 | 7.3M | 10.7, 9.8 |
+
+Together with the three runs of the Codex brief at `medium` above, as the mean over all pairs of runs:
+
+| Reviewers | Important bugs of 24, per run |
+|---|---|
+| the Codex brief at `medium` alone | 10.3 |
+| two runs of the Codex brief at `medium` | 12.7 |
+| the Codex brief at `medium` + built-in `medium` on Opus 5.6 | 15.2 |
+| the Codex brief at `medium` + built-in `high` on Opus 5.6 | 16.7 |
+
+Four of the bugs Claude found in the Rust change no run of the Codex brief at `medium` had found. Codex waited for the
+end of all eight reviews.
+
+These runs named only the folder. The skill's request also names the scope - the changes since a base and the new files,
+nothing older - because by itself `/code-review` takes every commit not pushed yet too. With that request `medium` found
+10 in its one run and `high` 11.2 on average (three runs on one change, two on the other): 15.7 and 16.7 together with the
+Codex brief, so no worse. In a small repository with bugs planted in an unpushed commit, in an edit and in a new file, it
+reported all of those inside the scope and none outside it.
+
 ## Final review
 
 Reviews of single steps miss what only shows when the whole work is in view. In one real session about twenty
@@ -146,8 +173,9 @@ found, in every run, and took 2 to 2.5 times longer. What it adds is a reproduct
 gaps in the tests, which is what a change that cannot be reverted needs. A second pass by the same model did
 not find bugs the first one missed.
 
-The Codex version has no second model: on the larger benchmark both Codex briefs missed two real problems that the
-`high` level of the other model had found.
+The Codex version has a second model only when the user asks for Claude: on the larger benchmark both Codex briefs missed
+two real problems that the `high` level of the other model had found, and with Claude next to it Codex found half as many
+important bugs again ([Reviewers](#reviewers)).
 
 ## Hooks
 
