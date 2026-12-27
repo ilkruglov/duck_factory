@@ -2172,6 +2172,7 @@ def test_grill_takes_only_the_users_decisions_from_accepted_plans() -> None:
         "would load for the files",  # nested rules load only when their files are read
         "Before the first round, search once",  # not again before every question
         "two plans or handoff files disagree, ask",  # neither carries a date to tell which is newer
+        "Notes of your project memory, if you have one, count too",  # a decision kept only there was missed
     ):
         assert phrase in rule, phrase
     defaults = between(text, "Defaults are not hidden", "**")

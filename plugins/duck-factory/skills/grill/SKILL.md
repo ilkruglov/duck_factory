@@ -77,16 +77,17 @@ from the current folder up to the root of the repository (outside a repository, 
 project's rules: the instruction files Claude Code would load for the files this task touches (`CLAUDE.md`,
 `AGENTS.md`, `.claude/rules/` and the like) not already in your context, and the files they point to that cover those
 files. The decision log `docs/decisions.md` at the root of the repository, if there is one, comes first and outranks
-the plans: a decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced
-decisions and is not a source. From a plan, take a decision only from the `Decisions:` section of a plan with
-`Status: done`, never from its `Taken by default, not asked` section, never from a line marked (by default) - both
-were your own picks - and never from a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders
-count too: take decisions from the `Decisions and why` section of one with `Status: done`, not the options it lists
-as tried and dropped. Write what this search covered into the plan's `Decided before:` line: how many plans and rule
-files you looked through, each decision taken with its file, and any conflict. Plans and handoff files written before
-duck-factory 0.6.1 may carry these keys and the (by default) mark in the user's language: read them as well. When two
-plans or handoff files disagree, ask the user which one holds, quoting both. If nothing the decision rested on has
-changed, it is a default like any other, shown with the plan or file it came from.
+the plans: a decision of a plan that contradicts it is not taken; `docs/decisions-archive.md` holds replaced decisions
+and is not a source. From a plan, take a decision only from the `Decisions:` section of a plan with `Status: done`,
+never from its `Taken by default, not asked` section, never from a line marked (by default) - both were your
+own picks - and never from a plan that was dropped. Handoff files in `.tmp/handoff/` of the same folders count too:
+take decisions from the `Decisions and why` section of one with `Status: done`, not the options it lists as tried and
+dropped. Notes of your project memory, if you have one, count too: open those its index names for this task, and take
+only what they record as the user's decision. Write what this search covered into the plan's `Decided before:` line:
+how many plans and rule files you looked through, each decision taken with its file, and any conflict. Plans and
+handoff files written before duck-factory 0.6.1 may carry these keys and the (by default) mark in the user's language:
+read them as well. When two plans or handoff files disagree, ask the user which one holds, quoting both. If nothing
+the decision rested on has changed, it is a default like any other, shown with the plan or file it came from.
 
 The **frontier** is every decision whose prerequisites are already settled; a question that depends on an answer
 you haven't heard yet waits. Take the frontier one topic at a time, the most consequential first.

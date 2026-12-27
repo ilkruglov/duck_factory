@@ -5,6 +5,13 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.21 - 2026-12-27
+
+- `grill` looks for your earlier decisions in the memory of the project too, where Claude Code or Codex keeps one: it
+  opens the notes that the index names for the task and takes only what they record as your decision. Until now it
+  searched the plans, the rules, the decision log and the handoff files, and a decision kept only in memory could stay
+  out of the plan.
+
 ## 0.6.20 - 2026-12-24
 
 - The Codex plugin can ask Claude for a second look, if you want it to. It is off by default; one line in
