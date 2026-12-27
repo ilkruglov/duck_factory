@@ -1153,8 +1153,8 @@ Codex может перенести старые разрешения даже �
   той же таблице и в последней строке вывода скрипта.
 - **Модель Codex**: `model` в `~/.codex/config.toml`; навыки модель не передают. Уровень проверяющих Codex:
   `--effort` в командах `codex_task.py` в `skills/review/SKILL.md` и `reasoning_effort` в версии для Codex; проверка
-  плана в `grill` берёт уровень из настройки в Claude Code, а в Codex — уровень, который настройки Codex дают
-  субагентам.
+  плана в `grill` в Claude Code берёт уровень из настройки, а в Codex — из своего `skills/grill/SKILL.md`,
+  `xhigh`.
 - **Куда идут планы и файлы передачи**: `docs/plans/` и `.tmp/handoff/` в тех же двух навыках, в
   `skills/handoff/SKILL.md` и в `scripts/context_hooks.py`.
 - **Критичные пути** укажи под заголовком `Critical paths` в `CLAUDE.md` для Claude Code. Для Codex используй действующий `AGENTS.override.md`, `AGENTS.md` или файл из списка `project_doc_fallback_filenames`.

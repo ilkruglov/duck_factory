@@ -1560,7 +1560,8 @@ def test_claude_skills_use_the_model_from_the_codex_config() -> None:
         in rule
     )
     assert "takes no level" not in rule
-    assert "reasoning_effort" not in words(CODEX / "grill" / "SKILL.md")  # its plan check takes the configured level
+    # the plan check: in Codex at `xhigh` since 28.12, by the owner's word; from Claude Code still at the configured level
+    assert words(CODEX / "grill" / "SKILL.md").count("reasoning_effort") == 1
     grill = [
         line
         for line in (CLAUDE / "grill" / "SKILL.md").read_text(encoding="utf-8").splitlines()
@@ -1735,9 +1736,9 @@ def test_review_runs_codex_with_the_brief_the_adversarial_review_and_the_built_i
         # 18.12: the helper is gone; its adversarial review, which took no level, with it
         assert "the helper" not in flat and "\u043f\u043e\u0441\u0440\u0435\u0434\u043d\u0438\u043a" not in flat, readme
         assert says(
-            "`grill`'s plan check takes the level of the configuration in Claude Code, and in Codex the level Codex's"
-            " configuration gives sub-agents",
-            "\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u043f\u043b\u0430\u043d\u0430 \u0432 `grill` \u0431\u0435\u0440\u0451\u0442 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u0438\u0437 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0432 Claude Code, \u0430 \u0432 Codex \u2014 \u0443\u0440\u043e\u0432\u0435\u043d\u044c, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 Codex \u0434\u0430\u044e\u0442 \u0441\u0443\u0431\u0430\u0433\u0435\u043d\u0442\u0430\u043c",
+            "`grill`'s plan check takes the level of the configuration in Claude Code, and in Codex the one in its"
+            " `skills/grill/SKILL.md`, `xhigh`",
+            "\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u043f\u043b\u0430\u043d\u0430 \u0432 `grill` \u0432 Claude Code \u0431\u0435\u0440\u0451\u0442 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u0438\u0437 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438, \u0430 \u0432 Codex \u2014 \u0438\u0437 \u0441\u0432\u043e\u0435\u0433\u043e `skills/grill/SKILL.md`, `xhigh`",
         ), readme
         assert "default_subagent" not in flat, readme
         adjusting = between(

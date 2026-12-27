@@ -8,7 +8,7 @@ Code plugin only. The commit messages hold the measurements and the reasons in f
 ## 0.6.22 - 2026-12-28
 
 - In Codex the sub-agent that checks a large plan in `grill` runs at `xhigh`, whatever the level of your session. Until
-  now it took the level of the session, so the depth of the check depended on what you had picked for the work.
+  now it took the level of the session or of your settings for sub-agents, so the depth of the check depended on them.
 - The Claude Code plugin does not change; its version keeps in step.
 
 ## 0.6.21 - 2026-12-27

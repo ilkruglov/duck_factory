@@ -1145,8 +1145,8 @@ The skills are plain Markdown; after an edit bump the version and reinstall, or 
   that table and in the last line the script prints.
 - **Codex model**: `model` in `~/.codex/config.toml`; the skills pass none. The level of the Codex reviewers:
   `--effort` in the `codex_task.py` commands of `skills/review/SKILL.md` and `reasoning_effort` in the Codex version;
-  `grill`'s plan check takes the level of the configuration in Claude Code, and in Codex the level Codex's
-  configuration gives sub-agents.
+  `grill`'s plan check takes the level of the configuration in Claude Code, and in Codex the one in its
+  `skills/grill/SKILL.md`, `xhigh`.
 - **Where plans and handoff files go**: `docs/plans/` and `.tmp/handoff/` in the same two skills, in
   `skills/handoff/SKILL.md` and in `scripts/context_hooks.py`.
 - **Critical paths** go under `Critical paths` in `CLAUDE.md` for Claude Code. For Codex use the active `AGENTS.override.md`, `AGENTS.md` or a file selected through `project_doc_fallback_filenames`.
