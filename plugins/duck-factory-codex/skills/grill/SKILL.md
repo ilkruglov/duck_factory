@@ -307,8 +307,9 @@ For a large task - a new module, a choice between approaches that is costly to r
 session - have the plan checked before any code. Skip it for smaller plans, and say that you skipped it.
 
 Spawn a sub-agent (`collaboration.spawn_agent`) with **`fork_turns="none"`**, so that it has not seen the
-interview and reads the plan as a stranger would, and give it this brief with the absolute paths filled in (in
-Plan mode, where the file is not written yet, put the plan's text into the brief in place of its path):
+interview and reads the plan as a stranger would, and with `reasoning_effort="xhigh"`, whatever the level of this
+session. Give it this brief with the absolute paths filled in (in Plan mode, where the file is not written yet, put
+the plan's text into the brief in place of its path):
 
 > Review the plan in `<plan path>` against the repository at `<path>`. Do not change any files. Report only: decisions
 > that are wrong or contradict the code, missing decisions that would change the implementation, and acceptance

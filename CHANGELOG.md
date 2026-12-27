@@ -5,6 +5,12 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.22 - 2026-12-28
+
+- In Codex the sub-agent that checks a large plan in `grill` runs at `xhigh`, whatever the level of your session. Until
+  now it took the level of the session, so the depth of the check depended on what you had picked for the work.
+- The Claude Code plugin does not change; its version keeps in step.
+
 ## 0.6.21 - 2026-12-27
 
 - `grill` looks for your earlier decisions in the memory of the project too, where Claude Code or Codex keeps one: it

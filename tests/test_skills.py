@@ -2185,6 +2185,14 @@ def test_grill_takes_only_the_users_decisions_from_accepted_plans() -> None:
     assert "timeout" not in check.replace("900", "")  # the script keeps the limit: no `timeout` or `gtimeout` needed
 
 
+def test_the_reader_of_a_plan_in_codex_has_its_own_level() -> None:
+    # Without it the sub-agent takes the level of the session: so it was in all 11 cases the logs could match.
+    text = words(CODEX / "grill" / "SKILL.md")
+    part = between(text, "### Review of the plan by a fresh reader", "**Claude as the reader.**")
+    assert '**`fork_turns="none"`**, so that it has not seen the interview' in part
+    assert '`reasoning_effort="xhigh"`, whatever the level of this session' in part
+
+
 def test_review_runs_the_security_pass_only_after_the_user_says_yes() -> None:
     for skills, own in (
         # Claude asks while the other checks run; headless, at the end of the report

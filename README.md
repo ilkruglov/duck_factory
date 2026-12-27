@@ -902,7 +902,7 @@ What differs from the Claude Code version:
 | Questions in `grill` | the question dialog, one question per call under its explanation, with a last option to read first | Use a permitted tool in the current mode. Prefer `request_user_input` in Plan mode. Other modes may also offer it. If unavailable, use `request_user_input_async` when permitted, then `send_message_to_user_async` only if it allows questions. Use an interruptible wait such as `clock.sleep` or text if waiting is unavailable. Up to two questions on one topic, and no option to read first |
 | The boundary of the work in the plan | a `Not touching` section | the `Scope` section lists planned changes, deliverables and explicit exclusions from the user |
 | Domain skills in `grill` | loaded with the Skill tool | their `SKILL.md` is read |
-| Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context; [Claude](#claude-as-a-second-reviewer-in-codex) in its place if you asked for it |
+| Plan check in `grill` | Codex, read-only | a sub-agent with a fresh context, at `xhigh`; [Claude](#claude-as-a-second-reviewer-in-codex) in its place if you asked for it |
 | The security pass, after your yes | a Codex task (without Codex, a subagent), asked about with AskUserQuestion while the other checks run; in a headless run, at the end of the report | a sub-agent, offered at the end of the report unless you asked for a report only |
 | `handoff` is manual through | `disable-model-invocation` | `agents/openai.yaml`, `allow_implicit_invocation: false` |
 | `Critical paths` and `Security paths` are listed in | the project's `CLAUDE.md` | the active file in each directory, chosen from `AGENTS.override.md`, `AGENTS.md` and `project_doc_fallback_filenames` in that order |
