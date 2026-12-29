@@ -5,6 +5,19 @@ Codex (`plugins/duck-factory-codex`) - carry the same version since 0.2.0, excep
 Code plugin only. The commit messages hold the measurements and the reasons in full. Russian:
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.6.23 - 2026-12-29
+
+- `docs_check.py` names a rule without `paths:` and its size: Claude Code loads such a rule in every session, also in one
+  that never opens the code the rule speaks about. It is a warning and never makes `--strict` fail, since a rule can be
+  meant for every task. The `docs` skill says so too.
+- `docs_check.py` no longer passes a project it has not seen: a folder that does not exist gives an error and the exit
+  code 2, a project without documents "Nothing to check", and a clean one the number of files checked. Until now all
+  three gave "No findings." With `--staged` it says that it found nothing in what the commit changes.
+- The forms of `paths:` that Claude Code reads are now read alike: a list in brackets over several lines or below the
+  key, as Prettier writes a long one, a key in quotes, a comment inside the list. The reminders of the hooks about a rule
+  use the same reading, and so does the Codex plugin when it loads a rule for a file.
+- A copy of `docs_check.py` in a project does not update with the plugin: copy it again.
+
 ## 0.6.22 - 2026-12-28
 
 - In Codex the sub-agent that checks a large plan in `grill` runs at `xhigh`, whatever the level of your session. Until

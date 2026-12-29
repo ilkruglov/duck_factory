@@ -53,7 +53,7 @@ def test_codex_agents_example_works_with_docs_and_path_checks(tmp_path: Path) ->
         "src/importer.py": "# Read external input\n",
         "docs/README.md": "- `docs/decisions.md` for decisions\n- `.claude/rules/storage.md` for storage\n",
         "docs/decisions.md": "",
-        ".claude/rules/storage.md": "# Storage\n",
+        ".claude/rules/storage.md": "---\npaths: src/store.py\n---\n# Storage\n",
         "Makefile": "check:\n\tpython3 -m unittest discover\nrun:\n\tpython3 src/importer.py\n",
     }.items():
         path = root / name

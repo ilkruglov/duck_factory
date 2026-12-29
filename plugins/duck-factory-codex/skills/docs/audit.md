@@ -27,8 +27,10 @@ one that is none of active, done and dropped, or left active for more than 30 da
 `docs/README.md` does not name by a link or a path in backticks, documents and no `docs/README.md`, documents there
 over 200 lines or 16 KB, rules and a `CLAUDE.md` over the same limit, rules with almost no headings, rules that the
 `AGENTS.md` Codex reads (`AGENTS.override.md` when there is one) has no pointer to, that file over 32 KiB, paths of a
-rule that no file matches, so that it does not load for them, a Claude Code memory index near its load limit. The
-records - plans, specs, reviews, archives, dated reports - are history and are not checked for names or size.
+rule that no file matches, so that it does not load for them, rules without `paths:`, which load in every session, a
+Claude Code memory index near its load limit. The records - plans, specs, reviews, archives, dated reports - are
+history and are not checked for names or size. Without findings it says how many files it checked: compare that with
+what the project has.
 
 ## 2. Read the project's documents
 

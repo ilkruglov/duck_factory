@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "plugins" / "duck-factory" / "scripts" / "docs_check.py"
+sys.path.insert(0, str(SCRIPT.parent))
+import docs_check
 
 
 def write(path: Path, text: str = "# x\n") -> Path:
@@ -29,6 +31,9 @@ def check(root: Path, *extra: str, memory: Path | None = None) -> subprocess.Com
     )
 
 
+PATHS = "---\npaths: src/**\n---\n"  # without them a rule loads in every session, which is a finding
+
+
 def project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     (root / ".git").mkdir(parents=True)
@@ -42,7 +47,20 @@ def project(tmp_path: Path) -> Path:
 def test_a_clean_project_has_no_findings(tmp_path: Path) -> None:
     done = check(project(tmp_path), "--strict")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert done.stdout.strip() == "No findings."
+    assert done.stdout.strip() == "No findings: 3 file(s) checked."
+
+
+def test_a_check_that_looked_at_nothing_says_so(tmp_path: Path) -> None:
+    # 29.12: a folder that is not there got "No findings." and the exit code 0, as a clean project does.
+    for typo in (tmp_path / "typo", tmp_path / "typo" / ".."):
+        missing = check(typo, "--strict")
+        assert missing.returncode == 2 and "typo" in missing.stderr and not missing.stdout
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    done = check(empty, "--strict")
+    assert done.returncode == 0 and done.stdout.startswith("Nothing to check: ") and str(empty) in done.stdout
+    write(tmp_path / "memory" / "MEMORY.md", "- a note\n")
+    assert check(empty, memory=tmp_path / "memory").stdout.strip() == "No findings: 1 file(s) checked."
 
 
 def test_a_reference_to_a_missing_file(tmp_path: Path) -> None:
@@ -57,7 +75,7 @@ def test_a_reference_to_a_missing_file(tmp_path: Path) -> None:
         "Tools `browser_open/look/act`, repository `owner/repo`, site page `concepts/index.mdx`.\n",
     )
     write(root / "docs" / "plans" / "old.md", "# Old\n\nStatus: done\n\nWe removed `src/legacy.py`.\n")
-    assert check(root).stdout.strip() == "No findings."
+    assert check(root).stdout.startswith("No findings: ")
 
 
 def test_plans_without_a_status_and_active_plans_left_for_long(tmp_path: Path) -> None:
@@ -78,7 +96,7 @@ def test_big_rules_and_rules_with_almost_no_headings(tmp_path: Path) -> None:
     write(root / ".claude" / "rules" / "big.md", "---\npaths:\n  - src/**\n---\n# Big\n\n" + "line\n" * 4000)
     write(root / ".claude" / "rules" / "flat.md", "# Flat\n\n" + "a long paragraph of history\n" * 180)
     headed = "".join(f"## Part {n}\n\n" + "a line of text\n" * 35 for n in range(5))
-    write(root / ".claude" / "rules" / "headed.md", "# Headed\n\n" + headed)
+    write(root / ".claude" / "rules" / "headed.md", PATHS + "# Headed\n\n" + headed)
     out = check(root).stdout
     assert ".claude/rules/big.md: 20 KB, over 16 KB" in out  # 20 000 bytes and the frontmatter, rounded up
     assert ".claude/rules/flat.md" in out and "heading" in out
@@ -89,8 +107,8 @@ def test_the_limit_is_also_200_lines_and_the_advice_fits_the_document(tmp_path: 
     # 23.12: a rule of 710 lines loaded whole on every touch of its area; the limit in KB alone let a CLAUDE.md of
     # 281 lines, loaded in every session, pass without a word.
     root = project(tmp_path)
-    write(root / ".claude" / "rules" / "long.md", "# Long\n\n## A\n\n" + "x\n" * 197)
-    write(root / ".claude" / "rules" / "fits.md", "# Fits\n\n## A\n\n" + "x\n" * 196)
+    write(root / ".claude" / "rules" / "long.md", PATHS + "# Long\n\n## A\n\n" + "x\n" * 194)
+    write(root / ".claude" / "rules" / "fits.md", PATHS + "# Fits\n\n## A\n\n" + "x\n" * 193)
     write(root / "CLAUDE.md", "# P\n" + "x\n" * 200)
     write(root / ".claude" / "CLAUDE.md", "# P\n" + "x\n" * 199)
     write(root / "docs" / "decisions.md", "# D\n" + "x\n" * 200)
@@ -109,8 +127,8 @@ def test_the_limit_is_also_200_lines_and_the_advice_fits_the_document(tmp_path: 
 def test_the_length_of_a_document_does_not_stop_a_commit(tmp_path: Path) -> None:
     # 23.12, the owner: a small urgent fix must not have to clean a rule that was long before it.
     root = committed(tmp_path)
-    rule = write(root / ".claude" / "rules" / "long.md", "# Long\n\n" + "a long paragraph of history\n" * 800)
-    write(root / ".claude" / "rules" / "flat.md", "# Flat\n\n" + "a long paragraph of history\n" * 180)
+    rule = write(root / ".claude" / "rules" / "long.md", PATHS + "# Long\n\n" + "a long paragraph of history\n" * 800)
+    write(root / ".claude" / "rules" / "flat.md", PATHS + "# Flat\n\n" + "a long paragraph of history\n" * 180)
     git(root, "add", "-A")
     done = check(root, "--strict", "--staged")
     assert "warning: .claude/rules/long.md: 22 KB" in done.stdout and done.returncode == 0
@@ -162,8 +180,8 @@ def test_an_error_follows_a_linked_document_to_its_file(tmp_path: Path) -> None:
 
 def test_codex_needs_a_pointer_to_every_rule_and_a_small_agents_md(tmp_path: Path) -> None:
     root = project(tmp_path)
-    write(root / ".claude" / "rules" / "api" / "db.md", "# DB\n")
-    write(root / ".claude" / "rules" / "ui.md", "# UI\n")
+    write(root / ".claude" / "rules" / "api" / "db.md", PATHS + "# DB\n")
+    write(root / ".claude" / "rules" / "ui.md", PATHS + "# UI\n")
     write(root / "AGENTS.md", "# Codex\n\n| `src/ui/**` | read `.claude/rules/ui.md` |\n")
     out = check(root).stdout
     assert ".claude/rules/api/db.md" in out and "AGENTS.md" in out
@@ -176,8 +194,8 @@ def test_codex_needs_a_pointer_to_every_rule_and_a_small_agents_md(tmp_path: Pat
 
 def test_no_pointer_needed_without_agents_md(tmp_path: Path) -> None:
     root = project(tmp_path)
-    write(root / ".claude" / "rules" / "ui.md", "# UI\n")
-    assert check(root).stdout.strip() == "No findings."  # a Claude-only project
+    write(root / ".claude" / "rules" / "ui.md", PATHS + "# UI\n")
+    assert check(root).stdout.startswith("No findings: ")  # a Claude-only project
 
 
 def test_the_memory_index_near_its_load_limit(tmp_path: Path) -> None:
@@ -269,7 +287,7 @@ def test_references_in_code_blocks_and_to_names_in_code_are_not_files(tmp_path: 
         "```bash\npython src/example.py\n"
         "cat `src/sample.py`\n```\n",
     )
-    assert check(root).stdout.strip() == "No findings."
+    assert check(root).stdout.startswith("No findings: ")
 
 
 def test_a_status_line_is_read_as_the_hooks_read_it(tmp_path: Path) -> None:
@@ -347,7 +365,7 @@ def test_staged_says_so_when_git_cannot_answer(tmp_path: Path) -> None:
         env={**os.environ, "GIT_DIR": str(tmp_path / "nowhere")},
         check=False,
     )
-    assert done.returncode == 2 and "git" in done.stderr and "No findings." not in done.stdout
+    assert done.returncode == 2 and "git" in done.stderr and not done.stdout
 
 
 def test_a_name_in_code_is_only_a_module_and_an_identifier_in_backticks(tmp_path: Path) -> None:
@@ -562,6 +580,40 @@ def test_paths_of_a_rule_that_match_no_file(tmp_path: Path) -> None:
     assert f".claude/rules/moved.md: {message}" in done.stdout.splitlines() and done.returncode == 1
 
 
+def test_a_rule_without_paths_loads_in_every_session(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    folder = root / ".claude" / "rules"
+    rule(root, "live.md", "src/**")
+    write(folder / "quoted.md", '---\n"paths" : src/**\n---\n# R\n')
+    body = "# Always\n\n## Part\n\n" + "word " * 900
+    write(folder / "plain.md", body)
+    write(folder / "titled.md", f"---\ntitle: {'x' * 3000}\n---\n{body}")  # Claude Code loads what is below it
+    # Claude Code 2.1.358, its log of loaded rules, 29.12: these load at the start too.
+    write(folder / "unclosed.md", "---\npaths: src/**\n# R\n")
+    voids = ("", " []", ' ""', " # todo", "\ntitle: x")
+    for number, nothing in enumerate(voids):
+        write(folder / f"void{number}.md", f"---\npaths:{nothing}\n---\n# R\n")
+    done = check(root, "--strict")
+    said = done.stdout.splitlines()
+    named = ["plain", "titled", "unclosed", *(f"void{number}" for number in range(len(voids)))]
+    assert [line.split(": ")[1] for line in said] == [f".claude/rules/{name}.md" for name in named]
+    assert all("no `paths:`" in line for line in said) and "5 KB in every session" in said[0]
+    assert "5 KB in every session" in said[1]
+    # It may be meant for every task, so it never makes the check fail.
+    assert all(line.startswith("warning: ") for line in said) and done.returncode == 0
+    git(root, "add", str(folder / "plain.md"))
+    done = check(root, "--strict", "--staged")
+    assert done.stdout.splitlines() == said[:1] and done.returncode == 0
+
+
+def test_a_clean_commit_says_nothing_of_the_rest_of_the_project(tmp_path: Path) -> None:
+    root = committed(tmp_path)
+    write(root / "docs" / "architecture.md", "# A\n\nSee `src/gone.py`.\n")
+    write(root / "src" / "new.py", "")
+    git(root, "add", "src/new.py")
+    assert check(root, "--staged").stdout.strip() == "No findings in what the commit changes."
+
+
 def test_a_path_that_names_a_folder_or_escapes_a_bracket(tmp_path: Path) -> None:
     # Claude Code 2.1.357, its log of loaded rules, 23.12: each of these loads the rule.
     root = committed(tmp_path)
@@ -583,6 +635,28 @@ def test_paths_in_a_block_are_one_string_parted_by_commas(tmp_path: Path) -> Non
     write(root / ".claude" / "rules" / "commas.md", head)
     write(root / ".claude" / "rules" / "lines.md", "---\npaths: |\n  src/**\n  CLAUDE.md\n---\n# R\n")
     assert dead(root) == ["commas.md: lost.md", "lines.md: src/** CLAUDE.md"]
+
+
+def test_the_forms_of_paths_claude_code_reads(tmp_path: Path) -> None:
+    # Claude Code 2.1.358, its log of loaded rules, 29.12: each of these limits the rule to its paths.
+    both = ["src/**", "CLAUDE.md"]
+    forms = {
+        "\n- \"src/**\" # don't widen\n  # it's all\n\n- CLAUDE.md\ntags:\n  - gone/**": both,
+        ' ["src/**", CLAUDE.md] # don\'t widen\ntitle: [gone.md]': both,
+        ' [ # the "core" code\n  "src/**", # don\'t widen\n  # it\'s all\n  CLAUDE.md\n]\ntitle: gone.md': both,
+        '\n  [\n    "src/**",\n    "CLAUDE.md",\n  ]\ntitle: x': both,  # as Prettier 3 writes a long list
+        "\n  src/**, CLAUDE.md # all": both,
+        " src/**,\n  CLAUDE.md\ntitle: x": both,
+        ' "src/**, CLAUDE.md"': both,
+        " |\n  src/**,\n  CLAUDE.md\n# all\ntitle: x": both,
+        "\n# all\n  - src/**\n  - CLAUDE.md": both,
+        " ['app/[id]/**', \"a #b/{c,d}.ts\"]": ["app/[id]/**", "a #b/{c,d}.ts"],
+        "\n# none yet\ntitle: x": [],
+        "src/**": [],  # no space: not a key
+    }
+    for form, paths in forms.items():
+        found = docs_check.frontmatter_paths(write(tmp_path / "rule.md", f"---\npaths:{form}\n---\n# R\n"))
+        assert found == paths, form
 
 
 def test_paths_of_files_git_ignores_may_be_missing_here(tmp_path: Path) -> None:
@@ -639,7 +713,7 @@ def test_files_the_disk_does_not_have(tmp_path: Path) -> None:
 def test_without_git_the_paths_of_rules_are_not_checked(tmp_path: Path) -> None:
     root = project(tmp_path)
     rule(root, "r.md", "gone/**")
-    assert check(root).stdout.strip() == "No findings."
+    assert check(root).stdout.startswith("No findings: ")
 
 
 def test_each_rule_has_its_own_budget_of_braces(tmp_path: Path) -> None:

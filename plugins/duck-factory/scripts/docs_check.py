@@ -28,10 +28,13 @@ It reports, one line each:
 - that file over 32 KiB, the default limit of what Codex reads (project_doc_max_bytes);
 - a pattern in the `paths:` of a rule that no file of the project matches, so the rule does not load for the files it
   was meant for; not checked without git, nor for files git ignores: those may be missing on this machine only;
+- a rule without `paths:`, which Claude Code loads in every session, whatever the task: always a warning, since a rule
+  can be meant for every task;
 - a Claude Code memory index of the project over 150 lines or 20 KB, near what is loaded at the start.
 
-Standard library only. Exit 0, or with --strict 1 when there are findings (with --staged, other than the warnings); 2
-when git cannot list the staged files.
+With no findings it says how many files it looked at, or that there was nothing to check. Standard library only. Exit 0,
+or with --strict 1 when there are findings other than the warnings; 2 when the project folder does not exist or git
+cannot list the staged files.
 """
 
 from __future__ import annotations
@@ -51,6 +54,9 @@ from pathlib import Path
 PLAN_LEFT_DAYS = 30
 RULE_MAX = 16 * 1024
 LINES_MAX = 200
+FRONTMATTER = re.compile(r"\A---[ \t]*\n(?:.*\n)*?---[ \t]*(?:\n|\Z)")
+PATHS_KEY = re.compile(r"""^(["']?)paths\1[ \t]*:(\s.*|)$""")
+COMMENT = re.compile(r"""("[^"]*"|'[^']*')|(?:^|\s)#.*""")  # and what is in quotes, to be kept
 RULE_FLAT = 4 * 1024
 AGENTS_MAX = 32 * 1024
 INDEX_LINES, INDEX_BYTES = 150, 20 * 1024
@@ -295,36 +301,27 @@ def split(value: str) -> list[str]:
 
 def frontmatter_paths(rule: Path) -> list[str]:
     """`paths:` of a rule - Claude Code reads no other key: a YAML list, an inline list or a comma-separated string."""
-    lines = text(rule).splitlines()
-    if not lines or lines[0].strip() != "---":
-        return []
-    found: list[str] = []
-    block: list[str] = []
-    listing = folded = False
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        if folded and (not line.strip() or line.startswith((" ", "\t"))):
-            block.append(line.strip())
-            continue
-        folded = False
-        key = re.match(r"^paths:(.*)$", line)
-        if key:
-            value = key.group(1).strip()
-            listing = not value or value.startswith("#")
-            if value.startswith("["):
-                found += [scalar(p) for p in split(re.sub(r"\](\s+#.*)?$", "", value[1:]))]
-            elif value.startswith(("|", ">")):
-                folded = True  # one string over the lines below: only commas part it
-            elif not listing:
-                found.append(scalar(value))
-            continue
-        item = re.match(r"^\s*-\s+(.*)$", line)
-        if listing and item:
-            found.append(scalar(item.group(1)))
-        elif listing and line.strip() and not line.lstrip().startswith("#"):
-            listing = line.startswith((" ", "\t"))  # a key at the top level ends the list
-    found.append(" ".join(block))
+    head = FRONTMATTER.match(text(rule))
+    value: list[str] = []
+    for line in head[0].splitlines()[1:-1] if head else []:
+        key = PATHS_KEY.match(line)
+        if key and not value:
+            value = [key[2]]
+        elif value and line[:1] in ("", " ", "\t", "-", "#", "]"):
+            value.append(line)
+        elif value:
+            break  # the next key
+    bare = [COMMENT.sub(lambda found: found[1] or "", line).strip() for line in value]
+    first = next(filter(None, bare), "")
+    if first.startswith(("|", ">")):
+        block = itertools.takewhile(lambda line: line[:1] in ("", " ", "\t"), value[1:])
+        found = [" ".join(line.strip() for line in block)]  # one string: only commas part it
+    elif first.startswith("["):
+        found = [scalar(part) for part in split(" ".join(bare).strip()[1:].removesuffix("]"))]
+    elif first.startswith("- "):
+        found = [scalar(line[1:]) for line in bare if line.startswith("- ")]
+    else:
+        found = [scalar(" ".join(bare))]
     return list(dict.fromkeys(part for item in found for part in split(item)))
 
 
@@ -502,6 +499,19 @@ def shape(root: Path) -> list[Finding]:
     return findings
 
 
+def always_loaded(root: Path) -> list[Finding]:
+    """Every session pays for such a rule, also one that never opens the code it speaks about."""
+    findings = []
+    for rule in rules(root):
+        if frontmatter_paths(rule):
+            continue
+        size = kb(len(FRONTMATTER.sub("", text(rule)).encode()))
+        rel = rule.relative_to(root).as_posix()
+        message = f"no `paths:`, so Claude Code loads its {size} KB in every session"
+        findings.append((rel, f"{message}: add them, unless every task needs the rule", frozenset({rel})))
+    return findings
+
+
 def agents(root: Path) -> list[Finding]:
     path = codex_entry(root)
     if not path.is_file():
@@ -545,7 +555,11 @@ def main(argv: list[str]) -> int:
         "--staged", action="store_true", help="keep only the findings about what the commit adds, changes or deletes"
     )
     args = parser.parse_args(argv)
-    root = Path(args.root).resolve()
+    root = Path(args.root)
+    if not root.is_dir():  # before resolve(), which takes `typo/..` for the folder above
+        print(f"docs_check: no such folder: {root}", file=sys.stderr)
+        return 2
+    root = root.resolve()
     memory = (
         Path(args.memory_dir)
         if args.memory_dir
@@ -557,17 +571,26 @@ def main(argv: list[str]) -> int:
         print(f"docs_check: git could not list the staged files: {error}", file=sys.stderr)
         return 2
     errors = dead_references(root) + plans(root, ages=only is None) + docs_index(root) + agents(root)
-    warnings = shape(root) + dead_paths(root, only or set())
+    softer = shape(root) + dead_paths(root, only or set())
+    warnings = always_loaded(root)
+    looked_at = [*checked_files(root), *(root / "docs" / "plans").glob("*.md")]
     if only is None:
-        errors += warnings + memory_index(memory)
-        warnings = []
+        errors += softer + memory_index(memory)
+        if (memory / "MEMORY.md").is_file():
+            looked_at.append(memory / "MEMORY.md")
     else:  # git stages the file behind a link, a finding names the link: CLAUDE.md -> AGENTS.md
-        named = [*checked_files(root), *(root / "docs" / "plans").glob("*.md")]
-        only |= {p.relative_to(root).as_posix() for p in named if relative(p.resolve(), root) in only}
-        errors, warnings = ([f for f in found if f[2] & only] for found in (errors, warnings))
+        only |= {p.relative_to(root).as_posix() for p in looked_at if relative(p.resolve(), root) in only}
+        errors, warnings = ([f for f in found if f[2] & only] for found in (errors, softer + warnings))
     lines = [f"{where}: {message}" for where, message, _ in errors]
     lines += [f"warning: {where}: {message}" for where, message, _ in warnings]
-    print("\n".join(lines) if lines else "No findings.")
+    if lines:
+        print("\n".join(lines))
+    elif not looked_at:
+        print(f"Nothing to check: no CLAUDE.md, AGENTS.md, rules or docs/ in {root}")
+    elif only is None:
+        print(f"No findings: {len(looked_at)} file(s) checked.")
+    else:
+        print("No findings in what the commit changes.")
     return 1 if errors and args.strict else 0
 
 

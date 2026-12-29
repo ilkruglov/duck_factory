@@ -731,12 +731,16 @@ What it reports:
 - a rule that the `AGENTS.md` Codex reads has no pointer to, and that file over 32 KiB;
 - a pattern in the `paths:` of a rule that no file of the project matches, as after the code has moved: the rule does
   not load for it. It is not checked without git, nor for files git ignores: those may be missing on this machine only;
+- a rule without `paths:`, with its size: Claude Code loads it in every session, whatever the task. This is always a
+  `warning:`, since a rule can be meant for every task;
 - a Claude Code memory index of the project over 150 lines or 20 KB.
 
-It exits with 0; with `--strict`, with 1 when there are findings; with 2 when git cannot list the staged files. With
-`--staged` it keeps only the findings about what the commit adds, changes or deletes, so an old problem elsewhere does
-not block an unrelated commit; the length and the headings of a document and the paths of a rule are printed then as a
-`warning:` and do not stop the commit, except an `AGENTS.md` over 32 KiB, which Codex would cut:
+With no findings it says how many files it checked, or that there was nothing to check. It exits with 0; with
+`--strict`, with 1 when there are findings other than warnings; with 2 when the project folder does not exist or git
+cannot list the staged files. With `--staged` it keeps only the findings about what the commit adds, changes or
+deletes, so an old problem elsewhere does not block an unrelated commit. The length and the headings of a document and
+the paths of a rule are then printed as a `warning:` too and do not stop the commit. The exception is an `AGENTS.md`
+over 32 KiB, which Codex would cut:
 
 ```bash
 python3 -I tools/docs_check.py --root . --strict --staged
@@ -1199,8 +1203,9 @@ A new version loads in the next Claude Code session.
   its parents, closed through the shell, is not noticed. An edit through a link inside a folder git ignores is asked
   about. A turn the hook has continued is not checked again at its end. Codex checks explicit shell changes per call.
   Both versions, and `docs_check.py`, read the forms of `paths:` the Claude Code docs show - a YAML list, a
-  comma-separated string - and not every form of YAML: of a list in `[...]` over several lines the first line is
-  read, and a path after `!` takes nothing out of a rule. On native Windows two hooks writing at once may lose an edit.
+  comma-separated string - and not every form of YAML; a path after `!` takes nothing out of a rule. A rule can also
+  load in every session because its path is `**` or `/**` or its frontmatter is not valid YAML: `docs_check.py` does
+  not notice that. On native Windows two hooks writing at once may lose an edit.
 - A copy of `docs_check.py` placed in a project for its commits does not update with the plugin. It reads the files
   on disk, not what is staged: after a partial `git add -p` it checks the working copy. A commit that only deletes a
   file - `AGENTS.override.md`, the last file of a folder, a module named in a rule - can pass where the full audit
